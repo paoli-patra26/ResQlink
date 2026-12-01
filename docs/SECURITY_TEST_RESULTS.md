@@ -83,3 +83,14 @@ All of these pass:
 ### Open items found
 - **PII in source data:** at least one imported description names the person who posted it (from a Facebook group), and descriptions are public. This needs a dataset decision: redact names at import.
 - Locality proposals from OpenStreetMap need human review. 2 of 9 look like wrong matches (Hosakote, Bharatiya City), so nothing is auto-verified.
+
+## 2026-12-01: OpenRouter AI provider
+`npm test` passes 23/23. The 7 new tests use a fake fetch: no network calls and no real key.
+- Provider resolution: `auto` uses OpenRouter when its key is set, else Anthropic, else none. An explicit choice without its key falls back to the rules.
+- Request: the key goes only in `Authorization`, the URL is `{OPENROUTER_BASE_URL}/chat/completions`, structured output is strict json_schema, and `provider` = `{require_parameters: true, data_collection: "deny"}`. **The reporter's ID is not in the request body.**
+- Output: invalid JSON, out-of-range values and content-filter responses are all rejected, so the labelled rule-based fallback runs.
+- Errors: a 401 isn't retried; a 503 is retried and succeeds.
+- Tools: the model only gets the agent allowlist (`verify_incident` isn't offered). A disallowed tool call and invalid JSON arguments are refused without reaching MCP.
+- Live: OpenRouter's unauthenticated response (`{"error":{"message","code":401}}`) matches the client's error handling.
+
+**Not yet tested:** a real OpenRouter call with a key, which is pending the key in `backend/.env`.

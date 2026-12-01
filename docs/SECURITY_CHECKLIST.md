@@ -41,7 +41,8 @@ Status as of 2026-12-01 (backend branch). ✅ = implemented and tested · 🟡 =
 ## Privacy
 - ✅ Reporter identity and contact are never in API responses. Rescuer phone numbers go to operators only, and each view is audited.
 - ✅ Sensitive incident locations and all public rescuer locations are rounded to about 1 km.
-- ✅ Only the report fields go to the AI (no reporter identity or contacts). Model output is stored separately and labelled provisional.
+- ✅ Only the report fields go to the AI (no reporter identity or contacts; tested for OpenRouter). Model output is stored separately and labelled provisional.
+- ✅ OpenRouter requests set `provider.data_collection: "deny"` (route only to providers that don't store or train on prompts) and `require_parameters: true`. Images are sent only when flagged `contains_pii = false`.
 - ✅ No adoption application data is stored (Google Form only).
 
 ## MCP
@@ -51,4 +52,5 @@ Status as of 2026-12-01 (backend branch). ✅ = implemented and tested · 🟡 =
 
 ## Secrets
 - ✅ `.env` is git-ignored; `.env.example` holds placeholders only.
+- ✅ AI keys (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) are read only by the backend. They go out only in the Authorization header to the provider and are never logged or returned. There are none in `incident-map/` (any `VITE_` variable ends up in the browser).
 - ❌ No separate production secrets yet (they get set when the backend is deployed).

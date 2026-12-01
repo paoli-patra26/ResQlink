@@ -37,7 +37,7 @@ The eight base tables were created directly by the dataset teammate before migra
 
 **`incident_status_history`** (append-only): incident_id, field (rescue_status / verification_status), from_value, to_value, note, actor_id, channel, created_at.
 **`incident_media`**: files in the private bucket `resqlink-media`. Columns: incident_id / community_post_id / adoption_listing_id, storage_path, mime_type, contains_pii, contains_sensitive_content, uploaded_by, and the dataset's matching fields.
-**`ai_assessments`**: AI output, stored separately from the reporter's data. Columns: status (succeeded / failed / skipped), provider, model, urgency_level (critical / high / medium / low / uncertain), urgency_reason, confidence, requires_human_review, recommended_help_types, missing_information, follow_up_question, output jsonb, tool_calls jsonb (the MCP calls the agent made).
+**`ai_assessments`**: AI output, stored separately from the reporter's data. Columns: status (succeeded / failed / skipped), provider (`openrouter` / `anthropic` / `rules`), model, urgency_level (critical / high / medium / low / uncertain), urgency_reason, confidence, requires_human_review, recommended_help_types, missing_information, follow_up_question, output jsonb, tool_calls jsonb (the MCP calls the agent made).
 
 ### Rescue workflow
 **`rescue_assignments`**: incident_id, rescuer_id, status (Offered / Accepted / Declined / Expired / Cancelled / Completed), distance_km, match_reason, offered_by, offered_via (api / mcp / agent), expires_at, responded_at.

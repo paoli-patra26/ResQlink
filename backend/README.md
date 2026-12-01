@@ -1,6 +1,6 @@
 # ResQLink Backend (REST API + MCP server + AI coordination agent)
 
-Node.js 20+ · Express 5 · Supabase (Postgres, Auth, Storage, Realtime) · MCP TypeScript SDK · Anthropic Claude.
+Node.js 20+ · Express 5 · Supabase (Postgres, Auth, Storage, Realtime) · MCP TypeScript SDK · GenAI via OpenRouter or Anthropic.
 
 ```
 src/
@@ -28,7 +28,10 @@ npm run dev                # http://localhost:4000/api/health
 | Variable | Where to get it |
 |---|---|
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase Dashboard → Project Settings → API Keys → **Secret keys** (`sb_secret_…`) or the legacy `service_role` key. Server only. |
-| `ANTHROPIC_API_KEY` | console.anthropic.com → API keys. Optional: without it the labelled rule-based fallback runs and no AI urgency is produced. |
+| `OPENROUTER_API_KEY` | openrouter.ai/keys. Used when set (`AI_PROVIDER=auto`). Model: `OPENROUTER_MODEL` (default `anthropic/claude-opus-5.5`; it must support tools and structured outputs). |
+| `ANTHROPIC_API_KEY` | console.anthropic.com → API keys. Used when OpenRouter isn't configured, or with `AI_PROVIDER=anthropic`. |
+
+Both AI keys are optional. With neither, the labelled rule-based fallback runs and no AI urgency is produced. `AI_PROVIDER` = `auto` | `openrouter` | `anthropic` | `none`. The server logs the provider in use at startup. **Restart the server after editing `.env`** (`--watch` doesn't reload `.env`).
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `ADOPTION_FORM_URL` are already filled in.
 For local testing of admin routes without MFA, set `REQUIRE_ADMIN_MFA=false` (don't do this in production).
@@ -39,8 +42,8 @@ Sign up in the app with **justtanvijain@gmail.com** and confirm the email. The d
 ## The rescue workflow
 1. `POST /api/incidents` saves the report, then starts the agent in the background.
 2. The agent (`src/agent/workflow.js`):
-   - **Assessment:** Claude returns validated structured output (urgency, reason, confidence, help types, missing info, follow-up question), stored in `ai_assessments`.
-   - **Coordination:** Claude is given the ResQLink **MCP tools** over an in-process MCP client. It calls `find_nearby_rescuers`, `find_nearby_vets` and so on against the real database, then `notify_eligible_rescuers`, which is capped and runs once per incident.
+   - **Assessment:** the model (OpenRouter or Anthropic) returns validated structured output (urgency, reason, confidence, help types, missing info, follow-up question), stored in `ai_assessments`.
+   - **Coordination:** the model is given the ResQLink **MCP tools** over an in-process MCP client. It calls `find_nearby_rescuers`, `find_nearby_vets` and so on against the real database, then `notify_eligible_rescuers`, which is capped and runs once per incident.
    - If the AI is down, a rule-based fallback runs the same MCP tools, and the result is labelled as such.
 3. Notifications are rows in `notifications`, pushed to the rescuer's open app by Supabase Realtime.
 4. The rescuer calls `POST /api/rescue-assignments/:id/accept`. This is atomic: exactly one rescuer can win.
