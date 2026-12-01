@@ -1,0 +1,47 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import { config } from './config.js';
+import { authenticate } from './middleware/auth.js';
+import { globalLimiter } from './middleware/rateLimit.js';
+import { apiRouter } from './routes/index.js';
+import { mcpRouter } from './mcp/http.js';
+import { AppError } from './lib/errors.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1); // behind one proxy (Render/Railway/Vercel)
+  app.use(helmet());
+  app.use(express.json({ limit: '200kb' }));
+
+  // MCP endpoint: server-to-server (Claude, MCP Inspector). Own key auth; no browser CORS.
+  app.use('/mcp', globalLimiter, mcpRouter());
+
+  app.use('/api', cors({
+    origin: (origin, cb) => cb(null, !origin || config.corsOrigins.includes(origin)),
+    credentials: false,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Authorization', 'Content-Type'],
+    maxAge: 600,
+  }));
+  app.use('/api', authenticate, globalLimiter, apiRouter());
+
+  app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Malformed JSON body' } });
+    }
+    if (err?.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: `File too large (max ${config.maxUploadBytes} bytes)` } });
+    }
+    if (err instanceof AppError) {
+      return res.status(err.status).json({ error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) } });
+    }
+    console.error('[unhandled]', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' } });
+  });
+  return app;
+}

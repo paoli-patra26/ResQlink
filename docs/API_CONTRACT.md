@@ -1,0 +1,367 @@
+# ResQLink API Contract
+
+Owner: backend (`feature/backend-mcp`). **Frontend must follow this document; ask the backend before changing any field or path.**
+Base URL (local): `http://localhost:4000/api` · MCP endpoint: `http://localhost:4000/mcp` (see §12).
+
+---
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Format | JSON in/out (`Content-Type: application/json`), except uploads (`multipart/form-data`). |
+| Auth | `Authorization: Bearer <supabase access_token>` from `supabase.auth.getSession()`. Omit for public endpoints. |
+| Roles | Server decides the role from the database. **Never send a role.** The frontend may *hide* buttons by role (from `GET /api/me`) but that is not security. |
+| IDs | UUID strings. |
+| Times | ISO 8601 UTC (`2026-12-01T09:30:00.000Z`). `incident_date` = `YYYY-MM-DD`, `incident_time` = `HH:MM[:SS]` (IST, as reported). |
+| Pagination | `?page=1&page_size=20` (max 100). Response: `{ data: [...], page, page_size, total }`. |
+| Status codes | 200 OK · 201 created · 400 validation · 401 not signed in / bad token · 403 not allowed · 404 not found · 409 conflict · 429 rate limited · 500 server. |
+| CORS | Only origins in `CORS_ORIGINS` (default `http://localhost:5173`). Tell backend your deployed URL. |
+
+### Error shape (all errors)
+```json
+{ "error": { "code": "VALIDATION_ERROR", "message": "Invalid input",
+  "details": [ { "field": "latitude", "message": "latitude and longitude must be provided together" } ] } }
+```
+Codes: `VALIDATION_ERROR`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `ALREADY_ASSIGNED`, `CAPACITY`, `DUPLICATE`, `RATE_LIMITED`, `INTERNAL_ERROR`.
+
+### Location rules (apply everywhere)
+- `latitude`/`longitude` are **both** present or **both** `null`. Never send a geocoded guess as exact.
+- `location_precision`: `Exact` | `Approximate` | `Unknown`. Show an "Approximate location" label when not `Exact`.
+- Records with `latitude: null` **must not get a map marker**; show them in list views only.
+- `location_coarsened: true` means the server rounded a sensitive location (~1 km) for this viewer.
+
+---
+
+## 2. Authentication (Supabase Auth, done in the frontend)
+
+```js
+import { createClient } from '@supabase/supabase-js'
+const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY)
+// sign up / in
+await supabase.auth.signUp({ email, password, options: { data: { display_name } } })
+await supabase.auth.signInWithPassword({ email, password })
+// every API call
+const { data: { session } } = await supabase.auth.getSession()
+fetch(`${API}/incidents`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+```
+Frontend env (public, safe): `VITE_SUPABASE_URL=https://mfevwxeccikotpvitdpd.supabase.co`, `VITE_SUPABASE_ANON_KEY=sb_publishable_E0DZY-fE2TaMa5u78MDNsA_MbGa24hF`, `VITE_API_URL`.
+**Never** put the service-role/secret key in the frontend.
+
+**Direct table reads with the anon key are blocked** for all ResQLink tables — use this API. The only direct Supabase use besides Auth is the realtime notifications subscription (§11).
+
+**Admin MFA:** `/api/admin/*` requires an MFA session (`aal2`). The admin UI must enrol and verify TOTP with `supabase.auth.mfa.enroll({ factorType: 'totp' })` → `challenge` → `verify`. Otherwise these routes return 403 `"Administrator actions require multi-factor authentication"`.
+
+### `GET /api/me` (auth)
+```json
+{ "id": "uuid", "email": "a@b.com", "display_name": "Asha", "role": "user", "is_verified_rescuer": false,
+  "mfa_level": "aal1", "rescuer_profile": null }
+```
+`role`: `user` | `rescuer` | `admin`. `rescuer_profile` is the caller's own rescuer record (see §6) or null.
+
+### `GET /api/meta` (public)
+Enumerations for forms/filters: incident categories, statuses, rescuer types, skills, facility types, community post types (value → label), listing types/statuses, help types, `adoption_form_configured`, `search_radii_km`.
+
+---
+
+## 3. Incidents
+
+Categories: `Suspected cruelty` · `Medical attention` · `Abandonment` · `Lost and found`
+`medical_attention_required`: `Yes` · `No` · `Unsure` (separate field, not a category)
+`rescue_status`: `Reported` · `Under review` · `Verified` · `Assigned` · `Attending` · `In progress` · `Rescued` · `Closed` · `Unknown` (legacy imported records whose outcome is not known)
+`verification_status`: `Unverified` · `Reviewed` · `Verified` · `Flagged` · `Rejected` (human verification — independent of rescue status and AI urgency)
+Active = everything except `Rescued`/`Closed`.
+
+### Incident object (public view)
+```json
+{
+  "id": "uuid", "title": "Medical attention – Dog, Begur", "category": "Medical attention", "sub_category": null,
+  "description": "Injured stray dog near the road, unable to walk.", "animal_type": "Dog", "breed_or_appearance": null,
+  "animal_count": 1, "injury_or_condition": null, "medical_attention_required": "Yes",
+  "location_text": "Near Begur lake gate", "area_locality": "Begur", "city": "Bengaluru",
+  "latitude": 12.8806, "longitude": 77.6271, "location_precision": "Exact", "location_coarsened": false,
+  "incident_date": "2026-12-01", "incident_time": "09:10:00", "reported_at": "2026-12-01T03:45:00Z",
+  "reporter_type": "Community member", "additional_information": null,
+  "rescue_status": "Reported", "verification_status": "Unverified",
+  "completeness_status": "Sufficient", "missing_information": ["incident_date"],
+  "is_active": true, "is_own_report": false, "created_at": "…", "updated_at": "…"
+}
+```
+Operators (verified rescuers/admins) additionally get: `external_key, source_name, source_message_refs, assigned_rescuer_id, assigned_facility_id, potential_duplicate_of, flag_for_review, review_notes, verified_at`.
+Reporter identity/contact is **never** returned.
+
+### `GET /api/incidents` (public)
+Query: `page, page_size, scope=active|history|all` (default `active`), `category, rescue_status, verification_status, medical_attention_required, locality, has_coordinates=true|false, mine=true` (auth; own reports).
+History view = `scope=history` (Rescued/Closed).
+
+### `GET /api/incidents/map` (public) — incident layer GeoJSON
+Query: `scope` (default `active`), `category`, `bbox=minLng,minLat,maxLng,maxLat`.
+```json
+{ "type": "FeatureCollection",
+  "features": [ { "type": "Feature", "id": "uuid",
+      "geometry": { "type": "Point", "coordinates": [77.6271, 12.8806] },
+      "properties": { "layer": "incidents", "id": "uuid", "title": "…", "category": "Medical attention", "animal_type": "Dog",
+        "rescue_status": "Reported", "verification_status": "Unverified", "medical_attention_required": "Yes",
+        "location_precision": "Exact", "area_locality": "Begur", "reported_at": "…" } } ],
+  "meta": { "records_without_coordinates": 13 } }
+```
+GeoJSON coordinates are **[longitude, latitude]** (Leaflet `L.geoJSON` handles this; for `L.marker` use `[lat, lng]`).
+
+### `GET /api/incidents/:id` (public; more for reporter/operators)
+Public: incident object. Reporter of this incident and operators also get:
+```json
+{ "status_history": [ { "field": "rescue_status", "from_value": "Reported", "to_value": "Assigned", "note": "Assignment accepted", "channel": "api", "created_at": "…" } ],
+  "ai_assessment": { "status": "succeeded", "model": "claude-opus-5-5", "urgency_level": "high",
+     "urgency_reason": "…", "confidence": 0.8, "requires_human_review": true,
+     "recommended_help_types": ["medical_rescuer","veterinary_clinic","transport"],
+     "missing_information": ["exact injury"], "follow_up_question": "…",
+     "output": { "incident_summary": "…", "observed_conditions": [ { "condition": "appears unable to walk", "evidence": "reporter_stated" } ],
+                 "coordination_summary": "…" },
+     "label": "AI-generated, provisional — not a veterinary diagnosis", "created_at": "…" },
+  "media": [ { "id": "uuid", "media_type": "image", "mime_type": "image/jpeg", "url": "https://…signed…", "expires_in": 3600 } ] }
+```
+Operators also get `assignments: [{ id, rescuer_id, rescuer_name, status, distance_km, offered_at, responded_at }]`.
+`ai_assessment` is `null` until the agent finishes (poll every ~3 s for up to ~60 s after creating). `ai_assessment.status`: `succeeded` (AI) · `skipped` (no AI key: rule-based fallback, `urgency_level: null`) · `failed` (AI error: rule-based fallback). **Always show it labelled as AI-generated and provisional; never colour by it unless status is `succeeded`.**
+
+### `POST /api/incidents` (auth) — report · rate limit 10/hour/user
+```json
+{ "category": "Medical attention", "description": "Injured stray dog near the road. It seems unable to walk.",
+  "title": null, "animal_type": "Dog", "animal_count": 1, "medical_attention_required": "Yes",
+  "location_text": "Near Begur lake gate", "area_locality": "Begur",
+  "latitude": 12.8806, "longitude": 77.6271, "location_precision": "Exact", "location_is_sensitive": false,
+  "incident_date": "2026-12-01", "incident_time": "09:10", "reporter_type": "Community member",
+  "additional_information": null, "media_ids": ["uuid-from-/api/uploads"] }
+```
+Required: `category`, `description` (≥5 chars). Everything else optional — **do not block urgent reports on optional fields**. If the user picks a point on the map, send lat/lng with `location_precision: "Exact"` (or `"Approximate"` if they say it's rough). `location_is_sensitive: true` (e.g. reporter's home) → public sees ~1 km rounded location.
+→ `201` incident object + `"ai_assessment_status": "pending"`. The AI agent runs in the background; the incident is saved regardless.
+
+### `POST /api/incidents/:id/information` (auth: reporter or operator)
+Appends follow-up info; never overwrites the original description. Body (any of): `additional_information, latitude+longitude, location_text, area_locality, animal_count, medical_attention_required`. → 200 incident.
+
+### `PATCH /api/incidents/:id/status` (verified rescuer / admin)
+```json
+{ "rescue_status": "Attending", "note": "On my way" }
+```
+Assigned rescuer: `Attending`, `In progress`, `Rescued`. Any verified rescuer: `Reported → Under review`. Admin: any. → 200 incident · 403 · 409 (changed concurrently / already Rescued).
+
+### `PATCH /api/incidents/:id/verification` (verified rescuer / admin; not own report)
+```json
+{ "verification_status": "Verified", "note": "Confirmed with reporter by phone" }
+```
+→ 200 incident.
+
+### `POST /api/incidents/:id/assessment` (reporter or operator) — re-run the AI agent
+→ 200 stored assessment row (synchronous; can take ~10–40 s). Rate limited 20/hour.
+
+### `GET /api/incidents/:id/nearby?skills=medical_rescue` (verified rescuer / admin)
+```json
+{ "rescuers": { "radius_km": 5, "radii_searched": [5], "results": [ { "rescuer_id": "uuid", "name": "…", "rescuer_type": "Medical rescuer",
+      "skills": ["medical_rescue"], "area_locality": "…", "distance_km": 1.22, "capacity": 2, "active_assignments": 0,
+      "is_available": true, "verification_status": "Verified" } ] },
+  "facilities": { "radius_km": 5, "radii_searched": [5], "results": [ /* facility search rows, §7 */ ] } }
+```
+No coordinates → `{ "reason": "NO_COORDINATES", "rescuers": [], "facilities": [] }`.
+
+### `POST /api/incidents/:id/notify-rescuers` (verified rescuer / admin) · 10 per 10 min
+```json
+{ "help_types": ["medical_rescuer","transport"], "radius_km": null, "message": "Dog cannot walk, needs pickup" }
+```
+Creates assignment offers + in-app notifications for up to `MAX_NOTIFY_PER_INCIDENT` eligible rescuers (verified, available, free capacity, matching skills, within search radius **and** their own service radius). Radius auto-expands 5 → 10 → 25 km unless `radius_km` given.
+```json
+{ "notified": 2, "offers_created": 2, "delivery": "in_app (stored in notifications table, pushed via Supabase Realtime)",
+  "radius_km": 10, "radii_searched": [5, 10], "expires_at": "…",
+  "results": [ { "rescuer_id": "uuid", "name": "…", "distance_km": 6.8, "assignment_id": "uuid" } ] }
+```
+Nobody found → `200` with `"notified": 0, "reason": "NO_ELIGIBLE_RESCUERS" | "NO_COORDINATES" | "ALL_ALREADY_OFFERED", "message": "…"`. **Show the real count; never say "rescuers notified" when `notified` is 0.**
+`help_types`: `medical_rescuer, animal_rescuer, transport, feeder, foster_support, cruelty_response, lost_and_found, veterinary_clinic, shelter, community_support`.
+
+---
+
+## 4. Rescue assignments
+
+### `GET /api/rescue-assignments` (auth) — rescuers see their own; admins see all
+Query: `status=Offered|Accepted|Declined|Expired|Cancelled|Completed`, `incident_id`.
+```json
+{ "data": [ { "id": "uuid", "incident_id": "uuid", "rescuer_id": "uuid", "status": "Offered", "distance_km": 1.22,
+  "match_reason": "Skills: medical_rescue; 1.22 km away", "offered_via": "agent", "offered_at": "…", "responded_at": null, "expires_at": "…",
+  "incident": { "title": "…", "category": "Medical attention", "species": "Dog", "area_locality": "Begur", "rescue_status": "Under review",
+                "medical_attention_required": "Yes", "latitude": 12.88, "longitude": 77.62, "location_precision": "Exact" } } ] }
+```
+
+### `POST /api/rescue-assignments/:id/accept` (verified rescuer who was offered)
+→ 200 `{ "ok": true, "assignment_id": "uuid", "incident_id": "uuid", "rescuer_id": "uuid", "rescue_status": "Assigned" }`
+→ 409 `ALREADY_ASSIGNED` if another rescuer won (atomic; exactly one can win) · 409 `CONFLICT` (expired / not Offered) · 409 `CAPACITY` · 403.
+
+### `POST /api/rescue-assignments/:id/decline` — body `{ "note": "Too far today" }` → `{ "id", "status": "Declined" }`
+### `POST /api/rescue-assignments` (admin) — manual offer `{ "incident_id", "rescuer_id", "message" }` → 201 `{ assignment_id, notified: 1 }`
+
+---
+
+## 5. Notifications
+
+### `GET /api/me/notifications?unread_only=true&limit=50` (auth)
+```json
+{ "data": [ { "id": "uuid", "type": "rescue_request", "title": "Rescue request: Medical attention (Dog) — 1.22 km away",
+   "body": "Near Begur. Medical attention reported. Open ResQLink to accept or decline.",
+   "incident_id": "uuid", "assignment_id": "uuid", "channel": "in_app", "read_at": null, "created_at": "…" } ],
+  "unread_count": 3 }
+```
+`type`: `rescue_request` · `assignment_update` · `incident_update` · `rescuer_verification` · `system`.
+### `POST /api/me/notifications/read` — `{ "ids": ["uuid"] }` or `{ "all": true }` → `{ "ok": true }`
+Live push: §11.
+
+---
+
+## 6. Rescuers & volunteers
+
+`rescuer_type`: `Animal welfare activist` · `Medical rescuer` · `Feeder` · `Transport volunteer` · `General volunteer` · `Rescue organisation` (legacy imported: `Rescuer`, `Volunteer`, …)
+`skills`: `medical_rescue, first_aid, animal_rescue, transport, feeding, fostering, cruelty_response, large_animal, wildlife, lost_and_found, blood_donor_coordination`
+
+Public rescuer object (coordinates rounded to ~1 km for the public; exact for self/operators):
+```json
+{ "id": "uuid", "name": "…", "rescuer_type": "Medical rescuer", "organization_name": null, "area_locality": "Indiranagar",
+  "city": "Bengaluru", "species_focus": ["Dog"], "skills": ["medical_rescue","first_aid"], "is_available": true,
+  "availability_notes": "Evenings", "public_contact_note": "Reach via ResQLink", "verification_status": "Verified",
+  "latitude": 12.97, "longitude": 77.64, "location_precision": "Approximate", "service_radius_km": 5 }
+```
+Self/operators also get `capacity, is_active`. Phone numbers are never public; admins/verified rescuers get `private_contact` on `GET /api/rescuers/:id` (audited).
+
+- `GET /api/rescuers` (public) — verified, active only. Query: `rescuer_type, skill, available=true, locality, page, page_size`.
+- `GET /api/rescuers/:id` (public for verified)
+- `POST /api/rescuers/apply` (auth) — become a rescuer; status `Pending` until an admin verifies. Role stays `user` until then.
+```json
+{ "name": "Asha R", "rescuer_type": "Medical rescuer", "organization_name": null, "skills": ["medical_rescue","first_aid","transport"],
+  "species_focus": ["Dog","Cat"], "area_locality": "Indiranagar", "latitude": 12.9719, "longitude": 77.6412,
+  "service_radius_km": 8, "capacity": 2, "is_available": true, "availability_notes": "Evenings",
+  "public_contact_note": null, "phone": "+91 98xxxxxxx" }
+```
+- `GET /api/rescuers/me`, `PATCH /api/rescuers/me` (own profile only) — any of the fields above except `phone`. Toggle availability: `{ "is_available": false }`. Cannot change verification.
+- `POST /api/rescuers/search` (operators) — `{ "latitude", "longitude", "skills": [], "radius_km": null, "require_available": true, "limit": 10 }` → same shape as `nearby.rescuers`.
+
+---
+
+## 7. Facilities
+
+Types: `Veterinary Clinic` · `Animal Shelter` · `Boarding Facility` · `Rescue Organisation` · `NGO` · `Rescue Center` · `ABC / Sterilization Center` · `Other` (boarding ≠ shelter).
+```json
+{ "id": "uuid", "name": "Petsfirst", "facility_type": "Veterinary Clinic", "address": "…", "area_locality": "…", "city": "Bengaluru",
+  "latitude": null, "longitude": null, "location_precision": "Approximate", "public_phone": "…", "public_email": null, "website_url": null,
+  "operating_hours": "…", "emergency_24x7": false, "services": ["Veterinary Care"], "species_accepted": [], "capacity": null,
+  "availability": "Unknown", "verification_status": "Unverified", "completeness_status": "Insufficient", "source_name": "…" }
+```
+- `GET /api/facilities` (public) — `facility_type, service, emergency_24x7, locality, verified_only, page, page_size`
+- `GET /api/facilities/:id` (public)
+- `POST /api/facilities/search` (public) — `{ "latitude", "longitude", "facility_types": ["Veterinary Clinic"], "services": [], "radius_km": null, "limit": 10 }` → `{ radius_km, radii_searched, results: [{ facility_id, name, facility_type, services, address, area_locality, latitude, longitude, distance_km, emergency_24x7, availability, public_phone, verification_status }] }`. Facilities without coordinates are not returned (cannot be ranked by distance).
+- Admin: `POST /api/admin/facilities`, `PATCH /api/admin/facilities/:id` (fields as object above).
+
+---
+
+## 8. Community Help Board (separate from incidents, no direct messaging)
+
+`post_type` (stored value → label): `Blood Donor`→Blood donor request · `Transport`→Transport assistance · `Feeder`→Feeding assistance · `Advice / Assistance`→Guidance / advice · `Volunteer`→Volunteer assistance · `Supplies`→Supplies / resources · `Other`
+`status`: `Open` · `Partially fulfilled` · `Fulfilled` · `Closed` · `Expired`
+
+```json
+{ "id": "uuid", "post_type": "Blood Donor", "post_type_label": "Blood donor request", "direction": "Request",
+  "title": "Need DEA 1.1 negative donor", "description": "…", "animal_type": "Dog", "urgency": "High",
+  "location_text": null, "area_locality": "HSR Layout", "city": "Bengaluru", "latitude": null, "longitude": null,
+  "location_precision": "Approximate", "needed_by": null, "status": "Open", "verification_status": "Unverified",
+  "related_incident_id": null, "public_contact_note": "Reply here", "is_own_post": false, "reply_count": 2,
+  "created_at": "…", "updated_at": "…" }
+```
+- `GET /api/community/posts` (public) — `post_type, status, open_only=true, urgency, locality, mine=true, page, page_size`
+- `GET /api/community/posts/:id` (public) — post + `replies: [{ id, reply_text, reply_type, status, sender_name, sender_is_verified_rescuer, is_own_reply, created_at }]`
+- `POST /api/community/posts` (auth) — `{ post_type, direction: "Request"|"Offer", title, description, animal_type, urgency: "Critical"|"High"|"Normal"|"Low", location_text, area_locality, latitude, longitude, needed_by, related_incident_id, public_contact_note, media_id }` → 201
+- `PATCH /api/community/posts/:id/status` (creator or admin) — `{ "status": "Fulfilled", "note": null }`
+- `GET /api/community/posts/:id/replies` (public) → `{ data: [replies] }`
+- `POST /api/community/posts/:id/replies` (auth) — `{ "reply_text": "I can drive at 6pm", "reply_type": "Offer to help" | "Comment" }` → 201 (409 if post Closed/Expired)
+- `PATCH /api/community/posts/:id/replies/:replyId` — `{ "status": "Hidden"|"Removed"|"Active" }` (admin; authors may only `Removed` their own)
+
+---
+
+## 9. Adoption / fostering / rehoming (discovery only)
+
+**No applications are stored in ResQLink.** "I'm Interested" opens `application.url` (the team's existing Google Form) in a new tab. No account needed to browse or apply.
+
+```json
+{ "id": "uuid", "listing_type": "Adoption", "animal_name": "Bruno", "species": "Dog", "animal_type": "Dog", "breed": "Indie",
+  "age_text": "8 months", "gender": "Male", "vaccination_status": "…", "sterilization_status": "…", "health_notes": "…",
+  "medical_history": null, "temperament_notes": "…", "description": "…", "area_locality": "…", "city": "Bengaluru",
+  "latitude": null, "longitude": null, "location_precision": "Approximate", "status": "Available",
+  "verification_status": "Unverified", "public_contact_note": null, "posted_at": "…",
+  "photos": [ { "id": "uuid", "media_type": "image", "url": "https://…signed…", "expires_in": 3600 } ],
+  "application": { "method": "external_google_form", "url": "https://forms.gle/7ccnLe7uiRXcmzhTA", "prefilled": false,
+                   "note": "Applications are handled by the ResQLink team outside the app. Submitting the form does not reserve the animal." } }
+```
+- `GET /api/adoptions` (public) — default shows `Available` + `On hold`. Query: `listing_type, status, species, gender, locality, include_closed, page, page_size`
+- `GET /api/adoptions/:id` (public)
+- Admin: `POST /api/admin/adoptions`, `PATCH /api/admin/adoptions/:id` — fields above + `media_ids` (from uploads with `purpose=listing`). Statuses: `Available`, `On hold`, `Adopted`, `Closed`.
+
+Photo URLs are signed and expire (1 h): refetch rather than caching URLs.
+
+---
+
+## 10. Map — all five layers in one call
+
+### `GET /api/map/layers?layers=incidents,community,adoptions,facilities,rescuers&incident_scope=active` (public)
+```json
+{ "layers": {
+  "incidents":  { "type": "FeatureCollection", "features": [ … ], "meta": { "records_without_coordinates": 13 } },
+  "community":  { "type": "FeatureCollection", "features": [ { "properties": { "layer": "community", "id", "title", "post_type", "post_type_label", "status", "urgency", "location_precision" } } ], "meta": { … } },
+  "adoptions":  { "…": "properties: layer, id, listing_type, animal_name, animal_type, status, location_precision, area_locality" },
+  "facilities": { "…": "properties: layer, id, name, facility_type, emergency_24x7, availability, verification_status, location_precision" },
+  "rescuers":   { "…": "properties: layer, id, name, rescuer_type, is_available, skills, location_precision (Approximate for public)" } } }
+```
+- Each layer is independent; request only the toggled ones via `layers=`.
+- Only records with stored coordinates appear; use `meta.records_without_coordinates` to show e.g. "13 reports without a map location — see list".
+- `incident_scope=history` shows Rescued/Closed (incident history layer).
+- Marker icons by category/type. **Don't use category colours for urgency/severity** (reserved for AI urgency display).
+- OSM tiles: `https://tile.openstreetmap.org/{z}/{x}/{y}.png` with attribution `© OpenStreetMap contributors`; respect the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) (no heavy prefetching).
+- Bangalore default view: center `[12.9716, 77.5946]`, zoom 12.
+
+**Current data note:** none of the imported records have coordinates yet, so the map will be empty until new reports with pins are created or the dataset teammate adds coordinates. That is correct behaviour.
+
+---
+
+## 11. Realtime notifications (Supabase, in the browser)
+
+```js
+supabase.channel('my-notifications')
+  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${user.id}` },
+      (payload) => showToast(payload.new))
+  .subscribe()
+```
+RLS only delivers the signed-in user's own rows. Mark read via the API (§5).
+
+---
+
+## 12. Uploads (images)
+
+### `POST /api/uploads` (auth, `multipart/form-data`) · 30/hour
+Fields: `file` (JPEG/PNG/WebP, ≤ 5 MB — checked by file content, not extension), `purpose` = `incident` (default) | `community` | `listing` (admin).
+```json
+{ "id": "uuid", "storage_path": "incidents/<user>/<uuid>.jpg", "mime_type": "image/jpeg", "file_size_bytes": 182311,
+  "created_at": "…", "url": "https://…signed…", "expires_in": 3600 }
+```
+Flow: upload first → send the returned `id` in `media_ids` (incidents/listings) or `media_id` (community post). Files live in a **private** bucket; only signed URLs are returned. Strip EXIF location client-side if possible.
+
+---
+
+## 13. Admin (`/api/admin/*` — admin role **and** MFA `aal2`)
+
+- `GET /api/admin/users?role=&page=` → `{ data: [{ id, display_name, role, is_suspended, created_at }], … }`
+- `PATCH /api/admin/users/:id` — `{ "role": "user"|"rescuer"|"admin", "is_suspended": true }` (cannot change self; `rescuer` requires a verified rescuer profile)
+- `GET /api/admin/rescuers?verification_status=Pending` — rescuer applications
+- `PATCH /api/admin/rescuers/:id/verification` — `{ "verification_status": "Verified"|"Rejected"|"Suspended"|"Pending", "note": "…" }` (Verified also grants role `rescuer`; cannot verify yourself)
+- `GET /api/admin/audit-logs?action=&entity_type=&entity_id=&channel=api|mcp|agent|import&page=`
+- Facilities/listings: §7, §9.
+
+## 14. MCP keys (for MCP clients)
+- `POST /api/me/mcp-keys` (verified rescuer/admin) — `{ "label": "Claude Desktop" }` → 201 `{ id, label, key_prefix, api_key: "rql_…", warning }` (shown once)
+- `DELETE /api/me/mcp-keys/:id` → `{ id, revoked: true }`
+
+## 15. Rate limits
+Global 300/min per user or IP · reports 10/h · notifications 10/10 min · uploads 30/h · writes 30/min · AI re-runs 20/h. 429 body: `{ "error": { "code": "RATE_LIMITED", "message": "…" } }`.
+
+## Change log
+- 2026-12-01 v1 — initial contract.

@@ -1,0 +1,71 @@
+# ResQLink Backend (REST API + MCP server + AI coordination agent)
+
+Node.js 20+ · Express 5 · Supabase (Postgres, Auth, Storage, Realtime) · MCP TypeScript SDK · Anthropic Claude.
+
+```
+src/
+  app.js, server.js        Express app (helmet, CORS allowlist, rate limits, error handler)
+  middleware/auth.js       Verifies Supabase JWT → loads role from DB → req.actor
+  services/*.js            ALL business rules + permission checks (shared by REST and MCP)
+  routes/index.js          REST endpoints (docs/API_CONTRACT.md)
+  mcp/server.js            MCP tools → services (same checks)
+  mcp/http.js, stdio.js    MCP transports (Streamable HTTP at /mcp, stdio)
+  agent/                   AI assessment (structured output) + Claude↔MCP tool loop
+scripts/                   CSV importer, MCP key creation, end-to-end demo
+supabase/migrations/       (repo root) schema, RLS, grants
+```
+
+## Setup
+```powershell
+cd backend
+npm install
+copy .env.example .env     # then fill in the secrets (see below)
+npm test                   # unit + MCP permission tests (no DB needed)
+npm run dev                # http://localhost:4000/api/health
+```
+
+### Secrets you must add to `backend/.env`
+| Variable | Where to get it |
+|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Dashboard → Project Settings → API Keys → **Secret keys** (`sb_secret_…`) or the legacy `service_role` key. Server only. |
+| `ANTHROPIC_API_KEY` | console.anthropic.com → API keys. Optional: without it the labelled rule-based fallback runs and no AI urgency is produced. |
+
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `ADOPTION_FORM_URL` are already filled in.
+For local testing of admin routes without MFA, set `REQUIRE_ADMIN_MFA=false` (don't do this in production).
+
+## First admin
+Sign up in the app with **justtanvijain@gmail.com** and confirm the email. The database trigger makes that account `admin`. Other admins are promoted from `PATCH /api/admin/users/:id`.
+
+## The rescue workflow
+1. `POST /api/incidents` saves the report, then starts the agent in the background.
+2. The agent (`src/agent/workflow.js`):
+   - **Assessment:** Claude returns validated structured output (urgency, reason, confidence, help types, missing info, follow-up question), stored in `ai_assessments`.
+   - **Coordination:** Claude is given the ResQLink **MCP tools** over an in-process MCP client. It calls `find_nearby_rescuers`, `find_nearby_vets` and so on against the real database, then `notify_eligible_rescuers`, which is capped and runs once per incident.
+   - If the AI is down, a rule-based fallback runs the same MCP tools, and the result is labelled as such.
+3. Notifications are rows in `notifications`, pushed to the rescuer's open app by Supabase Realtime.
+4. The rescuer calls `POST /api/rescue-assignments/:id/accept`. This is atomic: exactly one rescuer can win.
+5. The rescuer then moves the status through `PATCH /api/incidents/:id/status` (Attending → In progress → Rescued).
+
+Demo with real accounts (the rescuers must be verified, available and have coordinates):
+```powershell
+npm run demo:workflow -- --reporter user@x.com --rescuer r1@x.com --rescuer2 r2@x.com --lat 12.9716 --lng 77.5946
+```
+
+## MCP
+- **Remote (Streamable HTTP):** `POST http://localhost:4000/mcp` with `Authorization: Bearer rql_…`
+- **Local (stdio)**, e.g. Claude Desktop / Claude Code / MCP Inspector:
+  ```json
+  { "mcpServers": { "resqlink": { "command": "node", "args": ["D:/rithackathon/backend/src/mcp/stdio.js"],
+      "env": { "MCP_API_KEY": "rql_…" } } } }
+  ```
+  (It reads the rest from `backend/.env`.) Inspector: `npx @modelcontextprotocol/inspector node src/mcp/stdio.js`
+- Create a key: `POST /api/me/mcp-keys` (verified rescuer or admin), or `npm run mcp:key -- you@x.com "Claude Desktop"`.
+
+Tools: `create_incident, get_incident, find_nearby_rescuers, find_available_volunteers, find_nearby_vets, notify_eligible_rescuers, accept_rescue_assignment, update_incident_status, verify_incident, find_adoption_listings, find_community_support`.
+Each tool runs as the key's owner, with that owner's current role.
+
+## Dataset import
+See `docs/DATASET_IMPORT.md`. Run `npm run import:csv -- file.csv` for a dry run, then add `--commit` to write.
+
+## Deployment
+Use a long-running Node host such as Render or Railway (one instance; in-memory rate limits). Set the same environment variables there, set `CORS_ORIGINS` to the deployed frontend URL, and start with `npm start`. Vercel serverless isn't recommended for this service: the background agent runs and the MCP endpoint need a persistent process.
