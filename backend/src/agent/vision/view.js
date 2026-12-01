@@ -45,6 +45,7 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
       someone_helping: inc.someone_helping ?? null,
       welfare_status: inc.reported_symptoms?.welfare_status ?? null,
       other_symptoms: inc.reported_symptoms?.other_symptoms ?? null,
+      poison_substance: inc.reported_symptoms?.poison_substance ?? null,
     },
     ai_image_observations: o.image_observations ?? [],
     // Structured photo signs (AI-observed): present | not_visible | cannot_determine | no_image. Drive code-level floors.
@@ -55,11 +56,20 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
     welfare_source: o.welfare_source ?? null,
     rescue_requirement: o.rescue_requirement ?? null,
     medical_severity: o.medical_severity ?? row.severity ?? null,
-    medical_emergency: o.medical_emergency ?? null,
+    // Older rows predate these fields: derive them from the stored severity / review flag so the four fields never contradict.
+    medical_emergency: o.medical_emergency ?? ((row.severity ?? o.severity) ? ['high', 'critical'].includes(row.severity ?? o.severity) : null),
     environmental_danger: o.environmental_danger ?? null,
     assessment_metrics: o.assessment_metrics ?? null,
     follow_up_questions: o.follow_up_questions ?? [],
     derived_from_assessment_id: o.derived_from_assessment_id ?? null,
+    // 'ai' = an AI model call; 'rules_reevaluation' = the same AI output re-checked after new reporter answers (no AI call).
+    assessment_kind: o.derived_from_assessment_id || row.provider === 'rules' && row.status === 'completed' ? 'rules_reevaluation' : 'ai',
+    review_queue: o.review_queue ?? (row.requires_human_review === false ? 'none' : 'urgent'),
+    review_reasons: o.review_reasons ?? [],
+    poisoning_suspected: o.poisoning_suspected ?? null,
+    // Reporter evidence with provenance; never visually detected.
+    poisoning_evidence: o.poisoning_evidence ?? null,
+    seizure_evidence: o.seizure_evidence ?? null,
     ai_conclusions: {
       animal_type: o.animal_type ?? null,
       animal_count: o.animal_count ?? null,

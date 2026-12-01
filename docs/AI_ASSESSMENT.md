@@ -298,6 +298,101 @@ Signs are **reported or observed, never diagnosed**: dehydration is "reduced dri
 
 **Human review** is required for high, critical and unclear severity, uncertain urgency, conflicts, any safety adjustment (including serious symptoms with insufficient information), poor or limited photos and confidence < 0.6. It **isn't** required for a well-documented healthy low case or a mild medium case.
 
+### Revision 2 (2026-12-01): mobility split, seizures and poisoning, review queues
+*Supersedes the mobility and review wording above.*
+
+**Mobility** is two questions: "Can the animal stand up independently?", then (only if yes) "Once standing, can it walk normally?". It replaces the earlier combined question, which was never pushed.
+- Can stand but limps → **medium/urgent**. **Limping is never critical.**
+- Can't stand independently → **high/urgent**.
+- Collapsed or unresponsive → **critical/immediate**.
+
+**Seizures:** "Has the animal had seizures?" leads to the follow-ups "Is it currently having a seizure?" and "More than one seizure?", and then "Returned to normal between episodes?".
+- Ongoing → **critical**.
+- Repeated **without** recovery → **critical**.
+- Any reported seizure (single, or repeated with recovery) → **high/urgent**.
+- Repeated with recovery unknown → high, plus a follow-up question.
+
+**Poisoning:** "Seen consuming a potentially poisonous substance?" and "Is poisoning suspected?", with optional "What substance?" text if either is yes.
+- Either yes → **high/urgent** (urgent veterinary assessment, even without visible symptoms).
+- With collapse → **critical**.
+- The reporter is never asked to diagnose poisoning or shock.
+- Seizures and poisoning are **reporter-only evidence** (`assessment_metrics.seizures` and `.poisoning`, `source: reporter_only`). There is no visual flag for either.
+
+**Review queues** (`review_queue` + `review_reasons`, separate from `medical_emergency`):
+| Queue | When |
+|---|---|
+| `urgent` | critical, high or unclear severity · uncertain urgency · contradictory evidence · suspected poisoning · seizure reported · immediate environmental danger |
+| `routine` | medium severity · model-requested review · text-only · a safety rule adjusted the AI result · limited or poor photo · confidence < 0.6 · a visible warning sign |
+| `none` | a sufficiently documented low case |
+
+`requires_human_review` = `review_queue !== "none"`, so **medium cases now require (routine) review**; before this revision, a well-documented medium case could skip it. A documented mild medium case keeps **routine** urgency rather than being forced to "uncertain".
+
+**Answer storage (`incidents.reported_symptoms`, jsonb; no migration):**
+- **Merge:** new keys are added, and "not sure" can be refined to yes/no. **A definite answer is never replaced by "not sure" or left empty.**
+- **Corrections:** only a verified rescuer or admin can change a definite answer, and it's audited from → to. A reporter's attempt is returned in `not_changed` and not applied.
+- **Repeats:** identical resubmissions change nothing; no re-evaluation and no new record are created.
+- **Closed incidents:** answers on Rescued or Closed incidents are refused (409).
+- **Welfare:** `welfare_status` sits in the same object but is never counted as a symptom or as condition information, and **isn't sent to the model**.
+- **Re-evaluation:** this creates a **new** `ai_assessments` row (`provider: rules`, `output.derived_from_assessment_id`), shown as `assessment_kind: "rules_reevaluation"`. Original AI rows show as `"ai"` and are never modified. The priority-history reason reads "Rules re-evaluation after reporter answers (no AI call)".
+- **Old incidents:** an empty `{}` or a missing `reported_symptoms`, or older assessment rows without the new fields, still work; tested.
+
+**Prompt v5** (`PROMPT_VERSION = vision-v5`):
+- adds rule 11: a healthy-looking photo isn't evidence of good health (seizures, poisoning, weakness, appetite and drinking can't be seen in a still photo);
+- adds rule 12: reporter answers are never visual evidence, and seizures and poisoning have no visual flag;
+- sends `other_symptoms_reported` and `suspected_substance_reported` as **reporter text**;
+- **doesn't send the welfare situation.**
+
+Rules 9 and 10 (welfare isn't medical; no diagnosis of dehydration, fever or internal disease) are unchanged.
+
+**Cache-key impact.** `PROMPT_VERSION` and the reporter answers are part of `input_hash`, which is **only** used by the admin re-run check (`POST /incidents/:id/assessment`).
+- **Effect:** after this change, an admin *may* re-run an older incident that was previously cached.
+- **No automatic reassessment:** nothing re-assesses historical incidents on its own. There's no startup or sweep job that compares hashes.
+- **Answers:** new reporter answers re-evaluate the rules on the stored output with **no AI call**.
+
+### Revision 3 (2026-12-01): concurrency, review-field consistency, evidence provenance
+**Concurrent answer submissions (optimistic concurrency, no migration).**
+- **Revision counter:** the answers carry `_rev` inside the `reported_symptoms` jsonb. The write is a compare-and-swap: `UPDATE … WHERE id = ? AND reported_symptoms->>'_rev' = ?`, or "missing or 0" for answers written before this change.
+- **Lost race:** the server re-reads once.
+  - Identical answers become a no-op.
+  - Answers to other questions are merged.
+  - A **different definite answer** to the same question → **409**, with `current_revision`, `conflicting_keys` and `current_answers`. Nothing is overwritten.
+- **Client check:** clients may send `expected_revision` (from `answers_revision` in `GET /questions`); a stale value gives 409.
+- **Correction history:** corrections are appended to `_corrections` ({key, from, to, by, role, at}). Only the **most recent 100** are kept there; older ones drop out of the incident.
+  - **Complete history:** the immutable `audit_logs` row written after each save (`details.corrections`).
+  - **Not atomic:** that audit insert is a separate statement and is best-effort.
+  - `_rev` and `_corrections` are stripped from every API response, and clients can't write them (the schema is strict).
+- **Strict mode:** with `expected_revision`, a lost race always gives 409; nothing is auto-merged.
+- **Answers-only write:** the save writes only `reported_symptoms`. Completeness fields are no longer rewritten from a possibly stale read.
+- **Superseded re-evaluation:** if a newer answer revision exists after the save, the re-evaluation is skipped (`mode: superseded`). Each derived row records `answers_revision`.
+- **Public view:** `reported_symptoms` is now returned only to the reporter and operators.
+- **Unchanged:** the merge policy and the permissions are the same as in revision 2.
+
+**Review fields can't contradict each other.** `finalizeAssessment` checks `reviewFieldViolations()` before returning, and an inconsistent result throws instead of being stored:
+- `medical_severity === severity`;
+- `medical_emergency` ⇔ high or critical;
+- `requires_human_review` ⇔ `review_queue !== "none"`;
+- high, critical or unclear ⇒ `urgent`;
+- medium ⇒ `routine` or `urgent`;
+- `none` ⇒ low only.
+
+The API view derives the missing fields for older rows. A sweep of 1,320 combinations (answers × visual flags × model outputs × photo / no photo × quality) found no violation. A code check found no consumer that treats `requires_human_review` as an emergency.
+
+**Poisoning evidence** (`poisoning_evidence`): strongest first, `vet_confirmed` (relayed by the reporter, `source: reporter_relayed_veterinarian`, not staff-verified) > `witnessed_ingestion` > `suspected`.
+- **Provenance:** every claim keeps its `source` and `strength`, and `visually_detected` is always false.
+- **Severity:** all three are high/urgent, with different evidence labels in the summary and `review_reasons`. Critical signs override them.
+- **New question:** `vet_confirmed_poisoning` (only after a poisoning yes).
+
+**Seizure evidence** (`seizure_evidence.status`):
+- critical: `ongoing`, `repeated_without_recovery`, `single_without_recovery`;
+- high/urgent: `repeated_with_recovery` and `single_with_recovery` (a seizure that has passed still needs urgent vet assessment);
+- high plus a follow-up question: `*_recovery_unknown` and `details_unknown`.
+
+New question: `recovered_after_seizure` (a single, non-ongoing seizure).
+
+**Reporter-only signs can't be "seen."** Two things are corrected, each logged in `safety_adjustments`:
+- If the model marks a reporter-only item (seizures, poisoning, eating or drinking, vomiting, vet examination, worsening) as `consistent` or `possibly_conflicting` with the photo, it's reset to `cannot_determine`.
+- Photo observations mentioning seizures, convulsions, poisoning, toxins, ingestion, dehydration or fever are removed.
+
 ### Assessment metrics (12, independent; `assessment_metrics`)
 The metrics are `visible_injury`, `mobility`, `responsiveness`, `hydration_concern` (reporter only), `eating_drinking`, `vomiting_diarrhoea`, `respiratory`, `other_symptoms`, `environmental_danger`, `image_quality`, `information_completeness` and `contradictions`.
 - **Status:** each has a `status` of present · not_reported · not_visible · cannot_determine · not_applicable.

@@ -57,6 +57,19 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   }
   if (!textOnly) a.image_observations = a.image_observations.map((o) => ({ ...o, image_index: o.image_index && o.image_index <= images.length ? o.image_index : null }));
 
+  // Reporter-only signs (seizures, poisoning, eating/drinking, vomiting…) can never be "seen" in a photo.
+  for (const c of a.evidence_comparison) {
+    if (REPORTER_ONLY_ITEMS.includes(c.item) && ['consistent', 'possibly_conflicting'].includes(c.image_shows)) {
+      adjustments.push(`Photo comparison for "${c.item}" changed from "${c.image_shows}" to "cannot_determine": this sign is reporter-only and cannot be seen in a photo.`);
+      c.image_shows = textOnly ? 'no_image' : 'cannot_determine';
+    }
+  }
+  const claimed = a.image_observations.filter((o) => REPORTER_ONLY_TEXT.test(o.observation));
+  if (claimed.length) {
+    a.image_observations = a.image_observations.filter((o) => !REPORTER_ONLY_TEXT.test(o.observation));
+    adjustments.push(`Removed ${claimed.length} photo observation(s) claiming a sign that cannot be seen in a photo (seizures, poisoning, dehydration, fever).`);
+  }
+
   // Visual flags: without a photo they can only be "no_image"; with a photo "no_image" is meaningless → "cannot_determine".
   const flags = Object.fromEntries(VISUAL_FLAG_KEYS.map((k) => {
     const v = a.visual_red_flags[k];
@@ -139,14 +152,38 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   }
   if (lowBlockers.length) {
     if (a.severity === 'low') { a.severity = 'unclear'; adjustments.push(`Severity "low" changed to "unclear" (${lowBlockers.join('; ')}).`); }
-    if (a.urgency_level === 'routine') { a.urgency_level = 'uncertain'; adjustments.push(`Urgency "routine" changed to "uncertain" (${lowBlockers.join('; ')}).`); }
+    // A well-documented MILD medium case (reported mild concerns only, no floors, no follow-up needed) keeps "routine":
+    // it needs timely, not urgent, attention. Any other blocker still turns "routine" into "uncertain".
+    const onlyMildConcerns = a.severity === 'medium' && med.mildConcerns.length > 0 && med.floors.length === 0 && !med.needsFollowUp.length
+      && lowBlockers.every((b) => b.startsWith('reported concerns'));
+    if (a.urgency_level === 'routine' && !onlyMildConcerns) { a.urgency_level = 'uncertain'; adjustments.push(`Urgency "routine" changed to "uncertain" (${lowBlockers.join('; ')}).`); }
   }
 
-  // 5) Human review triggers.
-  const review = a.requires_human_review || textOnly || conflicts || adjustments.length > 0
-    || a.confidence_score < REVIEW_BELOW_CONFIDENCE || ['poor', 'limited'].includes(imageQuality) || present.length > 0
-    || REVIEW_SEVERITIES.includes(a.severity) || a.urgency_level === 'uncertain';
-  if (review && !a.requires_human_review) adjustments.push('Human review required by policy (text-only, conflict, safety adjustment, visual red flag, image quality, low confidence, or high/critical/unclear severity / uncertain urgency).');
+  // 5) Review queues (pilot). URGENT: critical/high/unclear, uncertain urgency, contradictions, suspected poisoning,
+  //    immediate environmental danger, seizures. ROUTINE: everything else that needs a human look (medium cases,
+  //    model-requested review, text-only, safety adjustments, image quality, low confidence, visible signs).
+  //    NONE: a sufficiently documented low case. The queue is separate from medical_emergency.
+  const dangerNow = environmentalDanger(symptoms, flags);
+  const urgentReasons = [
+    REVIEW_SEVERITIES.includes(a.severity) && `${a.severity} severity`,
+    a.urgency_level === 'uncertain' && 'uncertain urgency',
+    conflicts && 'contradictory evidence',
+    med.signals.poisoning && (med.signals.poisoningEvidence.status === 'suspected' ? 'suspected poisoning' : med.signals.poisoningEvidence.status === 'witnessed_ingestion' ? 'witnessed potential toxic ingestion' : 'veterinarian-confirmed poisoning (relayed)'),
+    med.signals.seizure && `seizure reported (${med.signals.seizureEvidence.status.replace(/_/g, ' ')})`,
+    dangerNow && 'immediate environmental danger',
+  ].filter(Boolean);
+  const routineReasons = [
+    a.severity === 'medium' && 'medium severity',
+    a.requires_human_review && 'model requested review',
+    textOnly && 'text-only assessment',
+    adjustments.length > 0 && 'safety rule adjusted the AI result',
+    ['poor', 'limited'].includes(imageQuality) && `image quality ${imageQuality}`,
+    a.confidence_score < REVIEW_BELOW_CONFIDENCE && 'low model confidence',
+    present.length > 0 && 'visible warning sign',
+  ].filter(Boolean);
+  const reviewQueue = urgentReasons.length ? 'urgent' : routineReasons.length ? 'routine' : 'none';
+  const review = reviewQueue !== 'none';
+  if (review && !a.requires_human_review) adjustments.push(`Human review required (${reviewQueue} queue): ${(urgentReasons.length ? urgentReasons : routineReasons).join(', ')}.`);
   a.requires_human_review = review;
 
   const result = {
@@ -182,6 +219,11 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     medical_severity: a.severity,
     medical_emergency: ['high', 'critical'].includes(a.severity),
     follow_up_questions: med.needsFollowUpKeys,
+    review_queue: reviewQueue,
+    review_reasons: reviewQueue === 'urgent' ? urgentReasons : reviewQueue === 'routine' ? routineReasons : [],
+    poisoning_suspected: med.signals.poisoning,
+    poisoning_evidence: med.signals.poisoningEvidence,
+    seizure_evidence: med.signals.seizureEvidence,
     // Validated model output before rules, kept so new reporter answers can be re-evaluated without another AI call.
     model_raw: structuredClone(model),
   };
@@ -194,6 +236,8 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     rescue_requirement: rescueRequirement(welfare.status, a.severity, danger),
     assessment_metrics: assessmentMetrics({ symptoms, flags, textOnly, imageQuality, inc, conflicts, noConditionInfo, needsFollowUp: med.needsFollowUp.length > 0 }),
   });
+  const violations = reviewFieldViolations(result);
+  if (violations.length) throw new Error(`Internal review-field inconsistency: ${violations.join('; ')}`); // never store a contradictory assessment
   result.incident_summary = buildRescuerSummary(result, inc);
   return result;
 }
@@ -252,7 +296,9 @@ export function buildRescuerSummary(r, inc) {
   if (r.missing_information.length) parts.push(`${cap('missing information')}: ${clip(r.missing_information.join(', '), 200)}.`);
   if (r.environmental_danger) parts.push('Immediate environmental danger reported or visible: rescue response needed regardless of medical severity.');
   if (r.follow_up_questions?.length) parts.push(`Follow-up questions pending: ${r.follow_up_questions.map((k) => SYMPTOM_LABELS[k] ?? k).join('; ')}.`);
-  if (r.requires_human_review) parts.push('Human review required.');
+  if (r.requires_human_review) parts.push(r.review_queue === 'urgent' ? 'Urgent human review required.' : 'Human review required (routine).');
+  if (r.poisoning_suspected) parts.push(`Poisoning: ${r.poisoning_evidence?.label ?? 'suspected by the reporter'} — urgent veterinary assessment (reporter account, not detected in the photo).`);
+  if (r.seizure_evidence && r.seizure_evidence.status !== 'none') parts.push(`Seizures (reporter account, not visible in a photo): ${r.seizure_evidence.status.replace(/_/g, ' ')}.`);
   parts.push(AI_DISCLAIMER);
   return parts.join(' ');
 }
@@ -270,44 +316,58 @@ export function notificationMessage(r) {
 // recorded as a reported concern; dehydration is never inferred from a photo.
 // ---------------------------------------------------------------------------
 /**
- * Returns { floors: [{severity, urgency, reason}], mildConcerns: [label], needsFollowUp: [label], needsFollowUpKeys: [key] }.
- *  CRITICAL: collapse/unresponsive.
- *  HIGH:     unable to stand; weakness + (worsening | unable to stand | vomiting/diarrhoea); reduced drinking + another
- *            concerning sign (weakness, vomiting/diarrhoea, worsening, unable to stand); vomiting/diarrhoea + worsening;
- *            difficulty breathing (legacy question); coughing/breathing difficulty + weakness or worsening; seizures;
- *            suspected fracture; trapped; immediate environmental danger.
- *  MEDIUM (floor with urgency): bleeding, limping / not walking normally (legacy difficulty_walking).
- *  MILD (no floor; a model "low" becomes "medium"): reduced appetite, reduced drinking, vomiting/diarrhoea,
- *            coughing, small wounds/discharge, mild tiredness (weak but walking normally and not worsening).
- *  WEAKNESS ALONE (mobility / worsening unknown): no floor; LOW blocked → unclear + follow-up questions + review.
+ * Returns { floors, mildConcerns, needsFollowUp, needsFollowUpKeys, signals }.
+ *  CRITICAL: collapsed/unresponsive · seizure happening now · repeated seizures WITHOUT recovery between episodes.
+ *  HIGH:     cannot stand up independently · any reported seizure (single, or repeated with recovery) · suspected poisoning
+ *            or seen consuming a potentially poisonous substance (urgent vet assessment even without visible symptoms) ·
+ *            weakness + (worsening | cannot stand | vomiting/diarrhoea) · reduced drinking + another concerning sign ·
+ *            vomiting/diarrhoea + worsening · difficulty breathing (legacy) · coughing + weakness or worsening ·
+ *            suspected fracture · trapped · immediate environmental danger.
+ *  MEDIUM (floor with urgency): bleeding; can stand but does not walk normally (limping) / legacy difficulty walking.
+ *            Limping is never critical.
+ *  MILD (no floor; a model "low" becomes "medium"): reduced appetite, reduced drinking, vomiting/diarrhoea, coughing,
+ *            small wounds/discharge, unusual tiredness without collapse (stands, walks normally, not worsening).
+ *  Unknown details that change the outcome → follow-up questions (and LOW is blocked); nothing is guessed.
  */
 export function reporterMedicalFloors(a = {}) {
   const yes = (k) => a[k] === 'yes';
   const no = (k) => a[k] === 'no';
+  const known = (k) => ['yes', 'no'].includes(a[k]);
   const weak = yes('weak_or_lethargic') || yes('unusual_weakness');
-  const unableToStand = no('able_to_stand');
-  const notWalkingNormally = no('standing_walking_normally') || yes('difficulty_walking');
+  const cannotStand = no('can_stand_independently');
+  const limping = (yes('can_stand_independently') && no('walks_normally_once_standing')) || yes('difficulty_walking');
   const worsening = yes('condition_worsening');
   const vomit = yes('vomiting_or_diarrhoea');
   const drinkLess = no('drinking_normally');
   const eatLess = no('eating_normally');
   const cough = yes('coughing_or_breathing_difficulty');
+  const seizure = yes('seizures') || yes('seizure_ongoing') || yes('multiple_seizures');
+  const seizureEv = seizureEvidence(a);
+  const poisonEv = poisoningEvidence(a);
+  const poisoning = poisonEv.status !== 'none';
   const floors = [];
   const add = (severity, urgency, reason) => floors.push({ severity, urgency, reason });
 
+  // Critical
   if (yes('unresponsive')) add('critical', 'immediate', 'collapsed or unresponsive');
-  if (unableToStand) add('high', 'urgent', 'unable to stand');
-  if (weak && (worsening || unableToStand || vomit)) add('high', 'urgent', `weakness with ${[worsening && 'worsening condition', unableToStand && 'inability to stand', vomit && 'vomiting/diarrhoea'].filter(Boolean).join(' and ')}`);
-  if (drinkLess && (weak || vomit || worsening || unableToStand)) add('high', 'urgent', 'reduced drinking with other concerning signs (suspected significant dehydration, reported — not diagnosed)');
+  if (seizureEv.status === 'ongoing') add('critical', 'immediate', 'seizure happening now (reported)');
+  if (seizureEv.status === 'repeated_without_recovery') add('critical', 'immediate', 'repeated seizures without recovery between episodes (reported)');
+  if (seizureEv.status === 'single_without_recovery') add('critical', 'immediate', 'not regained consciousness / not back to normal after a seizure (reported)');
+  // High
+  if (cannotStand) add('high', 'urgent', 'cannot stand up independently');
+  if (seizure) add('high', 'urgent', `seizure reported: ${seizureEv.status.replace(/_/g, ' ')} (urgent veterinary assessment)`);
+  if (poisoning) add('high', 'urgent', `${poisonEv.label} (urgent veterinary assessment, even without visible symptoms)`);
+  if (weak && (worsening || cannotStand || vomit)) add('high', 'urgent', `weakness with ${[worsening && 'worsening condition', cannotStand && 'inability to stand', vomit && 'vomiting/diarrhoea'].filter(Boolean).join(' and ')}`);
+  if (drinkLess && (weak || vomit || worsening || cannotStand)) add('high', 'urgent', 'reduced drinking with other concerning signs (suspected significant dehydration, reported — not diagnosed)');
   if (vomit && worsening) add('high', 'urgent', 'vomiting/diarrhoea with worsening condition');
   if (yes('difficulty_breathing')) add('high', 'urgent', 'difficulty breathing');
   if (cough && (weak || worsening)) add('high', 'urgent', 'coughing/breathing difficulty with weakness or worsening');
-  if (yes('seizures')) add('high', 'urgent', 'seizures (repeated seizures without recovery would be critical — confirm)');
   if (yes('possible_fracture')) add('high', 'urgent', 'suspected fracture');
   if (yes('trapped')) add('high', 'urgent', 'trapped / entrapment');
   if (yes('environmental_danger')) add('high', 'urgent', 'immediate environmental danger');
+  // Medium
   if (yes('visible_bleeding')) add('medium', 'urgent', 'bleeding');
-  if (notWalkingNormally && !unableToStand) add('medium', 'urgent', 'not walking normally (limping or difficulty walking)');
+  if (limping && !cannotStand) add('medium', 'urgent', 'can stand but does not walk normally (e.g. limping)');
 
   const mild = [];
   if (eatLess) mild.push('reduced appetite');
@@ -315,16 +375,27 @@ export function reporterMedicalFloors(a = {}) {
   if (vomit) mild.push('vomiting or diarrhoea');
   if (cough) mild.push('coughing or difficulty breathing');
   if (yes('wounds_bleeding_swelling_discharge') || yes('visible_wounds')) mild.push('wounds, swelling or discharge');
-  if (weak && a.standing_walking_normally === 'yes' && a.condition_worsening === 'no') mild.push('unusual tiredness without collapse');
+  if (weak && yes('can_stand_independently') && yes('walks_normally_once_standing') && no('condition_worsening')) mild.push('unusual tiredness without collapse');
 
-  // Weakness with unknown mobility/progression: ask, do not guess.
+  // Unknown details that would change the outcome: ask, do not guess.
   const followKeys = [];
-  if (weak && !floors.some((f) => ['high', 'critical'].includes(f.severity))) {
-    if (!['yes', 'no'].includes(a.standing_walking_normally) && !unableToStand) followKeys.push('standing_walking_normally');
-    if (!['yes', 'no'].includes(a.condition_worsening)) followKeys.push('condition_worsening');
+  const highOrWorse = floors.some((x) => ['high', 'critical'].includes(x.severity));
+  if (weak && !highOrWorse) {
+    if (!known('can_stand_independently')) followKeys.push('can_stand_independently');
+    else if (yes('can_stand_independently') && !known('walks_normally_once_standing')) followKeys.push('walks_normally_once_standing');
+    if (!known('condition_worsening')) followKeys.push('condition_worsening');
   }
-  if (no('standing_walking_normally') && !['yes', 'no'].includes(a.able_to_stand)) followKeys.push('able_to_stand');
-  return { floors, mildConcerns: mild, needsFollowUp: followKeys.map((k) => SYMPTOM_LABELS[k] ?? k), needsFollowUpKeys: followKeys };
+  if (seizure && !floors.some((x) => x.severity === 'critical')) {
+    if (!known('seizure_ongoing')) followKeys.push('seizure_ongoing');
+    if (!known('multiple_seizures')) followKeys.push('multiple_seizures');
+    else if (yes('multiple_seizures') && !known('recovered_between_seizures')) followKeys.push('recovered_between_seizures');
+    else if (no('multiple_seizures') && !known('recovered_after_seizure')) followKeys.push('recovered_after_seizure');
+  }
+  return {
+    floors, mildConcerns: mild,
+    needsFollowUp: followKeys.map((k) => SYMPTOM_LABELS[k] ?? k), needsFollowUpKeys: followKeys,
+    signals: { poisoning, seizure, cannotStand, limping, seizureEvidence: seizureEv, poisoningEvidence: poisonEv },
+  };
 }
 
 /** Welfare status: the reporter's answer, else the report category; never guessed from "outdoors / alone". */
@@ -381,16 +452,78 @@ export function assessmentMetrics({ symptoms: a, flags, textOnly, imageQuality, 
   };
   return {
     visible_injury: metric(['heavy_bleeding', 'visible_bleeding', 'open_wound', 'exposed_bone_or_open_fracture'], [['visible_bleeding', 'yes'], ['visible_wounds', 'yes'], ['wounds_bleeding_swelling_discharge', 'yes']]),
-    mobility: metric(['unable_to_stand', 'abnormal_limb_position'], [['standing_walking_normally', 'no'], ['able_to_stand', 'no'], ['difficulty_walking', 'yes'], ['possible_fracture', 'yes']]),
+    mobility: metric(['unable_to_stand', 'abnormal_limb_position'], [['can_stand_independently', 'no'], ['walks_normally_once_standing', 'no'], ['difficulty_walking', 'yes'], ['possible_fracture', 'yes']]),
     responsiveness: metric(['unresponsive_appearance'], [['unresponsive', 'yes'], ['weak_or_lethargic', 'yes'], ['unusual_weakness', 'yes']]),
     hydration_concern: { ...metric([], [['drinking_normally', 'no']], { source: 'reporter_only' }), note: 'Reported or suspected only — never diagnosed from a photo.' },
     eating_drinking: metric([], [['eating_normally', 'no'], ['drinking_normally', 'no']], { source: 'reporter_only' }),
     vomiting_diarrhoea: metric([], [['vomiting_or_diarrhoea', 'yes']], { source: 'reporter_only' }),
     respiratory: metric([], [['coughing_or_breathing_difficulty', 'yes'], ['difficulty_breathing', 'yes']], { source: 'reporter_only' }),
-    other_symptoms: { status: (a.other_symptoms ?? '').trim() || a.seizures === 'yes' ? 'present' : a.seizures === 'unsure' ? 'cannot_determine' : 'not_reported', source: 'reporter_only', note: 'Fever, poisoning etc. must be reporter-reported or vet-confirmed, never visually diagnosed.' },
+    other_symptoms: { status: (a.other_symptoms ?? '').trim() ? 'present' : 'not_reported', source: 'reporter_only', note: 'Fever, internal disease etc. must be reporter-reported or vet-confirmed, never visually diagnosed.' },
+    seizures: { ...metric([], [['seizures', 'yes'], ['seizure_ongoing', 'yes'], ['multiple_seizures', 'yes']], { source: 'reporter_only' }), evidence: seizureEvidence(a).status, note: 'Reporter-reported only; never visually detected.' },
+    poisoning: { ...metric([], [['poisoning_suspected', 'yes'], ['seen_consuming_poison', 'yes'], ['vet_confirmed_poisoning', 'yes']], { source: 'reporter_only' }), evidence: poisoningEvidence(a).status, substance: (a.poison_substance ?? '').trim() || null, note: 'Reporter account (or a vet confirmation relayed by the reporter); never visually detected. The reporter is never asked to diagnose poisoning.' },
     environmental_danger: metric(['immediate_environmental_hazard', 'entrapment'], [['environmental_danger', 'yes'], ['trapped', 'yes']]),
     image_quality: { status: textOnly ? 'not_applicable' : imageQuality === 'good' ? 'not_visible' : 'cannot_determine', value: imageQuality, source: 'image' },
     information_completeness: { status: noConditionInfo || inc.completeness_status === 'Insufficient' ? 'cannot_determine' : needsFollowUp ? 'cannot_determine' : 'present', value: noConditionInfo ? 'insufficient' : needsFollowUp ? 'follow_up_needed' : inc.completeness_status === 'Insufficient' ? 'insufficient' : 'sufficient', source: 'derived' },
     contradictions: { status: conflicts ? 'present' : 'not_reported', source: 'derived' },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Evidence provenance: seizures and poisoning are REPORTER evidence only (never visually detected).
+// ---------------------------------------------------------------------------
+/**
+ * status: none | ongoing | single_with_recovery | single_without_recovery | repeated_with_recovery |
+ *         repeated_without_recovery | repeated_recovery_unknown | single_recovery_unknown | details_unknown
+ */
+export function seizureEvidence(a = {}) {
+  const yes = (k) => a[k] === 'yes';
+  const no = (k) => a[k] === 'no';
+  const reported = yes('seizures') || yes('seizure_ongoing') || yes('multiple_seizures');
+  let status = 'none';
+  if (reported) {
+    if (yes('seizure_ongoing')) status = 'ongoing';
+    else if (yes('multiple_seizures')) status = no('recovered_between_seizures') ? 'repeated_without_recovery' : yes('recovered_between_seizures') ? 'repeated_with_recovery' : 'repeated_recovery_unknown';
+    else if (no('multiple_seizures')) status = no('recovered_after_seizure') ? 'single_without_recovery' : yes('recovered_after_seizure') ? 'single_with_recovery' : 'single_recovery_unknown';
+    else status = 'details_unknown';
+  }
+  return { status, source: reported ? 'reporter' : null, visually_detected: false, note: 'Seizures cannot be detected from a photo; this is the reporter\'s account.' };
+}
+
+/**
+ * Evidence strength (strongest first): vet_confirmed > witnessed_ingestion > suspected > none.
+ * Every claim keeps its source; nothing is ever marked as visually detected.
+ */
+export function poisoningEvidence(a = {}) {
+  const claims = [];
+  if (a.seen_consuming_poison === 'yes') claims.push({ claim: 'seen consuming a potentially toxic substance', source: 'reporter', strength: 'witnessed' });
+  if (a.poisoning_suspected === 'yes') claims.push({ claim: 'poisoning suspected', source: 'reporter', strength: 'suspicion' });
+  const anyPoison = claims.length > 0;
+  if (anyPoison && a.vet_confirmed_poisoning === 'yes') claims.push({ claim: 'poisoning confirmed by a veterinarian', source: 'reporter_relayed_veterinarian', strength: 'confirmed', note: 'Relayed by the reporter; not yet verified by ResQLink staff.' });
+  const status = claims.some((c) => c.strength === 'confirmed') ? 'vet_confirmed'
+    : claims.some((c) => c.strength === 'witnessed') ? 'witnessed_ingestion'
+      : claims.length ? 'suspected' : 'none';
+  const label = { vet_confirmed: 'poisoning confirmed by a veterinarian (relayed by the reporter)', witnessed_ingestion: 'reporter saw the animal consume a potentially toxic substance', suspected: 'poisoning suspected by the reporter (not witnessed)', none: null }[status];
+  return { status, label, claims, substance: (a.poison_substance ?? '').trim() || null, visually_detected: false };
+}
+
+/** Reporter-only signs: the model may never claim to have seen them in a photo. */
+export const REPORTER_ONLY_ITEMS = ['seizures', 'seizure_ongoing', 'multiple_seizures', 'recovered_after_seizure', 'recovered_between_seizures',
+  'seen_consuming_poison', 'poisoning_suspected', 'vet_confirmed_poisoning', 'eating_normally', 'drinking_normally', 'vomiting_or_diarrhoea',
+  'examined_by_vet', 'condition_worsening'];
+const REPORTER_ONLY_TEXT = /seiz|convuls|epilep|poison|toxi[cn]|ingest|dehydrat|fever/i;
+
+/**
+ * Invariants between the review fields. Returns a list of violations (empty = consistent).
+ *  medical_severity === severity · medical_emergency ⇔ high|critical · requires_human_review ⇔ review_queue ≠ none
+ *  high|critical|unclear ⇒ urgent · medium ⇒ routine or urgent · none ⇒ low only
+ */
+export function reviewFieldViolations(r) {
+  const v = [];
+  if (r.medical_severity !== r.severity) v.push('medical_severity must equal severity');
+  if (r.medical_emergency !== ['high', 'critical'].includes(r.severity)) v.push('medical_emergency must be true exactly for high/critical');
+  if (r.requires_human_review !== (r.review_queue !== 'none')) v.push('requires_human_review must equal review_queue !== "none"');
+  if (['high', 'critical', 'unclear'].includes(r.severity) && r.review_queue !== 'urgent') v.push('high/critical/unclear must be in the urgent queue');
+  if (r.severity === 'medium' && r.review_queue === 'none') v.push('medium must be reviewed (routine or urgent)');
+  if (r.review_queue === 'none' && r.severity !== 'low') v.push('only low cases may skip review');
+  return v;
 }

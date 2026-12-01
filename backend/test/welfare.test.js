@@ -18,8 +18,9 @@ const { AGENT_ACTOR } = await import('../src/lib/actor.js');
 const IMG = [{ media_id: 'm1', mime: 'image/jpeg', bytes: 1, dataUrl: 'data:,' }];
 const NO_FLAGS = Object.fromEntries(VISUAL_FLAG_KEYS.map((k) => [k, 'not_visible']));
 const HEALTHY_ANSWERS = {
-  eating_normally: 'yes', drinking_normally: 'yes', standing_walking_normally: 'yes', weak_or_lethargic: 'no',
+  eating_normally: 'yes', drinking_normally: 'yes', can_stand_independently: 'yes', walks_normally_once_standing: 'yes', weak_or_lethargic: 'no',
   vomiting_or_diarrhoea: 'no', coughing_or_breathing_difficulty: 'no', wounds_bleeding_swelling_discharge: 'no', seizures: 'no',
+  seen_consuming_poison: 'no', poisoning_suspected: 'no',
 };
 const MODEL = (over = {}) => ({
   animal_type: 'Dog', animal_count: 1, image_observations: [{ observation: 'A dog standing on a pavement', basis: 'clearly_visible', image_index: 1 }],
@@ -82,7 +83,7 @@ test('7. weakness alone: not high/critical; follow-up questions + review instead
   const r = run({ weak_or_lethargic: 'yes' });
   assert.ok(!['high', 'critical', 'low'].includes(r.severity), r.severity);
   assert.equal(r.requires_human_review, true);
-  assert.deepEqual(r.follow_up_questions, ['standing_walking_normally', 'condition_worsening']);
+  assert.deepEqual(r.follow_up_questions, ['can_stand_independently', 'condition_worsening']);
   // Mild tiredness confirmed (walking normally, not worsening) → medium, no follow-up
   const mild = run({ ...HEALTHY_ANSWERS, weak_or_lethargic: 'yes', condition_worsening: 'no' });
   assert.deepEqual([mild.severity, mild.follow_up_questions], ['medium', []]);
@@ -91,7 +92,7 @@ test('7. weakness alone: not high/critical; follow-up questions + review instead
 });
 
 test('8. weakness with inability to stand → high/urgent + review', () => {
-  const r = run({ weak_or_lethargic: 'yes', standing_walking_normally: 'no', able_to_stand: 'no' });
+  const r = run({ weak_or_lethargic: 'yes', can_stand_independently: 'no' });
   assert.deepEqual([r.severity, r.urgency_level, r.requires_human_review], ['high', 'urgent', true]);
   const worse = run({ weak_or_lethargic: 'yes', condition_worsening: 'yes' });
   assert.equal(worse.severity, 'high', 'weakness with deterioration');
@@ -149,9 +150,9 @@ test('critical red flags beat confidence: collapse reported + model "low" at 0.9
   assert.equal(run({ unresponsive: 'yes' }, { confidence_score: 0.99 }).severity, 'critical');
 });
 
-test('metrics: 12 independent dimensions with allowed statuses; "no" answers are kept, never treated as proof', () => {
+test('metrics: 12 independent dimensions (+ seizures, poisoning) with allowed statuses; "no" answers are kept, never treated as proof', () => {
   const r = run({ ...HEALTHY_ANSWERS, vomiting_or_diarrhoea: 'unsure' });
-  assert.deepEqual(Object.keys(r.assessment_metrics), ['visible_injury', 'mobility', 'responsiveness', 'hydration_concern', 'eating_drinking', 'vomiting_diarrhoea', 'respiratory', 'other_symptoms', 'environmental_danger', 'image_quality', 'information_completeness', 'contradictions']);
+  assert.deepEqual(Object.keys(r.assessment_metrics).sort(), ['visible_injury', 'mobility', 'responsiveness', 'hydration_concern', 'eating_drinking', 'vomiting_diarrhoea', 'respiratory', 'other_symptoms', 'environmental_danger', 'image_quality', 'information_completeness', 'contradictions', 'seizures', 'poisoning'].sort());
   const allowed = ['present', 'not_reported', 'not_visible', 'cannot_determine', 'not_applicable'];
   for (const [k, m] of Object.entries(r.assessment_metrics)) assert.ok(allowed.includes(m.status), `${k}: ${m.status}`);
   assert.equal(r.assessment_metrics.vomiting_diarrhoea.status, 'cannot_determine');
@@ -190,12 +191,12 @@ test('flow: healthy-looking photo → situation question first, then medical que
 test('flow: visible warning sign → medical questions first; answered questions are never asked again; conditional follow-ups', () => {
   const injured = run({}, { visual_red_flags: { ...NO_FLAGS, open_wound: 'present' } });
   assert.equal(rq.nextAssessmentStep({}, injured).stage, 'medical');
-  const step = rq.nextAssessmentStep({ eating_normally: 'yes', drinking_normally: 'unsure', standing_walking_normally: 'no' }, injured);
+  const step = rq.nextAssessmentStep({ eating_normally: 'yes', drinking_normally: 'unsure', can_stand_independently: 'yes', walks_normally_once_standing: 'no' }, injured);
   const keys = step.questions.map((q) => q.key);
   assert.ok(!keys.includes('eating_normally') && !keys.includes('drinking_normally'), 'already answered (incl. "not sure")');
-  assert.ok(keys.includes('able_to_stand'), 'asked because the animal does not walk normally');
   assert.ok(keys.includes('condition_worsening'), 'asked because there is a concern');
-  assert.ok(!rq.nextAssessmentStep({ standing_walking_normally: 'yes' }, injured).questions.some((q) => q.key === 'able_to_stand'));
+  assert.ok(!rq.nextAssessmentStep({ can_stand_independently: 'no' }, injured).questions.some((q) => q.key === 'walks_normally_once_standing'), 'walking is only asked once the animal can stand');
+  assert.ok(rq.nextAssessmentStep({ can_stand_independently: 'yes' }, injured).questions.some((q) => q.key === 'walks_normally_once_standing'));
   const done = rq.nextAssessmentStep({ ...HEALTHY_ANSWERS, examined_by_vet: 'no', welfare_status: 'lost', other_symptoms: '' }, injured);
   assert.equal(done.stage, 'complete');
 });
@@ -211,7 +212,7 @@ test('answers: stored, rules re-evaluated on the stored AI output with ZERO AI c
       incident: async () => ({ ...INC({}), reporter_id: 'u1' }),
       latestAssessment: async () => ({ id: 'a1', status: 'completed', model: 'm:free', output: original }),
       latestCompleted: async () => ({ id: 'a1', status: 'completed', model: 'm:free', output: original }),
-      saveAnswers: async (id, patch) => Object.assign(saved, patch),
+      saveAnswersIfRevision: async (id, rev, patch) => { Object.assign(saved, patch); return true; },
       insertDerived: async (row) => { inserted.push(row); return 'a2'; },
     },
     audit: async () => {}, queueAssessment: async () => { aiQueued += 1; return { status: 'pending' }; },
@@ -230,7 +231,7 @@ test('answers: stored, rules re-evaluated on the stored AI output with ZERO AI c
 test('answers: without stored AI output the normal AI assessment is queued instead', async () => {
   let queued = 0;
   rq.setQuestionDepsForTests({
-    repo: { incident: async () => ({ ...INC({}), reporter_id: 'u1' }), latestAssessment: async () => null, latestCompleted: async () => null, saveAnswers: async () => {}, insertDerived: async () => 'x' },
+    repo: { incident: async () => ({ ...INC({}), reporter_id: 'u1' }), latestAssessment: async () => null, latestCompleted: async () => null, saveAnswersIfRevision: async () => true, insertDerived: async () => 'x' },
     audit: async () => {}, queueAssessment: async () => { queued += 1; return { status: 'pending' }; }, afterAssessment: async () => {},
   });
   const res = await rq.submitAnswers({ userId: 'u1', role: 'user' }, '3f1c2b9e-1d4a-4c7e-9a2b-5e6f7a8b9c0d', { answers: { eating_normally: 'yes' } });

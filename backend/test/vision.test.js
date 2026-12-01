@@ -211,7 +211,7 @@ test('2: reporter says bleeding, photo does not confirm → NOT downgraded, summ
   assert.equal(r.urgency_level, 'urgent');
   assert.ok(r.safety_adjustments.some((s) => /Raised to at least medium/.test(s)));
   assert.equal(r.requires_human_review, true, 'a safety adjustment always requires human review');
-  assert.match(r.incident_summary, /Human review required\./);
+  assert.match(r.incident_summary, /[Hh]uman review required/);
   assert.match(r.incident_summary, /does not clearly confirm visible bleeding; this does not mean it is absent/);
   assert.match(r.incident_summary, /The reporter indicates visible bleeding and difficulty walking or standing/);
 });

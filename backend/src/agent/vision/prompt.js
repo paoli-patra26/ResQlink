@@ -2,7 +2,7 @@ import { categoryLabel, subtypeLabel } from '../../lib/categories.js';
 import { HELP_TYPES } from '../../services/assignments.js';
 import { IMAGE_QUALITIES, SEVERITIES, SYMPTOM_KEYS, SYMPTOM_LABELS, URGENCIES, VISUAL_FLAG_KEYS, VISUAL_FLAG_VALUES } from './schema.js';
 
-export const PROMPT_VERSION = 'vision-v4';
+export const PROMPT_VERSION = 'vision-v5';
 
 /**
  * Report fields for the model. No reporter identity, contact details or exact address
@@ -19,7 +19,10 @@ export function reportForVision(inc) {
     approximate_age_reported: inc.age_group || null,
     reported_condition: inc.injury_or_condition || null,
     medical_attention_reported: inc.medical_attention_required ?? 'Unsure',
+    // Reporter answers only (yes / no / unsure / not_provided). The welfare situation is deliberately NOT sent: it is not medical.
     reported_symptoms: Object.fromEntries(SYMPTOM_KEYS.map((k) => [k, s[k] ?? 'not_provided'])),
+    other_symptoms_reported: (s.other_symptoms ?? '').trim() || null,
+    suspected_substance_reported: (s.poison_substance ?? '').trim() || null,
     someone_already_helping: inc.someone_helping ?? 'not_provided',
     locality: inc.area_locality || null,
     has_map_coordinates: inc.latitude != null,
@@ -48,6 +51,8 @@ EVIDENCE RULES
 8. Low confidence must never be expressed as low severity. If unsure, use "unclear" / "uncertain".
 9. Severity is MEDICAL only. Being abandoned, lost, a street animal, outdoors or alone is not a medical sign and must not raise severity. A healthy-looking abandoned animal can be "low" (the backend handles the rescue need separately).
 10. Do not diagnose dehydration, fever, poisoning or internal disease from a photo. Reporter answers such as "not drinking normally" are reports, not diagnoses. A photo cannot show that an animal has no internal problem.
+11. A healthy-looking photo is not evidence of good health: seizures, poisoning, weakness, appetite and drinking cannot be seen in a still photo. Do not use "low" just because the photo looks normal when the reporter describes symptoms.
+12. Reporter answers are never visual evidence: never mark a visual_red_flag "present" or write an image_observation because the reporter said so. Seizures and poisoning have no visual red flag.
 
 VISUAL RED FLAGS (from the PHOTO only; never copy them from the report)
 For each key give exactly one of ${VISUAL_FLAG_VALUES.map((v) => `"${v}"`).join(', ')}:

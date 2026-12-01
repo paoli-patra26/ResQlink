@@ -19,14 +19,22 @@ export const LEGACY_SYMPTOM_KEYS = [
 export const MEDICAL_QUESTIONS = [
   { key: 'eating_normally', text: 'Is the animal eating normally?', polarity: 'normal', concern: 'not eating normally' },
   { key: 'drinking_normally', text: 'Is it drinking water normally?', polarity: 'normal', concern: 'not drinking normally (reported; dehydration is not diagnosed from a photo)' },
-  { key: 'standing_walking_normally', text: 'Can it stand and walk normally?', polarity: 'normal', concern: 'not standing or walking normally' },
-  { key: 'able_to_stand', text: 'Can it stand up at all?', polarity: 'normal', concern: 'unable to stand', askIf: (a) => a.standing_walking_normally === 'no' },
+  // Mobility is two separate questions: standing up independently, then walking once standing.
+  { key: 'can_stand_independently', text: 'Can the animal stand up independently?', polarity: 'normal', concern: 'cannot stand up independently' },
+  { key: 'walks_normally_once_standing', text: 'Once standing, can it walk normally?', polarity: 'normal', concern: 'not walking normally (e.g. limping)', askIf: (a) => a.can_stand_independently === 'yes' },
   { key: 'weak_or_lethargic', text: 'Does it appear unusually weak or lethargic?', polarity: 'symptom', concern: 'unusual weakness or lethargy' },
   { key: 'condition_worsening', text: 'Is its condition getting worse?', polarity: 'symptom', concern: 'condition getting worse', askIf: (a) => hasConcern(a) },
   { key: 'vomiting_or_diarrhoea', text: 'Have you noticed vomiting or diarrhoea?', polarity: 'symptom', concern: 'vomiting or diarrhoea' },
   { key: 'coughing_or_breathing_difficulty', text: 'Have you noticed coughing or difficulty breathing?', polarity: 'symptom', concern: 'coughing or difficulty breathing' },
   { key: 'wounds_bleeding_swelling_discharge', text: 'Are there wounds, bleeding, swelling or unusual discharge?', polarity: 'symptom', concern: 'wounds, bleeding, swelling or discharge' },
   { key: 'seizures', text: 'Has the animal had seizures?', polarity: 'symptom', concern: 'seizures' },
+  { key: 'seizure_ongoing', text: 'Is the animal currently having a seizure?', polarity: 'symptom', concern: 'seizure happening now', askIf: (a) => a.seizures === 'yes' },
+  { key: 'multiple_seizures', text: 'Has it experienced more than one seizure?', polarity: 'symptom', concern: 'more than one seizure', askIf: (a) => a.seizures === 'yes' },
+  { key: 'recovered_after_seizure', text: 'Has it regained consciousness and returned to normal since the seizure?', polarity: 'normal', concern: 'not back to normal after the seizure', askIf: (a) => a.seizures === 'yes' && a.multiple_seizures === 'no' && a.seizure_ongoing !== 'yes' },
+  { key: 'recovered_between_seizures', text: 'Has it regained consciousness and returned to normal between episodes?', polarity: 'normal', concern: 'not returning to normal between seizures', askIf: (a) => a.multiple_seizures === 'yes' },
+  { key: 'seen_consuming_poison', text: 'Was the animal seen consuming a potentially poisonous substance?', polarity: 'symptom', concern: 'seen consuming a potentially poisonous substance' },
+  { key: 'poisoning_suspected', text: 'Is poisoning suspected?', polarity: 'symptom', concern: 'poisoning suspected by the reporter (not diagnosed)' },
+  { key: 'vet_confirmed_poisoning', text: 'If a veterinarian has examined the animal, did they confirm poisoning?', polarity: 'symptom', concern: 'poisoning confirmed by a veterinarian (as relayed by the reporter)', askIf: (a) => a.poisoning_suspected === 'yes' || a.seen_consuming_poison === 'yes' },
   { key: 'examined_by_vet', text: 'Has a veterinarian examined it?', polarity: 'info', concern: null },
 ];
 export const MEDICAL_KEYS = MEDICAL_QUESTIONS.map((q) => q.key);
@@ -34,6 +42,20 @@ export const ANSWER_OPTIONS = [
   { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }, { value: 'unsure', label: 'Not sure / unable to observe' },
 ];
 export const OTHER_SYMPTOMS_QUESTION = { key: 'other_symptoms', text: 'Are there any other symptoms?', type: 'text', max_length: 500 };
+/** Optional text, asked only when a poisoning answer is "yes". The reporter is never asked to diagnose. */
+export const POISON_SUBSTANCE_QUESTION = { key: 'poison_substance', text: 'If known, what substance was involved?', type: 'text', max_length: 200, askIf: (a) => a.seen_consuming_poison === 'yes' || a.poisoning_suspected === 'yes' };
+/**
+ * Bookkeeping keys stored inside reported_symptoms (never answers, never public):
+ *  _rev          — revision number for optimistic concurrency (missing = 0 for older incidents)
+ *  _corrections  — append-only list of corrected definite answers { key, from, to, by, role, at } (last 100 kept)
+ */
+export const META_KEYS = ['_rev', '_corrections'];
+export const answersRevision = (a) => (Number.isInteger(a?._rev) ? a._rev : 0);
+/** Reporter answers without bookkeeping keys (for API responses and the public view). */
+export const answersOnly = (a) => Object.fromEntries(Object.entries(a ?? {}).filter(([k]) => !k.startsWith('_')));
+
+/** Free-text reporter fields (stored with the answers; never treated as visual evidence). */
+export const TEXT_ANSWER_KEYS = ['other_symptoms', 'poison_substance'];
 
 export const WELFARE_STATUSES = ['abandoned', 'lost', 'community_animal', 'unknown'];
 export const SITUATION_QUESTION = {
@@ -89,4 +111,5 @@ export const ReportedSymptomsSchema = z.object({
   ...Object.fromEntries(SYMPTOM_KEYS.map((k) => [k, YNU.optional()])),
   welfare_status: z.enum(WELFARE_STATUSES).optional(),
   other_symptoms: z.string().max(500).transform(cleanText).optional(),
+  poison_substance: z.string().max(200).transform(cleanText).optional(),
 }).strict();

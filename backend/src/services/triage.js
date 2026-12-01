@@ -139,11 +139,11 @@ async function changePriority(incidentId, decide, { source, actorId = null, revi
 // ---------------------------------------------------------------------------
 // Called by the AI workflow after an assessment ends (never throws into it)
 // ---------------------------------------------------------------------------
-export async function applyAiOutcome(incidentId, { status, severity = null, assessmentId = null }) {
+export async function applyAiOutcome(incidentId, { status, severity = null, assessmentId = null, reason = null }) {
   try {
     if (status === 'completed') {
       await changePriority(incidentId, (cur) => decideFromAi(cur, severity), {
-        source: 'ai', aiAssessmentId: assessmentId, reason: `AI provisional severity ${severity}`,
+        source: 'ai', aiAssessmentId: assessmentId, reason: reason ?? `AI provisional severity ${severity}`,
       });
     } else {
       // AI failed / unavailable: a human must look at it.

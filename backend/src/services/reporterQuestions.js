@@ -17,11 +17,12 @@
 import { z } from 'zod';
 import { db } from '../supabase.js';
 import { audit } from '../lib/audit.js';
-import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isAgent, isOperator } from '../lib/actor.js';
 import { parse, uuid } from '../lib/validate.js';
 import {
-  ANSWER_OPTIONS, MEDICAL_QUESTIONS, OTHER_SYMPTOMS_QUESTION, ReportedSymptomsSchema, SITUATION_QUESTION, WELFARE_STATUSES,
+  ANSWER_OPTIONS, MEDICAL_QUESTIONS, OTHER_SYMPTOMS_QUESTION, POISON_SUBSTANCE_QUESTION, ReportedSymptomsSchema, SITUATION_QUESTION, WELFARE_STATUSES,
+  answersOnly, answersRevision,
 } from '../lib/symptoms.js';
 import { assessCompleteness, getIncidentRow } from './incidents.js';
 import { finalizeAssessment } from '../agent/vision/finalize.js';
@@ -44,6 +45,10 @@ export function nextAssessmentStep(answers = {}, assessmentOutput = null, { aiSt
   const medicalPending = MEDICAL_QUESTIONS.filter((q) => !answered(answers, q.key) && (!q.askIf || q.askIf(answers)));
   const situation = situationPending ? [{ ...SITUATION_QUESTION, type: 'single_choice' }] : [];
   const medical = medicalPending.map((q) => ({ key: q.key, text: q.text, type: 'single_choice', options: ANSWER_OPTIONS }));
+  if (POISON_SUBSTANCE_QUESTION.askIf(answers) && !answered(answers, 'poison_substance')) {
+    const { askIf, ...q } = POISON_SUBSTANCE_QUESTION;
+    medical.push({ ...q, optional: true });
+  }
   if (medical.length && !answered(answers, 'other_symptoms')) medical.push({ ...OTHER_SYMPTOMS_QUESTION, optional: true });
 
   // Healthy-looking animal: understand the situation first. Visible warning signs (or AI pending): medical first.
@@ -76,9 +81,16 @@ export function createQuestionsRepo(client = () => db()) {
         .eq('incident_id', id).in('status', ['completed', 'succeeded']).order('created_at', { ascending: false }).limit(1);
       return data?.[0] ?? null;
     },
-    async saveAnswers(id, patch) {
-      const { error } = await client().from('incidents').update(patch).eq('id', id);
+    /**
+     * Optimistic concurrency: write only if the stored answers are still at `expectedRev` (missing _rev = 0).
+     * Returns true if written, false if someone else changed the answers in the meantime.
+     */
+    async saveAnswersIfRevision(id, expectedRev, patch) {
+      let q = client().from('incidents').update(patch).eq('id', id);
+      q = expectedRev === 0 ? q.or('reported_symptoms->_rev.is.null,reported_symptoms->>_rev.eq.0') : q.eq('reported_symptoms->>_rev', String(expectedRev));
+      const { data, error } = await q.select('id');
       if (error) throw new Error(`Could not save answers: ${error.code ?? 'db error'}`);
+      return (data?.length ?? 0) > 0;
     },
     async insertDerived(row) {
       const { data, error } = await client().from('ai_assessments').insert(row).select('id').single();
@@ -112,10 +124,50 @@ export async function getNextQuestions(actor, incidentId) {
   const aiStatus = !latest ? 'pending' : ['pending', 'processing'].includes(latest.status) ? 'pending'
     : ['completed', 'succeeded'].includes(latest.status) ? 'available' : 'unavailable';
   const output = ['completed', 'succeeded'].includes(latest?.status) ? latest.output : null;
-  return { incident_id: incidentId, ...nextAssessmentStep(inc.reported_symptoms ?? {}, output, { aiStatus }), answers: inc.reported_symptoms ?? {} };
+  const stored = inc.reported_symptoms ?? {};
+  return { incident_id: incidentId, ...nextAssessmentStep(answersOnly(stored), output, { aiStatus }), answers: answersOnly(stored), answers_revision: answersRevision(stored) };
 }
 
-export const answersSchema = z.object({ answers: ReportedSymptomsSchema }).strict();
+// expected_revision (optional): the answers_revision the client saw. If the answers changed since then → 409.
+export const answersSchema = z.object({ answers: ReportedSymptomsSchema, expected_revision: z.number().int().min(0).optional() }).strict();
+
+const isDefinite = (k, val) => val !== undefined && val !== null && val !== '' && !(val === 'unsure' && k !== 'welfare_status') && !(k === 'welfare_status' && val === 'unknown');
+
+/**
+ * Merge submitted answers into the stored ones (pure). Policy (answers are never lost):
+ *  - new keys are added; "not sure" may be refined to yes/no;
+ *  - a definite answer is never replaced by "not sure" / empty;
+ *  - changing a definite answer: verified rescuers/admins only, recorded in _corrections (old → new, who, when);
+ *    a reporter's attempt is returned in not_changed and not applied;
+ *  - identical values are no-ops.
+ */
+export function mergeAnswers(before, submitted, actor, now = new Date().toISOString()) {
+  const merged = { ...before };
+  const changed = [];
+  const notChanged = [];
+  const corrections = [];
+  for (const [k, val] of Object.entries(submitted)) {
+    const old = before[k];
+    if (old === val) continue;
+    if (isDefinite(k, old)) {
+      if (!isDefinite(k, val)) { notChanged.push({ key: k, kept: old, submitted: val, reason: 'a definite answer is never replaced by "not sure"' }); continue; }
+      if (!isOperator(actor)) { notChanged.push({ key: k, kept: old, submitted: val, reason: 'already answered; a rescuer or admin can correct it' }); continue; }
+      corrections.push({ key: k, from: old, to: val, by: actor.userId ?? null, role: actor.role ?? null, at: now });
+    }
+    merged[k] = val;
+    changed.push(k);
+  }
+  if (changed.length) {
+    merged._rev = answersRevision(before) + 1;
+    if (corrections.length) merged._corrections = [...(before._corrections ?? []), ...corrections].slice(-100);
+  }
+  return { merged, changed, notChanged, corrections };
+}
+
+/** Keys that another writer changed between `seen` and `now` to a definite value different from what we submit. */
+function conflictingKeys(seen, now, submitted) {
+  return Object.keys(submitted).filter((k) => now[k] !== seen[k] && isDefinite(k, now[k]) && now[k] !== submitted[k]);
+}
 
 export async function submitAnswers(actor, incidentId, input) {
   parse(uuid, incidentId);
@@ -126,18 +178,53 @@ export async function submitAnswers(actor, incidentId, input) {
   requireReporterOrOperator(actor, inc);
   if (v.answers.welfare_status && !WELFARE_STATUSES.includes(v.answers.welfare_status)) throw badRequest('Invalid welfare_status');
 
-  const before = inc.reported_symptoms ?? {};
-  const merged = { ...before, ...v.answers };
-  const changed = Object.keys(v.answers).filter((k) => before[k] !== v.answers[k]);
-  const updatedInc = { ...inc, reported_symptoms: merged };
-  const completeness = assessCompleteness(updatedInc);
-  await deps.repo.saveAnswers(incidentId, { reported_symptoms: merged, ...completeness });
-  Object.assign(updatedInc, completeness);
-  await deps.audit(actor, 'incident.answers', 'incident', incidentId, { changed }).catch(() => {});
+  if (['Rescued', 'Closed'].includes(inc.rescue_status)) throw conflict(`Incident is ${inc.rescue_status}; answers can no longer be changed`);
+
+  // Optimistic concurrency (no migration): the answers carry a revision (_rev) inside the jsonb. A write only succeeds
+  // if the revision is unchanged since it was read. On a lost race we re-read once: identical answers become a no-op,
+  // non-overlapping answers are merged, and a DIFFERENT definite answer written meanwhile → 409 (never overwritten).
+  let current = inc.reported_symptoms ?? {};
+  if (v.expected_revision !== undefined && v.expected_revision !== answersRevision(current)) {
+    const keys = conflictingKeys({}, answersOnly(current), v.answers);
+    const err = conflict(`The answers were changed (revision ${answersRevision(current)}, you saw ${v.expected_revision}). Reload the questions and try again.`);
+    err.details = { current_revision: answersRevision(current), conflicting_keys: keys, current_answers: answersOnly(current) };
+    throw err;
+  }
+  let result;
+  let updatedInc;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    result = mergeAnswers(current, v.answers, actor);
+    updatedInc = { ...inc, reported_symptoms: result.merged };
+    const completeness = assessCompleteness(updatedInc);
+    Object.assign(updatedInc, completeness);
+    if (!result.changed.length) break;
+    // Only the answers are written. Completeness depends on location/description fields that other endpoints may be
+    // changing concurrently, so it is not rewritten here from a possibly stale read.
+    if (await deps.repo.saveAnswersIfRevision(incidentId, answersRevision(current), { reported_symptoms: result.merged })) break;
+    // Lost the race: someone else saved answers after we read them.
+    const fresh = (await deps.repo.incident(incidentId)).reported_symptoms ?? {};
+    const clash = conflictingKeys(current, fresh, v.answers);
+    // A client that sent expected_revision asked for strict checking: never auto-merge onto a newer revision.
+    if (clash.length || attempt === 1 || v.expected_revision !== undefined) {
+      const err = conflict('These answers were changed by someone else at the same time. Nothing was overwritten; reload and review.');
+      err.details = { current_revision: answersRevision(fresh), conflicting_keys: clash, current_answers: answersOnly(fresh) };
+      throw err;
+    }
+    current = fresh;
+  }
+  const { changed, notChanged, corrections } = result;
+  const merged = result.merged;
+  if (changed.length) await deps.audit(actor, 'incident.answers', 'incident', incidentId, { changed, corrections, not_changed: notChanged.map((x) => x.key) }).catch(() => {});
 
   // Re-evaluate: deterministic rules on the stored validated AI output (no AI call); otherwise queue the AI.
   let reevaluation = { mode: 'none' };
-  if (changed.length) {
+  const myRev = answersRevision(merged);
+  // If a newer answer revision was saved meanwhile, its writer re-evaluates (it merged on top of ours). Skipping here
+  // avoids inserting an older re-evaluation after the newer one.
+  const latestRev = changed.length ? answersRevision((await deps.repo.incident(incidentId).catch(() => null))?.reported_symptoms ?? {}) : myRev;
+  if (changed.length && latestRev > myRev) {
+    reevaluation = { mode: 'superseded', answers_revision: myRev, latest_revision: latestRev, ai_calls: 0 };
+  } else if (changed.length) {
     const last = await deps.repo.latestCompleted(incidentId);
     const raw = last?.output?.model_raw;
     if (raw) {
@@ -145,6 +232,7 @@ export async function submitAnswers(actor, incidentId, input) {
       const final = finalizeAssessment(raw, updatedInc, { images, modelId: last.model, responseModel: last.output.response_model });
       final.derived_from_assessment_id = last.id;
       final.reevaluation_reason = `reporter answered: ${changed.join(', ')}`;
+      final.answers_revision = myRev;
       const id = await deps.repo.insertDerived({
         incident_id: incidentId, status: 'completed', provider: 'rules', model: last.model,
         severity: final.severity, urgency: final.urgency_level, urgency_level: legacyUrgencyLevel(final.severity),
@@ -155,15 +243,18 @@ export async function submitAnswers(actor, incidentId, input) {
         coordination_status: 'skipped', coordination_summary: 'Re-evaluation of reporter answers (no new AI call; coordination unchanged).',
         completed_at: new Date().toISOString(),
       });
-      await deps.afterAssessment(incidentId, { status: 'completed', severity: final.severity, assessmentId: id }).catch(() => {});
+      await deps.afterAssessment(incidentId, { status: 'completed', severity: final.severity, assessmentId: id, reason: 'Rules re-evaluation after reporter answers (no AI call)' }).catch(() => {});
       reevaluation = { mode: 'rules_only', assessment_id: id, derived_from_assessment_id: last.id, severity: final.severity, welfare_status: final.welfare_status, ai_calls: 0 };
     } else {
       const q = await deps.queueAssessment(incidentId, actor).catch(() => ({ status: 'not_queued' }));
       reevaluation = { mode: 'ai_queued', status: q.status };
     }
   }
-  const next = nextAssessmentStep(merged, null);
-  return { incident_id: incidentId, saved: Object.keys(v.answers), changed, reevaluation, next: await getNextQuestionsSafe(actor, incidentId, next) };
+  const next = nextAssessmentStep(answersOnly(merged), null);
+  return {
+    incident_id: incidentId, saved: changed, changed, not_changed: notChanged, corrections,
+    answers_revision: answersRevision(merged), reevaluation, next: await getNextQuestionsSafe(actor, incidentId, next),
+  };
 }
 
 async function getNextQuestionsSafe(actor, incidentId, fallback) {

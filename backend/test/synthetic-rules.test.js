@@ -150,7 +150,7 @@ test('WEAKNESS / DEHYDRATION (redesign): weakness alone is not auto-escalated; r
     assert.ok(!['high', 'critical'].includes(f.severity), `${r.synthetic_incident_id}: weakness alone is never auto high/critical`);
     assert.notEqual(f.severity, 'low', `${r.synthetic_incident_id}: but it cannot silently be low`);
     assert.equal(f.requires_human_review, true, r.synthetic_incident_id);
-    assert.deepEqual(f.follow_up_questions, ['standing_walking_normally', 'condition_worsening'], r.synthetic_incident_id);
+    assert.deepEqual(f.follow_up_questions, ['can_stand_independently', 'condition_worsening'], r.synthetic_incident_id);
   }
   for (const r of ROWS.filter((x) => x.reported_symptoms.includes('Severe dehydration'))) {
     const f = run(r, 'low', 'routine', 0.95);

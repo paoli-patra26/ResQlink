@@ -302,3 +302,76 @@ All of these pass:
 - **Synthetic suite:** weakness alone is no longer forced to medium/urgent (it's unclear + follow-up + review). "Severe dehydration" (reduced drinking + weakness) → high. Review-disagreement count 55 → 68.
 
 **Not verified:** real-model behaviour with prompt v4, and the live API (no live run in this change). There's no claim of veterinary accuracy.
+
+## 2026-12-01: Mobility split, seizures and poisoning, review queues, answer-storage and permission audit (offline)
+`npm test` passes **202/202**: the 180 previous tests plus 22 new ones in `test/redesign2.test.js`. Existing tests were updated for the renamed mobility keys, and medium cases now go to the routine review queue.
+- **Mobility:** stands but limps → medium/urgent (never critical); can't stand → high/urgent; collapse → critical.
+- **Seizures:** one with recovery → high; ongoing → critical; repeated without recovery → critical; repeated with recovery → high; recovery unknown → high plus a follow-up. They're reporter-only evidence, never visual.
+- **Poisoning:** suspected with no symptoms → high/urgent and urgent queue (the substance is recorded as reporter text); with collapse → critical.
+- **Queues:**
+  - medium → **routine** only, and `medical_emergency` false;
+  - high, critical, unclear, contradictions and environmental danger → **urgent**;
+  - a documented healthy low case → **none**.
+- **Storage:**
+  - old incidents with no new fields, no `reported_symptoms` or old assessment rows still work;
+  - welfare is never counted as a symptom and isn't sent to the model;
+  - identical resubmissions are no-ops (no new record, no AI call);
+  - "not sure" never erases a definite answer, and a reporter can't flip one;
+  - a rescuer correction is audited from → to;
+  - the original AI assessment is unchanged, and the re-evaluation is a distinguishable `rules_reevaluation` record.
+- **Permissions:**
+  - another user, an unverified rescuer or the AI agent → 403 (submit and read);
+  - a bad ID, unknown key, bad value or extra top-level field → 400;
+  - Rescued or Closed incidents → 409;
+  - both routes require auth, and `POST` is rate-limited.
+- **Prompt v5:** the new rules are present, reporter text is labelled as reporter text, and welfare isn't sent.
+
+**Audit notes:**
+- (a) The `GET /incidents/:id/questions` response includes the reporter's own answers. It's only visible to the reporter, verified rescuers and admins, the same audience as `GET /incidents/:id`'s `ai_assessment`.
+- (b) A non-owner gets 403 for an existing incident and 404 for an unknown ID. The IDs are random UUIDs and incidents are publicly listed, so this reveals nothing new.
+- (c) Concurrent submissions are read-merge-write without a version check (last write wins for the whole object). That's acceptable for a single reporter; a version check would need `updated_at` handling and is a proposed follow-up. **Resolved in the next section** (revision counter, no migration).
+- (d) Suspended accounts are already refused by `loadActor`.
+
+**Not verified:** prompt v5 with a real model, and the live API.
+
+## 2026-12-01: Concurrent answers, review-field consistency, poisoning and seizure evidence (offline)
+`npm test` passes **223/223**: the 202 previous tests plus 21 new ones in `test/redesign3.test.js`. The store fakes enforce the same revision compare-and-swap as the database. A barrier makes both requests read the same revision before either writes, which is a real interleaving.
+- **Concurrent conflicting answers** (reporter "no", rescuer "yes"): exactly one is stored, and the other gets **409** with `conflicting_keys` and `current_answers`. One write is made, and unrelated answers are untouched.
+- **Concurrent identical answers:** both succeed, with one write, one re-evaluation and the revision +1 (idempotent).
+- **Concurrent answers to different questions:** both are kept after the automatic re-read.
+- **Two staff corrections at once:** "not sure" never replaces the definite correction. The history holds only the applied correction (from, to, by).
+- **Stale `expected_revision`:** **409**; the current one is accepted.
+- **Bookkeeping:** `_rev` and `_corrections` never appear in `GET /questions` or in the public incident (no leak of the corrector's user ID), and clients can't submit them (400).
+- **Review fields:**
+  - medium → medium / false / true / routine;
+  - critical → critical / true / true / urgent;
+  - healthy low → low / false / false / none.
+  
+  A 1,320-case sweep found no contradiction. No frontend or service code treats `requires_human_review` as an emergency.
+- **Poisoning:**
+  - witnessed ingestion → high/urgent, from the reporter, strength `witnessed`;
+  - suspected → high/urgent, strength `suspicion`;
+  - vet-confirmed → `vet_confirmed`, source `reporter_relayed_veterinarian`;
+  - a vet confirmation with no poisoning claim is ignored;
+  - with collapse → critical;
+  - never visually detected.
+- **Seizures:**
+  - ongoing → critical/immediate;
+  - single with recovery → high/urgent;
+  - repeated without recovery → critical;
+  - repeated with recovery → high;
+  - recovery unknown → high plus the matching follow-up;
+  - single without recovery → critical.
+  
+  A model claim that a seizure is visible is removed, and the comparison is reset to `cannot_determine`.
+
+**Database check (live, read-only):** both compare-and-swap filter forms (`reported_symptoms->_rev is null / ->>_rev eq 0` and `->>_rev eq N`) are accepted by PostgREST. Tested against an impossible ID: 0 rows matched and nothing was written. **No migration.**
+
+**Not verified:** a real concurrent HTTP race against the live database, and prompt v5 with a real model.
+
+### Final audit of refinements 2 and 3 (same day, offline): 228/228 pass
+Four bugs were found and fixed, with 5 new tests in `test/redesign3.test.js`:
+1. **Reporter answers were public.** The public incident view (anonymous users and other users) returned `reported_symptoms`, including free text, poisoning claims and relayed vet statements. This was undocumented and isn't used by the frontend. It's now returned only to the reporter and operators.
+2. **`expected_revision` race.** It was only checked against the first read: a newer, non-conflicting revision saved between the read and the write was auto-merged. Now it always gives 409.
+3. **Stale completeness overwrite.** The answer save also rewrote `completeness_status` / `missing_information` from a possibly stale read, which could undo a concurrent `POST /information`. The save now writes only `reported_symptoms`.
+4. **Out-of-order re-evaluation.** Two successful concurrent saves could insert the older re-evaluation last. It's now skipped when a newer revision exists (`mode: superseded`), and each derived row records `answers_revision`. A narrow window remains: both writers can pass the check before either inserts.

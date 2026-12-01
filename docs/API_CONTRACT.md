@@ -104,6 +104,7 @@ Active = everything except `Rescued`/`Closed`.
 `photo_count` is a count only. The photos themselves (signed URLs) go only to the reporter and operators, in `GET /api/incidents/:id` → `media`.
 Operators (verified rescuers/admins) additionally get: `external_key, source_name, source_message_refs, assigned_rescuer_id, assigned_facility_id, potential_duplicate_of, flag_for_review, review_notes, verified_at`.
 Reporter identity/contact is **never** returned.
+`reported_symptoms` (the reporter's answers, including free text) is returned **only to the reporter of the incident and to operators**. It's absent for anonymous users and other users.
 
 ### `GET /api/incidents` (public)
 Query: `page, page_size` (max 100), `scope=active|history|all` (default `active`, which hides Rescued/Closed), `category` (code or legacy label), `incident_subtype`, `rescue_status` (one value or a comma-separated list, e.g. `Reported,Under review`), `verification_status, medical_attention_required, locality, has_coordinates=true|false, mine=true` (auth; own reports).
@@ -204,7 +205,7 @@ Operators also get:
 - `attempts [{ model, at, ok, kind, status, repair, ms, finish_reason, cooldown_until }]`;
 - `usage { total_calls, calls_per_model, rate_limited_429, repair_requests, successful_calls, failed_calls, skipped_for_cooldown, duration_ms }`.
 
-`requires_human_review` is always `true` for high, critical and unclear severity and for uncertain urgency.
+`requires_human_review` is always `true` for high, critical and unclear severity and for uncertain urgency. **It means "a person should look at this", not "this is an emergency"** — see "Review fields" in §3c.
 
 `assessment_status` can go back from `processing` to `pending` when every free model is cooling down (the `failure_reason` explains why). Render the four sections separately: AI fields are **never** admin-verified facts.
 
@@ -318,14 +319,22 @@ Send them with `POST /api/incidents` (`reported_symptoms`, optional top-level `w
 | `welfare_status` | abandoned · lost · community_animal · unknown | What is the situation with this animal? |
 | `eating_normally` | yes · no · unsure | Is the animal eating normally? |
 | `drinking_normally` | yes · no · unsure | Is it drinking water normally? |
-| `standing_walking_normally` | yes · no · unsure | Can it stand and walk normally? |
-| `able_to_stand` | yes · no · unsure | Can it stand up at all? *(only if the previous answer is no)* |
+| `can_stand_independently` | yes · no · unsure | Can the animal stand up independently? |
+| `walks_normally_once_standing` | yes · no · unsure | Once standing, can it walk normally? *(only if it can stand)* |
 | `weak_or_lethargic` | yes · no · unsure | Does it appear unusually weak or lethargic? |
 | `condition_worsening` | yes · no · unsure | Is its condition getting worse? *(only if there's a concern)* |
 | `vomiting_or_diarrhoea` | yes · no · unsure | Have you noticed vomiting or diarrhoea? |
 | `coughing_or_breathing_difficulty` | yes · no · unsure | Have you noticed coughing or difficulty breathing? |
 | `wounds_bleeding_swelling_discharge` | yes · no · unsure | Are there wounds, bleeding, swelling or unusual discharge? |
 | `seizures` | yes · no · unsure | Has the animal had seizures? |
+| `seizure_ongoing` | yes · no · unsure | Is the animal currently having a seizure? *(if seizures = yes)* |
+| `multiple_seizures` | yes · no · unsure | Has it experienced more than one seizure? *(if seizures = yes)* |
+| `recovered_after_seizure` | yes · no · unsure | Has it regained consciousness and returned to normal since the seizure? *(if exactly one, not ongoing)* |
+| `recovered_between_seizures` | yes · no · unsure | Has it regained consciousness and returned to normal between episodes? *(if more than one)* |
+| `seen_consuming_poison` | yes · no · unsure | Was the animal seen consuming a potentially poisonous substance? |
+| `poisoning_suspected` | yes · no · unsure | Is poisoning suspected? |
+| `poison_substance` | text ≤ 200 | If known, what substance was involved? *(if either poisoning answer is yes)* |
+| `vet_confirmed_poisoning` | yes · no · unsure | If a veterinarian has examined the animal, did they confirm poisoning? *(if either poisoning answer is yes)* |
 | `examined_by_vet` | yes · no · unsure | Has a veterinarian examined it? |
 | `other_symptoms` | text, ≤ 500 characters | Are there any other symptoms? |
 
@@ -339,26 +348,102 @@ Send them with `POST /api/incidents` (`reported_symptoms`, optional top-level `w
   "questions": [ { "key": "welfare_status", "text": "What is the situation with this animal?", "type": "single_choice",
                    "options": [ { "value": "abandoned", "label": "The animal appears abandoned." }, { "value": "lost", "label": "…" },
                                 { "value": "community_animal", "label": "…" }, { "value": "unknown", "label": "I am not sure." } ] } ],
-  "remaining_stages": ["medical"], "answers": { }, "note": "Never ask the reporter to approach, touch or move an injured animal…" }
+  "remaining_stages": ["medical"], "answers": { }, "answers_revision": 3, "note": "Never ask the reporter to approach, touch or move an injured animal…" }
 ```
+- **`answers_revision`:** increases by 1 each time the stored answers change. Send it back as `expected_revision` (recommended).
 - **Order:** if the photo shows no warning signs, `situation` comes first; otherwise `medical` comes first.
 - **No repeats:** answered keys aren't returned again.
 - **Follow-ups:** `able_to_stand` and `condition_worsening` appear only when they're relevant.
 
 ### `POST /api/incidents/:id/answers` (reporter of the incident, verified rescuer or admin; never the AI)
-Body `{ "answers": { "eating_normally": "yes", "weak_or_lethargic": "unsure", "welfare_status": "abandoned" } }`, returning:
+Body `{ "answers": { "eating_normally": "yes", "weak_or_lethargic": "unsure", "welfare_status": "abandoned" }, "expected_revision": 3 }` (`expected_revision` optional), returning:
 ```json
-{ "incident_id": "uuid", "saved": ["eating_normally", "weak_or_lethargic", "welfare_status"], "changed": ["…"],
+{ "incident_id": "uuid", "saved": ["eating_normally", "weak_or_lethargic", "welfare_status"], "changed": ["…"], "answers_revision": 4,
   "reevaluation": { "mode": "rules_only", "assessment_id": "uuid", "derived_from_assessment_id": "uuid", "severity": "low", "welfare_status": "abandoned", "ai_calls": 0 },
   "next": { "stage": "medical", "questions": [ … ] } }
 ```
 - **`rules_only`:** the deterministic rules ran again on the stored AI result (**no AI call**) and saved a new assessment row. The original AI assessment isn't changed.
 - **`ai_queued`:** no AI result existed yet, so the normal assessment was queued.
 
+### Answer rules
+- **Definite answers:** they're never overwritten by "unsure" or left empty. A reporter can't change a definite answer (it's returned in `not_changed`); a verified rescuer or admin can (returned in `corrections`, and audited).
+- **Repeats:** an identical resubmission is a no-op (`changed: []`, `reevaluation.mode: "none"`). This also holds when two identical submissions arrive at the same time: one write, one re-evaluation.
+- **Concurrent edits (409):** a save only succeeds if the answers haven't changed since they were read (optimistic concurrency, no migration). If someone else saved in between:
+  - they changed **different** questions → both sets are kept (the server re-reads once and merges);
+  - they gave a **different definite answer to the same question** → **409**, nothing is overwritten;
+  - you sent an `expected_revision` that is no longer current → **409**.
+
+  The 409 body is the usual error plus `details`:
+  ```json
+  { "error": { "code": "CONFLICT", "message": "These answers were changed by someone else at the same time. Nothing was overwritten; reload and review.",
+      "details": { "current_revision": 5, "conflicting_keys": ["eating_normally"], "current_answers": { "eating_normally": "no", … } } } }
+  ```
+  **Frontend:** show `current_answers`, let the user review, and resubmit with the new `expected_revision`.
+- **Correction history:** each applied correction (old → new, `by`, `role`, `at`) goes to two places:
+  - the incident keeps the **most recent 100** as a quick history; older ones drop out of it;
+  - the **complete** history is in the immutable `audit_logs` table (`action: incident.answers`, `details.corrections`). That write happens straight after the save, but it isn't in the same transaction, so a failed audit insert is logged on the server and not retried.
+
+  Neither the history nor the revision appears in `answers` or in any incident response.
+- **Strict mode:** when `expected_revision` is sent, the server never auto-merges onto a newer revision, even in a race; it returns 409 instead.
+- **`reevaluation.mode: "superseded"`:** a newer answer revision was saved straight after yours. That writer's re-evaluation includes your answers, so no older re-evaluation is added after it.
+- **Closed incidents:** answers on Rescued or Closed incidents return **409**.
+- **Access:** the reporter of the incident, a verified rescuer or an admin. Anyone else gets **403**; the AI agent gets 403. A bad ID or unknown key gets **400**.
+- **Rate limits:** `POST` uses the write rate limit; both endpoints require sign-in.
+
 ### New fields in `ai_assessment` (additive; no existing field changed)
+- **Review queue:** `review_queue`: `urgent` | `routine` | `none`, with `review_reasons` (strings). **Show the urgent and routine queues separately.** This is independent of `medical_emergency`.
+- **`requires_human_review`** stays and equals `review_queue !== "none"`. **Behaviour change:** medium cases are now `true` (routine queue).
+- **`assessment_kind`:** `ai` (a model call) | `rules_reevaluation` (the stored AI output re-checked after new answers; no AI call).
+- **Also new:** `poisoning_suspected` (true/false) and `reporter_provided.poison_substance`.
 `welfare_status`, `welfare_source` (reporter | report_category | none), `rescue_requirement` (yes | assess | community_support), `medical_severity` (same as `severity`), `medical_emergency`, `environmental_danger`, `assessment_metrics` (12 metrics), `follow_up_questions` (keys to ask next), `derived_from_assessment_id`, and `reporter_provided.welfare_status` / `reporter_provided.other_symptoms`.
 
 **Show welfare and medical severity separately.** "Abandoned" isn't a medical state, and "low" medical severity doesn't mean no rescue is needed.
+
+### Review fields: what each one means (they can never contradict each other)
+| Field | Meaning | Do **not** read it as |
+|---|---|---|
+| `medical_severity` | Medical seriousness (same value as `severity`) | — |
+| `medical_emergency` | `true` exactly when severity is high or critical | — |
+| `review_queue` | Which human-review queue: `urgent`, `routine` or `none` | a severity |
+| `requires_human_review` | `review_queue !== "none"`: a person should check the AI output | **an emergency** |
+
+| Case | `medical_severity` | `medical_emergency` | `requires_human_review` | `review_queue` |
+|---|---|---|---|---|
+| Medium (e.g. not eating) | medium | false | true | routine |
+| Critical (e.g. unresponsive) | critical | true | true | urgent |
+| Healthy, well documented | low | false | false | none |
+
+The server enforces this: high, critical and unclear are always `urgent`; medium is always reviewed (`routine`, or `urgent` when there's an uncertainty, a conflict, poisoning, seizures or environmental danger); only low may be `none`. An assessment that broke these rules would be refused, not stored. Older rows are given derived values.
+
+**Frontend:** use `medical_emergency` (or `severity`) for emergency styling and `review_queue` for the review lists. A medium case with `requires_human_review: true` is **not** an emergency. *(Checked: no current frontend or backend code treats `requires_human_review` as an emergency.)*
+
+### Evidence provenance: poisoning and seizures (in `ai_assessment`)
+Neither can be seen in a photo. Both are **reporter evidence** with `visually_detected: false`. If the model claims to see them, that claim is removed and recorded in `safety_adjustments`.
+
+`poisoning_evidence`:
+```json
+{ "status": "vet_confirmed | witnessed_ingestion | suspected | none", "label": "reporter saw the animal consume a potentially toxic substance",
+  "claims": [ { "claim": "seen consuming a potentially toxic substance", "source": "reporter", "strength": "witnessed" },
+              { "claim": "poisoning confirmed by a veterinarian", "source": "reporter_relayed_veterinarian", "strength": "confirmed", "note": "Relayed by the reporter; not yet verified by ResQLink staff." } ],
+  "substance": "rat poison", "visually_detected": false }
+```
+- **Strength** (strongest first): `vet_confirmed` > `witnessed_ingestion` > `suspected`.
+- **Severity:** all three are **high / urgent** (urgent veterinary assessment) and go to the urgent review queue. A vet confirmation only counts if poisoning was suspected or witnessed.
+- **Overrides:** collapse, unresponsiveness and other critical signs make the case **critical**.
+
+`seizure_evidence`: `{ "status": "…", "source": "reporter", "visually_detected": false, "note": "…" }`
+
+| `status` | Severity |
+|---|---|
+| `ongoing` | critical / immediate |
+| `repeated_without_recovery` | critical / immediate |
+| `single_without_recovery` | critical / immediate |
+| `repeated_with_recovery` | high / urgent |
+| `single_with_recovery` | high / urgent (still urgent vet assessment) |
+| `repeated_recovery_unknown` | high / urgent, follow-up `recovered_between_seizures` |
+| `single_recovery_unknown` | high / urgent, follow-up `recovered_after_seizure` |
+| `details_unknown` | high / urgent, follow-ups `seizure_ongoing`, `multiple_seizures` |
+| `none` | — |
 
 ---
 
@@ -567,3 +652,4 @@ Global 300/min per user or IP · reports 10/h · notifications 10/10 min · uplo
 
 ## Change log
 - 2026-12-01 v1 — initial contract.
+- 2026-12-01 — §3c: `answers_revision` / `expected_revision` and 409 conflict `details`; review-field meanings; `poisoning_evidence`, `seizure_evidence`; new questions `recovered_after_seizure`, `vet_confirmed_poisoning`.

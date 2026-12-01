@@ -204,7 +204,9 @@ test('HIGH severity with no visual signs and confidence 0.9 → human review req
 test('CRITICAL and uncertain urgency → human review; medium/urgent with good evidence may skip it', () => {
   assert.equal(finalizeAssessment(OUT({ severity: 'critical', urgency_level: 'immediate', confidence_score: 0.95 }), INC(), { images: IMG, modelId: NEMO }).requires_human_review, true);
   assert.equal(finalizeAssessment(OUT({ severity: 'medium', urgency_level: 'uncertain', confidence_score: 0.95 }), INC(), { images: IMG, modelId: NEMO }).requires_human_review, true);
-  assert.equal(finalizeAssessment(OUT({ severity: 'medium', urgency_level: 'urgent', confidence_score: 0.9 }), INC(), { images: IMG, modelId: NEMO }).requires_human_review, false);
+  // Pilot policy: medium cases go to the ROUTINE review queue (not urgent).
+  const med = finalizeAssessment(OUT({ severity: 'medium', urgency_level: 'urgent', confidence_score: 0.9 }), INC(), { images: IMG, modelId: NEMO });
+  assert.deepEqual([med.requires_human_review, med.review_queue], [true, 'routine']);
 });
 
 test('the assessment never carries verification / rescue decisions (those stay admin-confirmed only)', () => {

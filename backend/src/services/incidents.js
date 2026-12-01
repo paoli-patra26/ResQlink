@@ -5,7 +5,7 @@ import { badRequest, conflict, forbidden, must, notFound } from '../lib/errors.j
 import { isAdmin, isAgent, isOperator, requireOperator, requireUser } from '../lib/actor.js';
 import { coordsRefinement, lat, lng, optText, pageQuery, parse, precision, range, text, uuid } from '../lib/validate.js';
 import { signedUrlsForMedia } from './uploads.js';
-import { ReportedSymptomsSchema } from '../lib/symptoms.js';
+import { answersOnly, ReportedSymptomsSchema } from '../lib/symptoms.js';
 import { ASSESSMENT_COLUMNS, presentAssessment } from '../agent/vision/view.js';
 import { localityKey, verifiedLocalityIndex } from './localities.js';
 import {
@@ -105,7 +105,9 @@ export function toPublicIncident(i, viewer, localities = null) {
     missing_information: i.missing_information ?? [],
     approximate_age: i.age_group ?? null,
     reported_condition: i.injury_or_condition ?? null,
-    reported_symptoms: i.reported_symptoms ?? {},
+    // Reporter answers (free text, poisoning claims, relayed vet statements) are not public: reporter + operators only.
+    // Bookkeeping keys (_rev, _corrections) are stripped for everyone.
+    ...(own || operator ? { reported_symptoms: answersOnly(i.reported_symptoms) } : {}),
     someone_helping: i.someone_helping ?? null,
     is_active: ACTIVE_STATUSES.includes(i.rescue_status),
     is_own_report: !!own,
