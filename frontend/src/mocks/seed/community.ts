@@ -23,7 +23,7 @@ export function seedLostFound(): LostFoundListing[] {
     { id: 'lf-3', kind: 'lost', animalType: 'cat', name: 'Mishti', colour: 'Orange and white', marks: 'Short tail', description: 'Indoor cat, slipped out of the balcony. Responds to her name.', photos: demoPhotos('cat-1'), location: pt(12.9784, 77.6408, 'Indiranagar'), date: ago(4200), status: 'active', authorName: 'Rhea' },
     { id: 'lf-4', kind: 'found', animalType: 'cat', colour: 'Black', description: 'Black cat with a collar but no tag, sitting outside our gate for two days.', photos: demoPhotos('cat-4'), location: pt(13.0213, 77.5946, 'RT Nagar'), date: ago(1900), status: 'active', authorName: 'Imran' },
     { id: 'lf-5', kind: 'lost', animalType: 'dog', name: 'Bholu', colour: 'White and black', breed: 'Indie mix', description: 'Senior dog, slightly deaf. Last seen near the lake walking path.', photos: demoPhotos('dog-7'), location: pt(12.926, 77.6762, 'Bellandur'), date: ago(7000), status: 'reunited', authorName: 'Anil' },
-    { id: 'lf-6', kind: 'lost', animalType: 'bird', name: 'Kiwi', colour: 'Green', marks: 'Clipped right wing', breed: 'Rose-ringed parakeet', description: 'Flew off from the window. Can say a few words.', photos: demoPhotos('bird-2'), location: pt(12.9406, 77.5738, 'Basavanagudi'), date: ago(600), status: 'active', authorName: 'Lakshmi' },
+    { id: 'lf-6', kind: 'lost', animalType: 'cat', name: 'Kiwi', colour: 'Grey tabby', marks: 'Green collar with a bell', breed: 'Indie', description: 'Slipped out through the window grill. Shy with strangers but answers to her name.', photos: demoPhotos('cat-6'), location: pt(12.9406, 77.5738, 'Basavanagudi'), date: ago(600), status: 'active', authorName: 'Lakshmi' },
   ];
 }
 

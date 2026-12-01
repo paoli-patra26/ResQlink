@@ -4,13 +4,13 @@ import { Circle, CircleMarker, Marker, Tooltip } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import type { Map as LMap } from 'leaflet';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Crosshair, Layers, List, Loader2, Map as MapIcon, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, Crosshair, Layers, List, Loader2, Map as MapIcon, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { MAP_LAYERS, LAYER_BY_ID, type LayerId } from '@/config/mapLayers';
-import { ANIMAL_TYPE, SEVERITY } from '@/config/status';
+import { ACTIVE_ANIMALS, SEVERITY, animalLabel } from '@/config/status';
 import type { AnimalType, Severity } from '@/types/domain';
 import { useAuth } from '@/services/auth';
-import { searchLocalities } from '@/data/localities';
+import { PlaceSearch, type ExtraOption } from '@/components/search/PlaceSearch';
 import { BaseMap, InvalidateOnResize } from '@/components/map/BaseMap';
 import { clusterIcon, markerIcon, markerSvg } from '@/components/map/markers';
 import { Chip, ClearChip, Segmented, Toggle } from '@/components/ui/Controls';
@@ -108,7 +108,7 @@ export default function MapPage() {
     <div ref={height.ref} style={{ height: height.value }} className="relative flex min-h-[480px] flex-col overflow-hidden">
       <h1 className="sr-only">Rescue map of Bangalore</h1>
       {/* Top bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-wrap items-start gap-2 p-3 md:p-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[530] flex flex-wrap items-start gap-2 p-3 md:p-4">
         <div className="pointer-events-auto w-full md:w-[360px]">
           <MapSearch
             items={items}
@@ -150,8 +150,8 @@ export default function MapPage() {
       </div>
 
       {/* Desktop filter panel */}
-      <div className="pointer-events-none absolute top-[76px] left-4 z-[500] hidden max-h-[calc(100%-96px)] w-[360px] md:block">
-        <div className="pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-[22px] border-2 border-ink bg-surface/97 shadow-[var(--shadow-lift)] backdrop-blur">
+      <div className="pointer-events-none absolute top-[76px] bottom-4 left-4 z-[500] hidden w-[360px] flex-col md:flex">
+        <div className="pointer-events-auto flex max-h-full min-h-0 flex-col overflow-hidden rounded-[22px] border-2 border-ink bg-surface/97 shadow-[var(--shadow-lift)] backdrop-blur">
           <button type="button" onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} className="flex h-12 items-center justify-between px-4 text-sm font-extrabold">
             <span className="inline-flex items-center gap-2">
               <Layers className="size-4" aria-hidden /> Layers & filters
@@ -159,7 +159,7 @@ export default function MapPage() {
             </span>
             <ChevronDown className={cn('size-4 transition-transform', panelOpen && 'rotate-180')} aria-hidden />
           </button>
-          {panelOpen && <div className="overflow-y-auto border-t border-line px-4 pt-3 pb-4">{panel}</div>}
+          {panelOpen && <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line px-4 pt-3 pb-4">{panel}</div>}
         </div>
       </div>
 
@@ -391,9 +391,9 @@ function FilterPanel({
       <fieldset>
         <legend className="label-caps mb-2 text-ink-muted">Animal</legend>
         <div className="flex flex-wrap gap-2">
-          {(Object.keys(ANIMAL_TYPE) as AnimalType[]).map((a) => (
+          {ACTIVE_ANIMALS.map((a: AnimalType) => (
             <Chip key={a} selected={filters.animals.includes(a)} onClick={() => setFilters((f) => ({ ...f, animals: toggleIn(f.animals, a) }))}>
-              {ANIMAL_TYPE[a]}
+              {animalLabel(a)}
             </Chip>
           ))}
         </div>
@@ -432,7 +432,6 @@ function Legend({ layers }: { layers: Record<LayerId, boolean> }) {
 
 function MapSearch({
   items,
-  q,
   onQuery,
   onPickItem,
   onPickPlace,
@@ -443,86 +442,38 @@ function MapSearch({
   onPickItem: (i: MapItem) => void;
   onPickPlace: (lat: number, lng: number) => void;
 }) {
-  const [text, setText] = useState(q);
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const places = useMemo(() => searchLocalities(text, 4), [text]);
-  const matches = useMemo(() => {
+  const [text, setText] = useState('');
+  // ResQLink matches (case IDs, clinics, posts) first, then real places from the geocoder.
+  const extra = useMemo<ExtraOption[]>(() => {
     const s = text.trim().toLowerCase();
     if (s.length < 2) return [];
-    return items.filter((i) => i.searchText.toLowerCase().includes(s)).slice(0, 5);
-  }, [items, text]);
-  const options = [...places.map((p) => ({ kind: 'place' as const, id: p.name, label: p.name, sub: 'Locality', p })), ...matches.map((m) => ({ kind: 'item' as const, id: m.key, label: m.title, sub: `${LAYER_BY_ID[m.layer].short} · ${m.locality}${m.layer === 'incidents' ? ` · ${m.data.caseId}` : ''}`, m }))];
-
-  const choose = (o: (typeof options)[number]) => {
-    setOpen(false);
-    if (o.kind === 'place') {
-      setText(o.label);
-      onQuery('');
-      onPickPlace(o.p.lat, o.p.lng);
-    } else {
-      onPickItem(o.m);
-    }
-  };
-
+    return items
+      .filter((i) => i.searchText.toLowerCase().includes(s))
+      .slice(0, 4)
+      .map((m) => ({
+        id: m.key,
+        label: m.title,
+        sub: `${LAYER_BY_ID[m.layer].short} · ${m.locality}${m.layer === 'incidents' ? ` · ${m.data.caseId}` : ''}`,
+        icon: <span className="inline-flex" dangerouslySetInnerHTML={{ __html: markerSvg(m.layer, 16) }} />,
+        onSelect: () => onPickItem(m),
+      }));
+  }, [items, text, onPickItem]);
   return (
-    <div className="relative">
-      <label htmlFor="map-search" className="sr-only">
-        Search localities, case IDs, facilities
-      </label>
-      <div className="flex h-12 items-center gap-2 rounded-full border-2 border-ink bg-surface px-4 shadow-[var(--shadow-soft)] focus-within:shadow-[var(--shadow-pop)]">
-        <Search className="size-4 shrink-0" aria-hidden />
-        <input
-          id="map-search"
-          role="combobox"
-          aria-expanded={open && options.length > 0}
-          aria-controls="map-search-list"
-          aria-autocomplete="list"
-          autoComplete="off"
-          className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-muted"
-          placeholder="Search a locality, case ID or clinic"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setOpen(true);
-            setActive(0);
-          }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, options.length - 1)); }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (options[active]) choose(options[active]);
-              else { onQuery(text); setOpen(false); }
-            }
-            if (e.key === 'Escape') setOpen(false);
-          }}
-        />
-        {(text || q) && (
-          <button type="button" aria-label="Clear search" className="grid size-8 place-items-center rounded-full hover:bg-ink/6" onClick={() => { setText(''); onQuery(''); }}>
-            <X className="size-4" />
-          </button>
-        )}
-      </div>
-      {open && options.length > 0 && (
-        <ul id="map-search-list" role="listbox" className="absolute inset-x-0 top-14 z-10 overflow-hidden rounded-2xl border-2 border-ink bg-surface py-1 shadow-[var(--shadow-lift)]">
-          {options.map((o, idx) => (
-            <li
-              key={o.id}
-              role="option"
-              aria-selected={idx === active}
-              onMouseDown={(e) => { e.preventDefault(); choose(o); }}
-              onMouseEnter={() => setActive(idx)}
-              className={cn('flex cursor-pointer flex-col px-4 py-2', idx === active && 'bg-peach')}
-            >
-              <span className="text-sm font-bold">{o.label}</span>
-              <span className="text-xs text-ink-muted">{o.sub}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <PlaceSearch
+      label="Search places, case IDs and clinics"
+      placeholder="Search a place, road, case ID or clinic…"
+      extra={extra}
+      extraHeading="On the rescue map"
+      onQueryChange={(v) => {
+        setText(v);
+        if (!v) onQuery('');
+      }}
+      onSubmitText={(v) => onQuery(v)}
+      onPick={(p) => {
+        onQuery('');
+        onPickPlace(p.lat, p.lng);
+      }}
+      className="shadow-[var(--shadow-soft)] rounded-full"
+    />
   );
 }

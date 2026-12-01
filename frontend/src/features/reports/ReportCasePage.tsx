@@ -1,12 +1,16 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import * as Tabs from '@radix-ui/react-tabs';
-import { ArrowLeft, Bot, Check, ChevronDown, Clock, ExternalLink, Info, Link2, MapPin, Send, ShieldCheck, Sparkles, Split, Stethoscope, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, Bot, Check, ChevronDown, Clock, ExternalLink, Hand, Info, Link2, Lock, MapPin, Megaphone, Send, ShieldCheck, Sparkles, Split, Stethoscope, UserPlus, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { ANIMAL_TYPE, INCIDENT_CATEGORY, INCIDENT_STATUS, SEVERITY } from '@/config/status';
+import { CASE_STAGE, INCIDENT_CATEGORY, INCIDENT_STATUS, SEVERITY, TONE_CLASSES, animalLabel, caseStage } from '@/config/status';
+import { useAuth } from '@/services/auth';
 import { dateTime, distance, timeAgo } from '@/lib/format';
 import type { Incident, IncidentStatus, Severity } from '@/types/domain';
 import {
+  useAcceptCase,
+  useAssignCase,
+  useReleaseCase,
   useAssessment,
   useDecideDuplicate,
   useDuplicates,
@@ -35,12 +39,30 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'assessment', label: 'AI assessment' },
   { id: 'duplicates', label: 'Duplicates' },
-  { id: 'volunteers', label: 'Volunteers' },
+  { id: 'volunteers', label: 'Assignment' },
   { id: 'vet', label: 'Vet' },
   { id: 'timeline', label: 'Timeline' },
 ] as const;
 
-export default function ConsoleCasePage() {
+/** Who may do what on a case (UI only — the API must enforce the same rules). */
+export function useCasePermissions(i?: Incident) {
+  const { user, can } = useAuth();
+  const admin = can('admin');
+  const verified = can('rescuer');
+  const myId = user?.rescuerId ?? user?.id;
+  const mine = Boolean(i?.assignedRescuer && i.assignedRescuer.id === myId);
+  const offered = Boolean(i && myId && i.assignment?.offeredTo?.includes(myId));
+  return {
+    admin,
+    mine,
+    /** Status updates and vet requests: the assigned rescuer or an admin. */
+    canWork: admin || mine,
+    canAccept: Boolean(i && verified && !admin && !i.assignedRescuer && INCIDENT_STATUS[i.status].active && (i.assignment?.state === 'open' || offered)),
+    offered,
+  };
+}
+
+export default function ReportCasePage() {
   const { caseId = '' } = useParams();
   const inc = useIncident(caseId, true);
   const [tab, setTab] = useState<string>('overview');
@@ -62,19 +84,20 @@ export default function ConsoleCasePage() {
 
   return (
     <div className="wrap pt-6 pb-12">
-      <Link to="/console" className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline">
-        <ArrowLeft className="size-4" aria-hidden /> Rescue queue
+      <Link to="/reports" className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline">
+        <ArrowLeft className="size-4" aria-hidden /> Reports
       </Link>
       <header className="mt-3 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="label-caps text-ink-muted">Case console</p>
+          <p className="label-caps text-ink-muted">Report · case management</p>
           <h1 className="mt-1 font-mono text-3xl font-bold tracking-tight md:text-4xl">{i.caseId}</h1>
           <p className="mt-1 text-ink-muted">
-            {INCIDENT_CATEGORY[i.category].label} · {ANIMAL_TYPE[i.animalType]}
+            {INCIDENT_CATEGORY[i.category].label} · {animalLabel(i.animalType)}
             {i.animalCount > 1 ? ` × ${i.animalCount}` : ''} · {i.location.locality} · reported {timeAgo(i.reportedAt)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <StageBadge i={i} />
           <StatusBadge status={i.status} />
           <SeverityBadge severity={i.severity} />
           <DemoBadge source={inc.data?.source} />
@@ -115,6 +138,7 @@ export default function ConsoleCasePage() {
             </Tabs.Content>
           </div>
           <aside className="space-y-4">
+            <AssignmentCard i={i} onOpenAssignment={() => setTab('volunteers')} />
             <StatusControl i={i} />
             <Suspense fallback={<Skeleton className="h-56 w-full" />}>
               <MiniMap lat={i.location.lat} lng={i.location.lng} approximate={i.location.approximate} severity={i.severity} />
@@ -122,6 +146,7 @@ export default function ConsoleCasePage() {
             <ButtonLink to={`/cases/${i.caseId}`} variant="ghost" className="w-full">
               Reporter’s tracking view
             </ButtonLink>
+            <p className="text-xs text-ink-muted">Buttons here follow your role, but the server must check every action: hiding a control is not security.</p>
           </aside>
         </div>
       </Tabs.Root>
@@ -191,11 +216,16 @@ function StatusControl({ i }: { i: Incident }) {
   const [next, setNext] = useState<IncidentStatus | ''>('');
   const [note, setNote] = useState('');
   const m = useUpdateStatus(i.caseId);
+  const { canWork } = useCasePermissions(i);
   return (
     <Card className="p-4">
       <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Update status</h2>
       <p className="mt-1 text-sm text-ink-muted">Now: {INCIDENT_STATUS[i.status].label}</p>
-      {options.length === 0 ? (
+      {!canWork ? (
+        <p className="mt-3 flex items-start gap-2 text-sm">
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden /> Only the assigned rescuer or an admin can update this case.
+        </p>
+      ) : options.length === 0 ? (
         <p className="mt-3 text-sm">This case is finished.</p>
       ) : (
         <form
@@ -237,6 +267,8 @@ function StatusControl({ i }: { i: Incident }) {
 function AssessmentTab({ caseId }: { caseId: string }) {
   const q = useAssessment(caseId);
   const review = useReviewAssessment(caseId);
+  const { can } = useAuth();
+  const admin = can('admin');
   const [adjusting, setAdjusting] = useState(false);
   const [sev, setSev] = useState<Severity>('high');
   const [note, setNote] = useState('');
@@ -306,7 +338,8 @@ function AssessmentTab({ caseId }: { caseId: string }) {
         {a.review.note && <p className="border-t border-line px-5 py-3 text-sm">Reviewer note: {a.review.note}</p>}
       </Card>
 
-      {a.review.state === 'pending' && (
+      {a.review.state === 'pending' && !admin && <p className="rounded-xl bg-powder/60 p-3 text-sm font-semibold text-info-ink">An admin reviews and confirms the priority before the case is released.</p>}
+      {a.review.state === 'pending' && admin && (
         <Card className="p-5">
           <h2 className="font-sans text-lg font-extrabold">Your review</h2>
           {!adjusting ? (
@@ -357,6 +390,7 @@ function AssessmentTab({ caseId }: { caseId: string }) {
 function DuplicatesTab({ i }: { i: Incident }) {
   const q = useDuplicates(i.caseId);
   const decide = useDecideDuplicate(i.caseId);
+  const admin = useAuth().can('admin');
   if (q.isLoading) return <Skeleton className="h-64 w-full" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const list = q.data?.data ?? [];
@@ -392,7 +426,7 @@ function DuplicatesTab({ i }: { i: Incident }) {
                   <p className="mt-2 font-mono text-sm font-bold">{x.caseId}</p>
                   <p className="mt-1 text-sm">{x.description}</p>
                   <p className="mt-2 text-xs text-ink-muted">
-                    {ANIMAL_TYPE[x.animalType]} · {INCIDENT_CATEGORY[x.category].label} · {x.location.locality} · {dateTime(x.reportedAt)}
+                    {animalLabel(x.animalType)} · {INCIDENT_CATEGORY[x.category].label} · {x.location.locality} · {dateTime(x.reportedAt)}
                   </p>
                 </div>
               ))}
@@ -414,6 +448,8 @@ function DuplicatesTab({ i }: { i: Incident }) {
                   <Badge tone={c.decision === 'linked' ? 'ok' : 'neutral'} icon={c.decision === 'linked' ? <Link2 className="size-3.5" /> : <Split className="size-3.5" />}>
                     {c.decision === 'linked' ? `Linked to ${i.caseId}` : 'Marked as a separate case'}
                   </Badge>
+                ) : !admin ? (
+                  <span className="text-sm text-ink-muted">An admin decides whether reports are the same animal.</span>
                 ) : (
                   <>
                     <Button size="sm" icon={<Link2 className="size-4" aria-hidden />} loading={decide.isPending && decide.variables?.other === c.incident.caseId && decide.variables.decision === 'linked'} onClick={() => decide.mutate({ other: c.incident.caseId, decision: 'linked' })}>
@@ -439,13 +475,29 @@ function VolunteersTab({ i }: { i: Incident }) {
   const q = useVolunteerMatches(i.caseId);
   const invite = useInviteVolunteer(i.caseId);
   const sim = useSimulateVolunteerResponse(i.caseId);
+  const assign = useAssignCase(i.caseId);
+  const { admin } = useCasePermissions(i);
+  if (!admin)
+    return (
+      <Card className="p-5">
+        <h2 className="text-xl font-semibold">Assignment</h2>
+        <p className="mt-2 text-ink-muted">{CASE_STAGE[caseStage(i)].hint}</p>
+        <p className="mt-3 text-sm">Admins release cases and can assign or offer them to a specific verified rescuer. Use the panel beside this to accept an available case.</p>
+      </Card>
+    );
   if (q.isLoading) return <Skeleton className="h-64 w-full" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const list = q.data?.data ?? [];
   const isMock = q.data?.source === 'mock';
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ink-muted">Ranked by distance, availability, free capacity and relevant skills. A request is not an assignment until the volunteer accepts.</p>
+      <p className="text-sm text-ink-muted">Verified rescuers only, ranked by distance, availability, free capacity and skills. <strong>Assign</strong> gives them the case now; <strong>Offer</strong> lets them accept it themselves.</p>
+      {i.assignedRescuer && (
+        <p className="flex items-center gap-2 rounded-xl bg-pistachio/60 p-3 text-sm font-semibold text-ok-ink">
+          <Check className="size-4" aria-hidden /> Assigned to {i.assignedRescuer.name}. Nobody else can take this case.
+        </p>
+      )}
+      {assign.isError && <p role="alert" className="text-sm font-semibold text-danger-ink">{(assign.error as Error).message}</p>}
       {list.length === 0 && <EmptyState title="No volunteers available" body="No verified volunteers match this case right now." />}
       <ul className="grid gap-3 md:grid-cols-2">
         {list.map((m) => (
@@ -476,19 +528,24 @@ function VolunteersTab({ i }: { i: Incident }) {
                 ))}
               </ul>
               <div className="mt-auto pt-4">
-                {m.invite.state === 'none' && (
-                  <Button size="sm" className="w-full" icon={<UserPlus className="size-4" aria-hidden />} loading={invite.isPending && invite.variables === m.rescuer.id} onClick={() => invite.mutate(m.rescuer.id)}>
-                    Request help
-                  </Button>
+                {m.invite.state === 'none' && !i.assignedRescuer && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button size="sm" icon={<Hand className="size-4" aria-hidden />} loading={assign.isPending && assign.variables === m.rescuer.id} onClick={() => assign.mutate(m.rescuer.id)}>
+                      Assign
+                    </Button>
+                    <Button size="sm" variant="ghost" icon={<UserPlus className="size-4" aria-hidden />} loading={invite.isPending && invite.variables === m.rescuer.id} onClick={() => invite.mutate(m.rescuer.id)}>
+                      Offer
+                    </Button>
+                  </div>
                 )}
-                {m.invite.state === 'pending' && (
+                {m.invite.state === 'pending' && !i.assignedRescuer && (
                   <div className="space-y-2">
                     <Badge tone="warn" icon={<Clock className="size-3.5" aria-hidden />}>
-                      Request sent · waiting for reply
+                      Offered · waiting for them to accept
                     </Badge>
                     {isMock && (
                       <div className="rounded-xl border border-dashed border-ink/40 p-2 text-xs">
-                        <p className="font-bold">Demo only: simulate the volunteer’s reply</p>
+                        <p className="font-bold">Demo only: simulate the rescuer’s reply</p>
                         <div className="mt-1.5 flex gap-2">
                           <Button size="sm" variant="secondary" onClick={() => sim.mutate({ rescuerId: m.rescuer.id, accept: true })}>
                             Accepts
@@ -501,7 +558,7 @@ function VolunteersTab({ i }: { i: Incident }) {
                     )}
                   </div>
                 )}
-                {m.invite.state === 'accepted' && <Badge tone="ok" icon={<Check className="size-3.5" aria-hidden />}>Accepted · assigned</Badge>}
+                {(m.invite.state === 'accepted' || i.assignedRescuer?.id === m.rescuer.id) && <Badge tone="ok" icon={<Check className="size-3.5" aria-hidden />}>Assigned</Badge>}
                 {m.invite.state === 'declined' && <Badge tone="neutral" icon={<X className="size-3.5" aria-hidden />}>Declined</Badge>}
               </div>
             </Card>
@@ -518,6 +575,7 @@ function VetTab({ i }: { i: Incident }) {
   const vets = useNearbyVets(i.caseId);
   const reqs = useVetRequests(i.caseId);
   const request = useRequestVet(i.caseId);
+  const { canWork } = useCasePermissions(i);
   const [only24, setOnly24] = useState(i.severity === 'critical');
   if (vets.isLoading) return <Skeleton className="h-64 w-full" />;
   if (vets.isError) return <ErrorState error={vets.error} onRetry={() => vets.refetch()} />;
@@ -576,7 +634,7 @@ function VetTab({ i }: { i: Incident }) {
                     <a className="inline-flex h-9 items-center gap-1 rounded-[var(--radius-btn)] border-2 border-ink px-3 text-sm font-bold hover:bg-peach" href={`https://www.openstreetmap.org/directions?to=${v.location.lat}%2C${v.location.lng}`} target="_blank" rel="noreferrer">
                       Directions <ExternalLink className="size-3.5" aria-hidden />
                     </a>
-                    <Button size="sm" disabled={already} loading={request.isPending && request.variables?.facilityId === v.id} icon={<Send className="size-4" aria-hidden />} onClick={() => request.mutate({ facilityId: v.id })}>
+                    <Button size="sm" disabled={already || !canWork} title={canWork ? undefined : 'Only the assigned rescuer or an admin can request a vet'} loading={request.isPending && request.variables?.facilityId === v.id} icon={<Send className="size-4" aria-hidden />} onClick={() => request.mutate({ facilityId: v.id })}>
                       {already ? 'Requested' : 'Request assistance'}
                     </Button>
                   </div>
@@ -597,6 +655,67 @@ function TimelineTab({ caseId }: { caseId: string }) {
   return (
     <Card className="p-5">
       <CaseTimeline events={tl.data?.data ?? []} />
+    </Card>
+  );
+}
+
+/* ---------------- Assignment (release / accept) ---------------- */
+
+export function StageBadge({ i, className }: { i: Incident; className?: string }) {
+  const st = CASE_STAGE[caseStage(i)];
+  return <span className={cn('inline-flex h-7 items-center rounded-full px-2.5 text-xs font-extrabold', TONE_CLASSES[st.tone], className)}>{st.label}</span>;
+}
+
+function AssignmentCard({ i, onOpenAssignment }: { i: Incident; onOpenAssignment: () => void }) {
+  const { admin, mine, canAccept, offered } = useCasePermissions(i);
+  const release = useReleaseCase(i.caseId);
+  const accept = useAcceptCase(i.caseId);
+  const stage = caseStage(i);
+  const err = (release.error ?? accept.error) as Error | null;
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Assignment</h2>
+        <StageBadge i={i} />
+      </div>
+      <p className="mt-2 text-sm text-ink-muted">{CASE_STAGE[stage].hint}</p>
+      {i.assignedRescuer && (
+        <p className="mt-3 flex items-center gap-2 text-sm font-semibold">
+          <ShieldCheck className="size-4 text-ok-ink" aria-hidden /> {mine ? 'You are the assigned rescuer.' : admin ? `Assigned to ${i.assignedRescuer.name}` : 'Assigned to another verified rescuer.'}
+        </p>
+      )}
+      {!i.assignedRescuer && !admin && !canAccept && stage === 'awaiting_release' && (
+        <p className="mt-3 flex items-start gap-2 text-sm">
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden /> Not released yet. You can accept it once an admin makes it available.
+        </p>
+      )}
+      <div className="mt-3 grid gap-2">
+        {canAccept && (
+          <Button loading={accept.isPending} icon={<Hand className="size-4" aria-hidden />} onClick={() => accept.mutate()}>
+            {offered ? 'Accept the offered case' : 'Accept this case'}
+          </Button>
+        )}
+        {admin && stage === 'awaiting_release' && (
+          <Button loading={release.isPending} icon={<Megaphone className="size-4" aria-hidden />} onClick={() => release.mutate()}>
+            Release to verified rescuers
+          </Button>
+        )}
+        {admin && !i.assignedRescuer && INCIDENT_STATUS[i.status].active && (
+          <Button variant="ghost" icon={<UserPlus className="size-4" aria-hidden />} onClick={onOpenAssignment}>
+            Assign or offer to a rescuer
+          </Button>
+        )}
+      </div>
+      {err && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-danger-ink">
+          {err.message}
+        </p>
+      )}
+      {accept.isSuccess && (
+        <p role="status" className="mt-2 text-sm font-semibold text-ok-ink">
+          The case is yours. The reporter can see that a verified rescuer is on the way.
+        </p>
+      )}
     </Card>
   );
 }

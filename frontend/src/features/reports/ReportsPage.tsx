@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, Camera, Search } from 'lucide-react';
-import { ANIMAL_TYPE, INCIDENT_CATEGORY, INCIDENT_STATUS, SEVERITY } from '@/config/status';
+import { CASE_STAGE, INCIDENT_CATEGORY, SEVERITY, TONE_CLASSES, animalLabel, caseStage } from '@/config/status';
 import { timeAgo } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { Incident, Severity } from '@/types/domain';
@@ -12,29 +12,48 @@ import { PageHeader } from '@/components/ui/Card';
 import { Chip, ClearChip, Segmented } from '@/components/ui/Controls';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
 
-type Queue = 'needs_review' | 'needs_volunteer' | 'in_progress' | 'all';
+type Queue = string;
+type QueueDef = Record<Queue, { label: string; hint: string; match: (i: Incident) => boolean }>;
 
-const QUEUES: Record<Queue, { label: string; match: (i: Incident) => boolean }> = {
-  needs_review: { label: 'Needs review', match: (i) => ['received', 'assessment_pending'].includes(i.status) },
-  needs_volunteer: { label: 'Needs volunteer', match: (i) => ['reviewed', 'volunteer_requested'].includes(i.status) },
-  in_progress: { label: 'In progress', match: (i) => ['volunteer_assigned', 'in_progress', 'at_vet'].includes(i.status) },
-  all: { label: 'All active', match: () => true },
-};
+/** Admins manage the whole pipeline; verified rescuers see what they can accept and what is theirs. */
+function queuesFor(admin: boolean, myId?: string): QueueDef {
+  if (admin)
+    return {
+      awaiting: { label: 'Awaiting release', hint: 'Review priority and duplicates, then release', match: (i) => caseStage(i) === 'awaiting_release' },
+      available: { label: 'Available', hint: 'Released, nobody has accepted yet', match: (i) => caseStage(i) === 'available' },
+      assigned: { label: 'Assigned & in progress', hint: 'A verified rescuer is on it', match: (i) => ['assigned', 'in_progress'].includes(caseStage(i)) },
+      all: { label: 'All active', hint: 'Every open case', match: () => true },
+    };
+  const mine = (i: Incident) => Boolean(myId && i.assignedRescuer?.id === myId);
+  const offered = (i: Incident) => Boolean(myId && i.assignment?.offeredTo?.includes(myId));
+  return {
+    available: { label: 'Available to accept', hint: 'Released cases you can take', match: (i) => !i.assignedRescuer && (caseStage(i) === 'available' || offered(i)) },
+    mine: { label: 'My cases', hint: 'Assigned to you', match: mine },
+    others: { label: 'Taken by others', hint: 'View only', match: (i) => Boolean(i.assignedRescuer) && !mine(i) },
+    all: { label: 'All active', hint: 'Every open case', match: () => true },
+  };
+}
 
 export default function ConsolePage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const admin = can('admin');
+  const QUEUES = useMemo(() => queuesFor(admin, user?.rescuerId ?? user?.id), [admin, user]);
   const q = useIncidents({ status: 'active' });
-  const [queue, setQueue] = useState<Queue>('needs_review');
+  const [queue, setQueue] = useState<Queue>(admin ? 'awaiting' : 'available');
+  const current = QUEUES[queue] ? queue : Object.keys(QUEUES)[0];
+  useEffect(() => {
+    document.title = 'Reports · ResQLink';
+  }, []);
   const [sev, setSev] = useState<Severity[]>([]);
   const [text, setText] = useState('');
   const [sort, setSort] = useState<'priority' | 'newest'>('priority');
 
   const all = useMemo(() => q.data?.data ?? [], [q.data]);
-  const counts = useMemo(() => Object.fromEntries((Object.keys(QUEUES) as Queue[]).map((k) => [k, all.filter(QUEUES[k].match).length])) as Record<Queue, number>, [all]);
+  const counts = useMemo(() => Object.fromEntries(Object.keys(QUEUES).map((k) => [k, all.filter(QUEUES[k].match).length])) as Record<Queue, number>, [all, QUEUES]);
   const list = useMemo(() => {
     const s = text.trim().toLowerCase();
     return all
-      .filter(QUEUES[queue].match)
+      .filter(QUEUES[current].match)
       .filter((i) => !sev.length || (i.severity && sev.includes(i.severity)))
       .filter((i) => !s || `${i.caseId} ${i.location.locality} ${i.description}`.toLowerCase().includes(s))
       .sort((a, b) =>
@@ -42,32 +61,37 @@ export default function ConsolePage() {
           ? +new Date(b.reportedAt) - +new Date(a.reportedAt)
           : (b.severity ? SEVERITY[b.severity].rank : 0) - (a.severity ? SEVERITY[a.severity].rank : 0) || +new Date(a.reportedAt) - +new Date(b.reportedAt),
       );
-  }, [all, queue, sev, text, sort]);
+  }, [all, current, QUEUES, sev, text, sort]);
 
   return (
     <div className="wrap pb-12">
       <PageHeader
-        label="Rescuer console"
+        label="Reports"
         title={
           <>
-            Today’s <em className="italic-accent">rescue</em> queue
+            Today’s <em className="italic-accent">rescue</em> reports
           </>
         }
-        lead={`Signed in as ${user?.name}. AI suggestions help you prioritise; you make the call.`}
+        lead={
+          admin
+            ? `Signed in as ${user?.name}. Review priority, release cases to verified rescuers, and assign them.`
+            : `Signed in as ${user?.name}, verified rescuer. Accept a released case to take it; once a case is yours, nobody else can take it over.`
+        }
         actions={<DemoBadge source={q.data?.source} />}
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4" role="tablist" aria-label="Queues">
-        {(Object.keys(QUEUES) as Queue[]).map((k) => (
+        {Object.keys(QUEUES).map((k) => (
           <button
             key={k}
             role="tab"
-            aria-selected={queue === k}
+            aria-selected={current === k}
             onClick={() => setQueue(k)}
-            className={cn('rounded-2xl border-2 p-4 text-left transition-all', queue === k ? 'border-ink bg-peach shadow-[var(--shadow-pop)]' : 'border-ink/15 bg-surface hover:border-ink')}
+            className={cn('rounded-2xl border-2 p-4 text-left transition-all', current === k ? 'border-ink bg-peach shadow-[var(--shadow-pop)]' : 'border-ink/15 bg-surface hover:border-ink')}
           >
-            <span className="block text-3xl font-display font-semibold">{q.isLoading ? '–' : counts[k]}</span>
-            <span className="text-sm font-bold">{QUEUES[k].label}</span>
+            <span className="block font-display text-3xl font-semibold">{q.isLoading ? '–' : counts[k]}</span>
+            <span className="block text-sm font-bold">{QUEUES[k].label}</span>
+            <span className="block text-xs text-ink-muted">{QUEUES[k].hint}</span>
           </button>
         ))}
       </div>
@@ -99,13 +123,13 @@ export default function ConsolePage() {
         ) : q.isError ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : list.length === 0 ? (
-          <EmptyState title="Queue clear" body="No cases match this queue and filters right now." />
+          <EmptyState title="Nothing here right now" body="No cases match this queue and filters. Try another queue or clear the filters." />
         ) : (
           <ul className="space-y-3">
             {list.map((i) => (
               <li key={i.id}>
                 <Link
-                  to={`/console/cases/${i.caseId}`}
+                  to={`/reports/cases/${i.caseId}`}
                   className={cn(
                     'group flex items-center gap-4 rounded-2xl border-2 bg-surface p-3 pr-4 transition-all hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] md:p-4',
                     i.severity === 'critical' ? 'border-danger-ink' : 'border-ink/20 hover:border-ink',
@@ -118,16 +142,16 @@ export default function ConsolePage() {
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold">{i.caseId}</span>
                       <SeverityBadge severity={i.severity} pending={['received', 'assessment_pending'].includes(i.status)} />
+                      <span className={cn('inline-flex h-6 items-center rounded-full px-2 text-[11px] font-extrabold', TONE_CLASSES[CASE_STAGE[caseStage(i)].tone])}>{CASE_STAGE[caseStage(i)].label}</span>
                       <StatusBadge status={i.status} className="hidden sm:inline-flex" />
                     </span>
                     <span className="mt-1 block truncate font-semibold">
-                      {INCIDENT_CATEGORY[i.category].label} · {ANIMAL_TYPE[i.animalType]} · {i.location.locality}
+                      {INCIDENT_CATEGORY[i.category].label} · {animalLabel(i.animalType)} · {i.location.locality}
                     </span>
                     <span className="block truncate text-sm text-ink-muted">
                       {timeAgo(i.reportedAt)} · {i.description}
                     </span>
                   </span>
-                  <span className="hidden text-sm font-bold md:block">{INCIDENT_STATUS[i.status].active ? 'Open' : ''}</span>
                   <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden />
                 </Link>
               </li>

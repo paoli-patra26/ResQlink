@@ -6,6 +6,7 @@ import type {
   AnimalType,
   CommunityCategory,
   FacilityType,
+  Incident,
   IncidentCategory,
   IncidentStatus,
   Severity,
@@ -51,13 +52,36 @@ export const INCIDENT_CATEGORY: Record<IncidentCategory, { label: string; hint: 
   other: { label: 'Other emergency', hint: 'Something else that needs a rescuer' },
 };
 
+/** Labels for every value the API may return (older records can hold other animals). */
 export const ANIMAL_TYPE: Record<AnimalType, string> = {
   dog: 'Dog',
   cat: 'Cat',
   cow: 'Cow / cattle',
   bird: 'Bird',
   monkey: 'Monkey',
-  other: 'Other',
+  other: 'Other animal',
+};
+
+/** The animals this version supports. Every selection UI offers only these. */
+export const ACTIVE_ANIMALS: AnimalType[] = ['dog', 'cat'];
+
+/** Safe label for any value, including ones the frontend does not know yet. */
+export const animalLabel = (t: string | undefined) => (t && t in ANIMAL_TYPE ? ANIMAL_TYPE[t as AnimalType] : 'Other animal');
+
+/** Case stage shown in Reports, derived from status + assignment. */
+export type CaseStage = 'awaiting_release' | 'available' | 'assigned' | 'in_progress' | 'completed';
+export const CASE_STAGE: Record<CaseStage, { label: string; tone: Tone; hint: string }> = {
+  awaiting_release: { label: 'Awaiting release', tone: 'peach', hint: 'An admin reviews and releases it to verified rescuers.' },
+  available: { label: 'Available', tone: 'warn', hint: 'Any eligible verified rescuer can accept it.' },
+  assigned: { label: 'Assigned', tone: 'info', hint: 'A verified rescuer has taken this case.' },
+  in_progress: { label: 'In progress', tone: 'info', hint: 'The rescue is under way.' },
+  completed: { label: 'Completed', tone: 'ok', hint: 'Resolved or closed.' },
+};
+
+export const VERIFICATION: Record<'pending' | 'verified' | 'rejected', { label: string; tone: Tone }> = {
+  pending: { label: 'Pending verification', tone: 'warn' },
+  verified: { label: 'Verified rescuer', tone: 'ok' },
+  rejected: { label: 'Not approved', tone: 'danger' },
 };
 
 export const COMMUNITY_CATEGORY: Record<CommunityCategory, string> = {
@@ -85,3 +109,11 @@ export const TONE_CLASSES: Record<Tone, string> = {
   neutral: 'bg-ink/8 text-ink',
   peach: 'bg-peach text-ink',
 };
+
+export function caseStage(i: Pick<Incident, 'status' | 'assignment' | 'assignedRescuer'>): CaseStage {
+  if (!INCIDENT_STATUS[i.status].active) return 'completed';
+  if (i.status === 'in_progress' || i.status === 'at_vet') return 'in_progress';
+  if (i.assignedRescuer || i.assignment?.state === 'assigned') return 'assigned';
+  if (i.assignment?.state === 'open') return 'available';
+  return 'awaiting_release';
+}

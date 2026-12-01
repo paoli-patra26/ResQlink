@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { ArrowRight, Clock, ExternalLink, MapPin, ShieldCheck, X } from 'lucide-react';
-import { ANIMAL_TYPE, COMMUNITY_CATEGORY, FACILITY_TYPE, INCIDENT_CATEGORY } from '@/config/status';
+import { animalLabel, COMMUNITY_CATEGORY, FACILITY_TYPE, INCIDENT_CATEGORY } from '@/config/status';
 import { LAYER_BY_ID } from '@/config/mapLayers';
 import { timeAgo, dateOnly } from '@/lib/format';
 import { Photo } from '@/components/ui/Photo';
@@ -55,7 +55,7 @@ function renderBody(item: MapItem, canSeeExact: boolean, isRescuer: boolean) {
           </div>
           <h2 className="mt-3 font-sans text-xl font-extrabold">{INCIDENT_CATEGORY[i.category].label}</h2>
           <p className="text-sm text-ink-muted">
-            {ANIMAL_TYPE[i.animalType]}
+            {animalLabel(i.animalType)}
             {i.animalCount > 1 ? ` × ${i.animalCount}` : ''} · <span className="font-bold text-ink">{i.caseId}</span>
           </p>
           <p className="mt-3 text-[15px] leading-relaxed">{i.description}</p>
@@ -73,8 +73,8 @@ function renderBody(item: MapItem, canSeeExact: boolean, isRescuer: boolean) {
               Follow this case
             </ButtonLink>
             {isRescuer && (
-              <ButtonLink to={`/console/cases/${i.caseId}`} variant="ghost">
-                Open in rescuer console
+              <ButtonLink to={`/reports/cases/${i.caseId}`} variant="ghost">
+                Open in Reports
               </ButtonLink>
             )}
           </div>
@@ -112,7 +112,7 @@ function renderBody(item: MapItem, canSeeExact: boolean, isRescuer: boolean) {
           </div>
           <h2 className="mt-2 text-3xl font-semibold">{a.name ?? 'Unnamed friend'}</h2>
           <p className="text-sm text-ink-muted">
-            {ANIMAL_TYPE[a.animalType]} · {a.ageLabel} · {a.gender === 'unknown' ? 'Gender unknown' : a.gender}
+            {animalLabel(a.animalType)} · {a.ageLabel} · {a.gender === 'unknown' ? 'Gender unknown' : a.gender}
           </p>
           <p className="mt-3 line-clamp-4 text-[15px]">{a.description}</p>
           <Loc locality={a.locality} approximate />
@@ -197,7 +197,7 @@ function renderBody(item: MapItem, canSeeExact: boolean, isRescuer: boolean) {
           <Photo photo={l.photos[0]} className="aspect-[4/3] rounded-2xl" sizes="380px" />
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Badge tone={l.kind === 'lost' ? 'danger' : 'ok'}>{l.kind === 'lost' ? 'Lost' : 'Found'}</Badge>
-            <Badge>{ANIMAL_TYPE[l.animalType]}</Badge>
+            <Badge>{animalLabel(l.animalType)}</Badge>
           </div>
           <h2 className="mt-2 font-sans text-xl font-extrabold">{l.name ?? `${l.colour} ${l.animalType}`}</h2>
           <p className="text-sm text-ink-muted">

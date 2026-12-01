@@ -44,7 +44,7 @@ export function Sheet({
               <X className="size-5" />
             </Dialog.Close>
           </div>
-          <div className="overflow-y-auto px-5 py-4 md:px-6 md:py-5">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 md:px-6 md:py-5">{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

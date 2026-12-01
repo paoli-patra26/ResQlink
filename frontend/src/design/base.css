@@ -87,3 +87,41 @@
 @keyframes rq-drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
 .rq-pin > svg { animation: rq-drop 220ms var(--ease-out-soft) both; }
 .leaflet-container a.leaflet-popup-close-button { width: 32px; height: 32px; font-size: 22px; }
+
+/* ---------- Dark theme details ---------- */
+:root[data-theme='dark'] .paw-pattern {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='%23F6EADF' fill-opacity='0.045'%3E%3Cellipse cx='32' cy='38' rx='7' ry='6'/%3E%3Cellipse cx='23' cy='29' rx='3' ry='4'/%3E%3Cellipse cx='29' cy='24' rx='3' ry='4'/%3E%3Cellipse cx='35' cy='24' rx='3' ry='4'/%3E%3Cellipse cx='41' cy='29' rx='3' ry='4'/%3E%3C/g%3E%3C/svg%3E");
+}
+/* Map tiles: an inverted, warmed street map instead of a glaring white one. Markers keep their colours. */
+:root[data-theme='dark'] .leaflet-container { background: #231d20; }
+:root[data-theme='dark'] .leaflet-tile-pane { filter: invert(1) hue-rotate(185deg) brightness(0.82) contrast(0.92) saturate(0.55) sepia(0.18); }
+:root[data-theme='dark'] .leaflet-control-attribution { background: rgb(43 36 39 / 0.85) !important; color: var(--color-ink-muted); }
+:root[data-theme='dark'] .leaflet-control-attribution a { color: var(--color-ink); }
+:root[data-theme='dark'] .leaflet-bar a { background: var(--color-surface); color: var(--color-ink); border-color: var(--color-line); }
+
+/* ---------- Dog details ---------- */
+/* Scrollbar: an apricot "chew toy" thumb with a tiny bone. Thin, never hides content. */
+html { scrollbar-color: var(--color-apricot) transparent; }
+@supports selector(::-webkit-scrollbar) {
+  html { scrollbar-color: auto; }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid var(--color-bg);
+    border-radius: 999px;
+    background: var(--color-apricot) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Cpath fill='%2335333C' fill-opacity='.55' d='M4 2.2a2.2 2.2 0 0 1 3.9-1.3l.4.6h7.4l.4-.6A2.2 2.2 0 1 1 20 3.3a2.2 2.2 0 1 1-3.9 4.6l-.4-.6H8.3l-.4.6A2.2 2.2 0 1 1 4 6.6a2.2 2.2 0 0 1 0-4.4Z'/%3E%3C/svg%3E") center / 8px 4px no-repeat;
+    min-height: 48px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--color-pop); }
+}
+/* Paw cursor on browse cards only (fine pointers); every control keeps its normal pointer. */
+@media (pointer: fine) {
+  .cursor-paw { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg stroke='%23FFF4EC' stroke-width='1.6' fill='%2335333C'%3E%3Cellipse cx='15' cy='18' rx='6' ry='5'/%3E%3Cellipse cx='7.5' cy='11' rx='2.4' ry='3.1'/%3E%3Cellipse cx='12.2' cy='6.8' rx='2.4' ry='3.1'/%3E%3Cellipse cx='18' cy='6.8' rx='2.4' ry='3.1'/%3E%3Cellipse cx='22.6' cy='11' rx='2.4' ry='3.1'/%3E%3C/g%3E%3C/svg%3E") 12 6, pointer; }
+}
+/* A tiny wag: used on small accents (e.g. a card's arrow tag) on hover. */
+@keyframes rq-wag { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+.hover-wag:hover .wag-target, .hover-wag:focus-visible .wag-target { animation: rq-wag 520ms var(--ease-out-soft) 1; transform-origin: 30% 70%; }
+/* Gentle breathing for the dog portrait fallback */
+@keyframes rq-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012) translateY(-0.4%); } }
+@keyframes rq-tail { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(16deg); } }
+.rq-tail { animation: rq-tail 0.45s ease-in-out infinite; }

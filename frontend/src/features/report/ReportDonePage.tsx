@@ -1,6 +1,6 @@
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { motion, useReducedMotion } from 'motion/react';
-import { Check, ClipboardCopy, FlaskConical } from 'lucide-react';
+import { Check, ClipboardCopy, FlaskConical, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { useIncident } from '@/services/queries';
 import { PawPrint } from '@/design/paws';
@@ -15,6 +15,8 @@ export default function ReportDonePage() {
   const reduce = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const inc = q.data?.data;
+  // The tracking code is only handed over once, right after reporting (it is not in the URL).
+  const trackingCode = (useLocation().state as { trackingCode?: string } | null)?.trackingCode;
 
   return (
     <div className="wrap max-w-2xl py-10 md:py-16">
@@ -67,6 +69,17 @@ export default function ReportDonePage() {
             {copied ? <Check className="size-4" aria-hidden /> : <ClipboardCopy className="size-4" aria-hidden />}
           </button>
         </div>
+        {trackingCode && (
+          <div className="mx-auto mt-3 max-w-md rounded-2xl border-2 border-ink bg-peach/70 px-5 py-4 text-left">
+            <p className="flex items-center gap-2 text-xs font-extrabold tracking-widest uppercase">
+              <KeyRound className="size-4" aria-hidden /> Your tracking code
+            </p>
+            <p className="mt-1 font-mono text-3xl font-bold tracking-[0.25em]">{trackingCode}</p>
+            <p className="mt-1 text-sm text-ink-muted">
+              Write it down or take a screenshot. With the case ID it lets you follow this report on <strong>Track a report</strong>, even without an account. Don’t share it publicly. This device remembers it for you.
+            </p>
+          </div>
+        )}
         <p className="sr-only" aria-live="polite">
           {copied ? 'Case ID copied' : ''}
         </p>
@@ -87,7 +100,7 @@ export default function ReportDonePage() {
         )}
 
         <ol className="mx-auto mt-8 max-w-md space-y-3 text-left text-[15px]">
-          {['A rescuer reviews the AI-suggested priority', 'Nearby verified volunteers are asked to help', 'You get updates here and in My Reports'].map((t, i) => (
+          {['An admin reviews the AI-suggested priority and checks for duplicates', 'The case is released to verified rescuers nearby; one of them accepts it', 'You follow every step with your case ID and tracking code'].map((t, i) => (
             <li key={t} className="flex items-start gap-3">
               <span className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-peach text-xs font-extrabold">{i + 1}</span>
               {t}

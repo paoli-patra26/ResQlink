@@ -5,11 +5,24 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#FFF4EC" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply the saved (or system) theme before first paint, so there is no flash of the wrong theme.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('resqlink.theme'); } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#1F1A1C' : '#FFF4EC');
+      })();
+    </script>
     <meta name="description" content="ResQLink coordinates animal rescue across Bangalore: report an animal in trouble, follow the rescue, and find vets, shelters, volunteers and homes." />
     <title>ResQLink · Animal rescue, coordinated</title>
   </head>
   <body>
     <div id="root"></div>
+    <div id="overlay-root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

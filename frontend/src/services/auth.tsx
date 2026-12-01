@@ -3,6 +3,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { CurrentUser, Role } from '@/types/domain';
 import { env } from '@/config/env';
 import { setTokenGetter } from './http';
+import { setDemoActor } from '@/mocks/actor';
+import { demoDb, onDemoChange } from '@/mocks/store';
 
 /**
  * Auth. Live: Supabase Auth (anon key only). The ROLE is read from app_metadata.role
@@ -10,12 +12,33 @@ import { setTokenGetter } from './http';
  * The backend remains the authority for every permission.
  */
 
-export const DEMO_PERSONAS: Record<'guest' | Role, CurrentUser | null> = {
+export type PersonaKey = 'guest' | 'user' | 'applicant' | 'rescuer' | 'rescuer2' | 'admin';
+
+export const DEMO_PERSONAS: Record<PersonaKey, CurrentUser | null> = {
   guest: null,
   user: { id: 'demo-user', name: 'Asha (demo reporter)', role: 'user' },
-  rescuer: { id: 'res-1', name: 'Meera K. (demo rescuer)', role: 'rescuer', verified: true },
+  applicant: { id: 'demo-applicant', name: 'Ravi T. (demo applicant)', role: 'rescuer', verification: 'pending' },
+  rescuer: { id: 'res-1', name: 'Meera K. (demo rescuer)', role: 'rescuer', verified: true, verification: 'verified', rescuerId: 'res-1' },
+  rescuer2: { id: 'res-4', name: 'Kavya S. (demo rescuer)', role: 'rescuer', verified: true, verification: 'verified', rescuerId: 'res-4' },
   admin: { id: 'demo-admin', name: 'Demo admin', role: 'admin' },
 };
+
+export const PERSONA_LABEL: Record<PersonaKey, string> = {
+  guest: 'Guest',
+  user: 'Reporter',
+  applicant: 'Rescuer applicant',
+  rescuer: 'Verified rescuer (Meera)',
+  rescuer2: 'Verified rescuer (Kavya)',
+  admin: 'Admin',
+};
+
+/** Demo: a rescuer's verification comes from their latest application in the demo store. */
+function withDemoVerification(u: CurrentUser | null): CurrentUser | null {
+  if (!u || u.role !== 'rescuer') return u;
+  const app = [...demoDb().applications].filter((a) => a.userId === u.id).sort((a, b) => +new Date(b.submittedAt) - +new Date(a.submittedAt))[0];
+  if (!app) return u;
+  return { ...u, verification: app.state, verified: app.state === 'verified', rescuerId: app.rescuerId ?? u.rescuerId };
+}
 
 interface AuthState {
   user: CurrentUser | null;
@@ -25,7 +48,12 @@ interface AuthState {
   signUp: (email: string, password: string, name: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Demo only. */
-  switchPersona: (p: keyof typeof DEMO_PERSONAS) => void;
+  switchPersona: (p: PersonaKey) => void;
+  persona: PersonaKey;
+  /**
+   * UI gating only. 'rescuer' means a VERIFIED rescuer (admins included). The backend must enforce
+   * every one of these rules; hiding a button is not security.
+   */
   can: (role: Role | Role[]) => boolean;
 }
 
@@ -37,16 +65,21 @@ const PERSONA_KEY = 'resqlink.demo.persona';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const isDemo = !supabase;
-  const [user, setUser] = useState<CurrentUser | null>(() => {
-    if (!isDemo) return null;
+  const [persona, setPersona] = useState<PersonaKey>(() => {
     try {
-      const p = (localStorage.getItem(PERSONA_KEY) as keyof typeof DEMO_PERSONAS) || 'user';
-      return DEMO_PERSONAS[p] ?? DEMO_PERSONAS.user;
+      const p = localStorage.getItem(PERSONA_KEY) as PersonaKey | null;
+      return p && p in DEMO_PERSONAS ? p : 'user';
     } catch {
-      return DEMO_PERSONAS.user;
+      return 'user';
     }
   });
+  const [demoTick, setDemoTick] = useState(0);
+  const [liveUser, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(!isDemo);
+  useEffect(() => (isDemo ? onDemoChange(() => setDemoTick((t) => t + 1)) : undefined), [isDemo]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const user = useMemo(() => (isDemo ? withDemoVerification(DEMO_PERSONAS[persona]) : liveUser), [isDemo, persona, liveUser, demoTick]);
+  setDemoActor(isDemo ? user : null);
 
   useEffect(() => {
     if (!supabase) return;
@@ -59,6 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             email: s.user.email,
             name: (s.user.user_metadata?.name as string) || s.user.email || 'Member',
             role: ((s.user.app_metadata?.role as Role) || 'user') as Role,
+            // ASSUMED claim; the backend is the authority. Without it a rescuer is treated as unverified.
+            verification: s.user.app_metadata?.verification as CurrentUser['verification'],
+            rescuerId: s.user.app_metadata?.rescuer_id as string | undefined,
           }
         : null;
     sb.auth.getSession().then(({ data }) => {
@@ -89,24 +125,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         else switchPersonaImpl('guest');
       },
       switchPersona: (p) => switchPersonaImpl(p),
+      persona,
       can: (role) => {
         if (!user) return false;
         const roles = Array.isArray(role) ? role : [role];
-        return roles.includes(user.role) || (user.role === 'admin' && roles.includes('rescuer'));
+        if (user.role === 'admin') return roles.includes('admin') || roles.includes('rescuer') || roles.includes('user');
+        if (user.role === 'rescuer') return (roles.includes('rescuer') && user.verification === 'verified') || roles.includes('user');
+        return roles.includes(user.role);
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, loading, isDemo],
+    [user, loading, isDemo, persona],
   );
 
-  function switchPersonaImpl(p: keyof typeof DEMO_PERSONAS) {
+  function switchPersonaImpl(p: PersonaKey) {
     if (!isDemo) return;
     try {
       localStorage.setItem(PERSONA_KEY, p);
     } catch {
       /* ignore */
     }
-    setUser(DEMO_PERSONAS[p]);
+    setPersona(p);
   }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

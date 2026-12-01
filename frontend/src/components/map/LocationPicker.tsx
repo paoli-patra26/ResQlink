@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Marker, useMapEvents } from 'react-leaflet';
 import type { Map as LMap, Marker as LMarker } from 'leaflet';
-import { Crosshair, Loader2, MapPin, Search } from 'lucide-react';
-import { nearestLocality, searchLocalities } from '@/data/localities';
+import { Crosshair, Loader2 } from 'lucide-react';
+import { nearestLocality } from '@/data/localities';
+import { reverseLocality } from '@/services/geocoder';
+import { PlaceSearch } from '@/components/search/PlaceSearch';
 import { cn } from '@/lib/cn';
 import { BaseMap, InvalidateOnResize } from './BaseMap';
 import { markerIcon } from './markers';
@@ -21,13 +23,19 @@ export interface PickedLocation {
  */
 export default function LocationPicker({ value, onChange }: { value: PickedLocation | null; onChange: (v: PickedLocation) => void }) {
   const [map, setMap] = useState<LMap | null>(null);
-  const [q, setQ] = useState('');
   const [locating, setLocating] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const results = useMemo(() => searchLocalities(q, 5), [q]);
+  const seq = useRef(0);
 
-  const setPoint = (lat: number, lng: number, extra: Partial<PickedLocation> = {}) =>
-    onChange({ lat, lng, locality: extra.locality ?? nearestLocality(lat, lng).name, approximate: extra.approximate ?? value?.approximate ?? false, landmark: value?.landmark });
+  /** Place the pin now (nearest known area), then refine the area name from the geocoder. */
+  const setPoint = (lat: number, lng: number, extra: Partial<PickedLocation> = {}) => {
+    const base = { lat, lng, approximate: extra.approximate ?? value?.approximate ?? false, landmark: value?.landmark };
+    onChange({ ...base, locality: extra.locality ?? nearestLocality(lat, lng).name });
+    if (!extra.locality) {
+      const mine = ++seq.current;
+      reverseLocality(lat, lng).then((name) => mine === seq.current && onChange({ ...base, locality: name }));
+    }
+  };
 
   const useDevice = () => {
     if (!('geolocation' in navigator)) return setMsg('Location is not available in this browser. Tap the map instead.');
@@ -51,35 +59,16 @@ export default function LocationPicker({ value, onChange }: { value: PickedLocat
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex-1">
-          <label htmlFor="loc-search" className="sr-only">
-            Search a locality
-          </label>
-          <div className="flex h-12 items-center gap-2 rounded-[var(--radius-input)] border-2 border-ink/70 bg-surface px-3 focus-within:border-ink">
-            <Search className="size-4 shrink-0" aria-hidden />
-            <input id="loc-search" className="h-full flex-1 bg-transparent outline-none" placeholder="Search a locality, e.g. Koramangala" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-          </div>
-          {results.length > 0 && (
-            <ul className="absolute inset-x-0 top-13 z-[700] overflow-hidden rounded-xl border-2 border-ink bg-surface shadow-[var(--shadow-lift)]">
-              {results.map((r) => (
-                <li key={r.name}>
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold hover:bg-peach"
-                    onClick={() => {
-                      setQ('');
-                      setPoint(r.lat, r.lng, { locality: r.name, approximate: true });
-                      map?.flyTo([r.lat, r.lng], 15, { duration: 0.5 });
-                      setMsg(`Pin placed in ${r.name}. Drag it to the exact spot if you know it.`);
-                    }}
-                  >
-                    <MapPin className="size-4" aria-hidden /> {r.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <PlaceSearch
+          className="flex-1"
+          label="Search for the place: area, road, landmark or address"
+          placeholder="Area, road, landmark or address…"
+          onPick={(p) => {
+            setPoint(p.lat, p.lng, { locality: p.locality, approximate: true });
+            map?.flyTo([p.lat, p.lng], 16, { duration: 0.5 });
+            setMsg(`Pin placed at ${p.name}. Drag it to the exact spot if you know it.`);
+          }}
+        />
         <button type="button" onClick={useDevice} className="inline-flex h-12 items-center justify-center gap-2 rounded-[var(--radius-btn)] border-2 border-ink bg-butter px-4 font-bold hover:-translate-y-0.5 transition-transform">
           {locating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Crosshair className="size-4" aria-hidden />}
           Use my current location

@@ -3,17 +3,16 @@ import { useParams } from 'react-router';
 import { HeartHandshake, Info, MapPinned, ShieldQuestion, Sparkles } from 'lucide-react';
 import { useAuth } from '@/services/auth';
 import { useLostFoundItem, useLostFoundMatches, useMarkReunited } from '@/services/queries';
-import { ANIMAL_TYPE } from '@/config/status';
+import { animalLabel } from '@/config/status';
 import { dateOnly, timeAgo } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { DemoBadge } from '@/components/ui/Badge';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { SectionLabel } from '@/components/ui/Card';
 import { EmptyState, ErrorState, ProgressBar, Skeleton } from '@/components/ui/States';
-import { Photo } from '@/components/ui/Photo';
 import { BackLink, DetailSkeleton, Fact, useRefetchAware } from '@/features/community/kit';
 import type { LostFoundListing, LostFoundMatch } from '@/types/domain';
-import { KindBadge, ListingStatusBadge, listingTitle } from './meta';
+import { KindBadge, ListingFrame, ListingStatusBadge, listingTitle } from './meta';
 
 const BACK = '/community?tab=lost-found';
 
@@ -39,7 +38,6 @@ function LostFoundDetail({ id }: { id?: string }) {
 
   const l = q.data.data;
   const canManage = can('admin') || (user?.name !== undefined && user.name === l.authorName);
-  const photo = l.photos[active] ?? l.photos[0];
 
   return (
     <div className="wrap pt-6 pb-16">
@@ -47,7 +45,7 @@ function LostFoundDetail({ id }: { id?: string }) {
 
       <div className="mt-4 grid gap-8 lg:grid-cols-[1.15fr_1fr] lg:gap-12">
         <div>
-          <Photo photo={photo} priority className="aspect-[4/3] rounded-[var(--radius-card)] border-2 border-ink" sizes="(min-width: 1024px) 55vw, 100vw" fallbackTone={l.kind === 'lost' ? 'bg-rose' : 'bg-pistachio'} />
+          <ListingFrame listing={l} photoIndex={active} priority className="aspect-[4/3] shadow-[var(--shadow-pop)]" dim={l.status !== 'active'} />
           {l.photos.length > 1 && (
             <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
               {l.photos.map((p, i) => (
@@ -57,7 +55,7 @@ function LostFoundDetail({ id }: { id?: string }) {
                   onClick={() => setActive(i)}
                   aria-label={`Show photo ${i + 1} of ${l.photos.length}`}
                   aria-pressed={i === active}
-                  className={cn('size-16 shrink-0 overflow-hidden rounded-xl border-2 transition-colors', i === active ? 'border-ink' : 'border-transparent opacity-70 hover:opacity-100')}
+                  className={cn('size-16 shrink-0 overflow-hidden rounded-full border-2 transition-[opacity,border-color]', i === active ? 'border-ink' : 'border-ink/20 opacity-70 hover:opacity-100')}
                 >
                   <img src={p.url} alt="" className="h-full w-full object-cover" />
                 </button>
@@ -79,7 +77,7 @@ function LostFoundDetail({ id }: { id?: string }) {
           <p className="mt-5 text-lg leading-relaxed">{l.description}</p>
 
           <dl className="mt-6 rounded-[var(--radius-card)] border border-line bg-surface px-5 py-1">
-            <Fact label="Animal" value={ANIMAL_TYPE[l.animalType]} />
+            <Fact label="Animal" value={animalLabel(l.animalType)} />
             <Fact label="Colour" value={l.colour} />
             <Fact label="Distinguishing marks" value={l.marks} />
             <Fact label="Breed" value={l.breed} />
@@ -214,7 +212,7 @@ function ComparisonColumn({ heading, listing: l, link, className }: { heading: s
         <h3 className="font-sans text-sm font-extrabold tracking-wide uppercase">{heading}</h3>
         <KindBadge kind={l.kind} />
       </div>
-      <Photo photo={l.photos[0]} className="mt-3 aspect-[4/3] rounded-xl" sizes="(min-width: 768px) 30vw, 100vw" fallbackTone={l.kind === 'lost' ? 'bg-rose' : 'bg-pistachio'} />
+      <ListingFrame listing={l} shape="soft" className="mt-3 aspect-[4/3]" />
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
         <dt className="text-ink-muted">Colour</dt>
         <dd className="font-semibold">{l.colour}</dd>

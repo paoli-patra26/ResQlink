@@ -9,6 +9,8 @@ import { ErrorState } from '@/components/ui/States';
 import { Photo } from '@/components/ui/Photo';
 import { BackLink, DetailSkeleton } from '@/features/community/kit';
 import type { Facility } from '@/types/domain';
+import { FacilityPlaceholder } from './FacilityPlaceholder';
+import { TYPE_META } from './meta';
 
 function emergencyText(v: Facility['emergency24h']) {
   if (v === true) return { text: 'Open for emergencies 24 hours a day', known: true };
@@ -36,17 +38,31 @@ export default function FacilityPage() {
   const { lat, lng } = f.location;
   const osm = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
   const emergency = emergencyText(f.emergency24h);
+  const TypeIcon = TYPE_META[f.type].icon;
 
   return (
     <div className="wrap pt-6 pb-16">
       <BackLink to="/facilities">Back to facilities</BackLink>
 
-      <div className={cn('mt-4 grid gap-8', f.photo && 'lg:grid-cols-[1.1fr_1fr] lg:gap-12')}>
-        {f.photo && <Photo photo={f.photo} priority className="aspect-[4/3] rounded-[var(--radius-card)] border-2 border-ink" sizes="(min-width: 1024px) 55vw, 100vw" />}
+      <div className="mt-4 grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
+        <div className="self-start overflow-hidden rounded-[var(--radius-card)] border-2 border-ink shadow-[var(--shadow-pop-lg)]">
+          {f.photo ? (
+            <Photo photo={f.photo} priority className="aspect-[4/3]" sizes="(min-width: 1024px) 55vw, 100vw" />
+          ) : (
+            <FacilityPlaceholder type={f.type} size="lg" className="aspect-[16/10] lg:aspect-[4/3]" label={`No photo yet of ${f.name}`} />
+          )}
+        </div>
 
-        <div className={cn(!f.photo && 'max-w-3xl')}>
+        <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="peach">{FACILITY_TYPE[f.type]}</Badge>
+            <Badge className={cn('border border-ink/30 text-ink', TYPE_META[f.type].tint)} icon={<TypeIcon className="size-3.5" aria-hidden />}>
+              {FACILITY_TYPE[f.type]}
+            </Badge>
+            {f.emergency24h === true && (
+              <Badge tone="danger" icon={<Siren className="size-3.5" aria-hidden />}>
+                Open 24 hours
+              </Badge>
+            )}
             <VerifiedBadge verified={f.verified} />
             <DemoBadge source={q.data.source} />
           </div>
@@ -79,9 +95,9 @@ export default function FacilityPage() {
             )}
           </div>
 
-          <dl className="mt-8 divide-y divide-line rounded-[var(--radius-card)] border border-line bg-surface">
-            <div className="flex gap-3 p-5">
-              <Siren className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <dl className="mt-8 divide-y-2 divide-ink/10 overflow-hidden rounded-[var(--radius-card)] border-2 border-ink bg-surface">
+            <div className={cn('flex gap-3 p-5', f.emergency24h === true && 'bg-rose/45')}>
+              <Siren className={cn('mt-0.5 size-5 shrink-0', f.emergency24h === true && 'text-danger-ink')} aria-hidden />
               <div>
                 <dt className="label-caps text-ink-muted">Emergencies</dt>
                 <dd className={cn('mt-1 font-semibold', !emergency.known && 'font-medium text-ink-muted italic')}>{emergency.text}</dd>

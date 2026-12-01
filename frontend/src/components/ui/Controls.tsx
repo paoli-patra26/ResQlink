@@ -88,7 +88,38 @@ export function Segmented<T extends string>({
   );
 }
 
-/** Accessible switch with clear on/off states (Radix). */
+/** Tiny bone glyph used on the switch's "on" tag. */
+function Bone({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 12" className={className} aria-hidden>
+      <path fill="currentColor" d="M4 2.2a2.2 2.2 0 0 1 3.9-1.3l.4.6h7.4l.4-.6A2.2 2.2 0 1 1 20 3.3a2.2 2.2 0 1 1-3.9 4.6l-.4-.6H8.3l-.4.6A2.2 2.2 0 1 1 4 6.6a2.2 2.2 0 0 1 0-4.4Z" />
+    </svg>
+  );
+}
+
+/**
+ * The ResQLink switch: a soft collar with a round tag that slides along it.
+ * OFF: outlined collar with a stitched line, white tag with an empty ring.
+ * ON: charcoal collar, apricot tag carrying a tiny bone. Position, colour AND glyph all change,
+ * so the state never relies on colour alone. 44px hit area, Radix handles keyboard + ARIA.
+ */
+export const switchRootClass =
+  "group/sw relative inline-flex h-8 w-[3.6rem] shrink-0 items-center rounded-full border-2 border-ink bg-surface transition-colors duration-200 after:absolute after:-inset-[7px] after:content-[''] data-[state=checked]:bg-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50";
+
+export function SwitchTag() {
+  return (
+    <>
+      {/* collar stitching, visible when off */}
+      <span className="pointer-events-none absolute inset-x-2.5 top-1/2 border-t-2 border-dashed border-ink/20 transition-opacity group-data-[state=checked]/sw:opacity-0" aria-hidden />
+      <Switch.Thumb className="relative z-10 grid size-6 translate-x-[2px] place-items-center rounded-full border-2 border-ink bg-surface shadow-[0_1px_0_0_var(--color-ink)] transition-[transform,background-color] duration-200 ease-[var(--ease-out-soft)] data-[state=checked]:translate-x-[26px] data-[state=checked]:bg-apricot">
+        <span className="size-2 rounded-full border-2 border-ink/45 group-data-[state=checked]/sw:hidden" aria-hidden />
+        <Bone className="hidden w-3.5 text-ink group-data-[state=checked]/sw:block" />
+      </Switch.Thumb>
+    </>
+  );
+}
+
+/** Accessible labelled switch (Radix) with the collar-tag design. */
 export function Toggle({
   checked,
   onCheckedChange,
@@ -96,6 +127,7 @@ export function Toggle({
   description,
   id,
   swatch,
+  disabled,
 }: {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
@@ -103,9 +135,10 @@ export function Toggle({
   description?: ReactNode;
   id: string;
   swatch?: ReactNode;
+  disabled?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex min-h-11 items-center justify-between gap-3">
       <label htmlFor={id} className="flex min-w-0 cursor-pointer items-center gap-2.5">
         {swatch}
         <span className="min-w-0">
@@ -113,13 +146,8 @@ export function Toggle({
           {description && <span className="block text-xs text-ink-muted">{description}</span>}
         </span>
       </label>
-      <Switch.Root
-        id={id}
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        className="relative h-7 w-12 shrink-0 rounded-full border-2 border-ink bg-surface transition-colors data-[state=checked]:bg-ink"
-      >
-        <Switch.Thumb className="block size-5 translate-x-0.5 rounded-full border-2 border-ink bg-apricot transition-transform duration-200 ease-[var(--ease-out-soft)] data-[state=checked]:translate-x-[22px] data-[state=checked]:border-bg" />
+      <Switch.Root id={id} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} className={switchRootClass}>
+        <SwitchTag />
       </Switch.Root>
     </div>
   );

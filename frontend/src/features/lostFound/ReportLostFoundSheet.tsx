@@ -3,19 +3,20 @@ import { useNavigate } from 'react-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ImagePlus, Search, Send, Trash2, HandHeart } from 'lucide-react';
+import { Cat, Dog, ImagePlus, Search, Send, Trash2, HandHeart } from 'lucide-react';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
 import { ErrorSummary, Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { RadioCards } from '@/components/ui/Controls';
-import { ANIMAL_TYPE } from '@/config/status';
+import { ACTIVE_ANIMALS, animalLabel } from '@/config/status';
 import { LOCALITIES } from '@/data/localities';
 import { useAuth } from '@/services/auth';
 import { useCreateLostFound } from '@/services/queries';
 import type { AnimalType } from '@/types/domain';
 import { localityPoint, SignInPrompt } from '@/features/community/kit';
 
-const ANIMALS = Object.keys(ANIMAL_TYPE) as [AnimalType, ...AnimalType[]];
+/** Only the animals this version supports can be selected. */
+const ANIMALS = ACTIVE_ANIMALS as [AnimalType, ...AnimalType[]];
 const MAX_BYTES = 10 * 1024 * 1024;
 const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -188,19 +189,27 @@ function ListingForm({ authorName, onDone }: { authorName: string; onDone: () =>
         {errors.kind && <p className="text-sm font-semibold text-danger-ink">{errors.kind.message}</p>}
       </fieldset>
 
+      <fieldset className="flex flex-col gap-2">
+        <legend id={IDS.animalType} tabIndex={-1} className="mb-1.5 text-sm font-bold">
+          Which animal?
+        </legend>
+        <Controller
+          control={control}
+          name="animalType"
+          render={({ field }) => (
+            <RadioCards<AnimalType>
+              name="lf-animal"
+              labelledBy={IDS.animalType}
+              value={field.value}
+              onChange={field.onChange}
+              options={ANIMALS.map((a) => ({ value: a, label: animalLabel(a), icon: a === 'cat' ? <Cat className="size-5" aria-hidden /> : <Dog className="size-5" aria-hidden /> }))}
+            />
+          )}
+        />
+        {errors.animalType && <p className="text-sm font-semibold text-danger-ink">{errors.animalType.message}</p>}
+      </fieldset>
+
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Animal" htmlFor={IDS.animalType} error={errors.animalType?.message}>
-          <Select id={IDS.animalType} defaultValue="" aria-invalid={Boolean(errors.animalType)} aria-describedby={describe('animalType')} {...register('animalType')}>
-            <option value="" disabled>
-              Choose an animal
-            </option>
-            {ANIMALS.map((a) => (
-              <option key={a} value={a}>
-                {ANIMAL_TYPE[a]}
-              </option>
-            ))}
-          </Select>
-        </Field>
         <Field label="Name" htmlFor={IDS.name} optional error={errors.name?.message}>
           <Input id={IDS.name} placeholder="If you know it" aria-invalid={Boolean(errors.name)} aria-describedby={describe('name')} {...register('name')} />
         </Field>

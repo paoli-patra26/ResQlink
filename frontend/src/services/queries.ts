@@ -4,10 +4,12 @@ import { useEffect } from 'react';
 import { env } from '@/config/env';
 import { onDemoChange } from '@/mocks/store';
 import type { Availability, CommunityPost, IncidentDraft, IncidentStatus, LostFoundListing, Severity } from '@/types/domain';
-import { assessmentService, duplicatesService, incidentsService, matchingService, vetService, type IncidentFilters } from './incidents';
+import { assessmentService, assignmentService, duplicatesService, incidentsService, matchingService, vetService, type IncidentFilters } from './incidents';
 import {
   activityService,
   adoptionsService,
+  applicationsService,
+  type ApplicationInput,
   communityService,
   donationsService,
   facilitiesService,
@@ -50,6 +52,40 @@ export function useCreateIncident() {
     onSuccess: () => qc.invalidateQueries(),
   });
 }
+/* Assignment workflow */
+export function useReleaseCase(caseId: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => assignmentService.release(caseId), onSettled: () => qc.invalidateQueries() });
+}
+export function useAssignCase(caseId: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (rescuerId: string) => assignmentService.assign(caseId, rescuerId), onSettled: () => qc.invalidateQueries() });
+}
+export function useAcceptCase(caseId: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => assignmentService.accept(caseId), onSettled: () => qc.invalidateQueries() });
+}
+export const useVerifyTracking = () => useMutation({ mutationFn: ({ caseId, code }: { caseId: string; code: string }) => incidentsService.verifyTracking(caseId, code) });
+
+/* Rescuer applications */
+export const useMyApplication = (userId?: string) =>
+  useQuery({ queryKey: ['applications', 'mine', userId], queryFn: () => applicationsService.mine(userId!), enabled: Boolean(userId) });
+export const useApplications = (enabled = true) => useQuery({ queryKey: ['applications'], queryFn: applicationsService.list, enabled });
+export function useSubmitApplication() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ input, userId }: { input: ApplicationInput; userId: string }) => applicationsService.submit(input, userId),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+export function useReviewApplication() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, reason }: { id: string; decision: 'approve' | 'reject'; reason?: string }) => applicationsService.review(id, decision, reason),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
 export function useUpdateStatus(caseId: string) {
   const qc = useQueryClient();
   return useMutation({

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { MapPin } from 'lucide-react';
 import { useAdoptions } from '@/services/queries';
-import { ANIMAL_TYPE } from '@/config/status';
+import { ACTIVE_ANIMALS, animalLabel } from '@/config/status';
 import { DemoBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Card';
@@ -25,7 +25,7 @@ export default function AdoptPage() {
   const [locality, setLocality] = useState('');
 
   const listings = q.data?.data;
-  const animalTypes = useMemo(() => (Object.keys(ANIMAL_TYPE) as AnimalType[]).filter((t) => listings?.some((l) => l.animalType === t)), [listings]);
+  const animalTypes = useMemo(() => ACTIVE_ANIMALS.filter((t) => listings?.some((l) => l.animalType === t)), [listings]);
   const localities = useMemo(() => [...new Set((listings ?? []).map((l) => l.locality))].sort(), [listings]);
   const filtered = useMemo(
     () =>
@@ -93,7 +93,7 @@ export default function AdoptPage() {
           <ChipRow label="Animal">
             {animalTypes.map((t) => (
               <FilterChip key={t} selected={animal === t} onClick={() => setAnimal(animal === t ? null : t)}>
-                {ANIMAL_TYPE[t]}
+                {animalLabel(t)}
               </FilterChip>
             ))}
           </ChipRow>

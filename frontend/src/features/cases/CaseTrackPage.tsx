@@ -2,10 +2,12 @@ import { lazy, Suspense } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, Clock, Link2, MapPin, RefreshCw, ShieldCheck, Stethoscope } from 'lucide-react';
 import { env } from '@/config/env';
-import { ANIMAL_TYPE, INCIDENT_CATEGORY, INCIDENT_STATUS } from '@/config/status';
+import { INCIDENT_CATEGORY, INCIDENT_STATUS, animalLabel } from '@/config/status';
+import { trackedCodes } from './tracked';
 import { timeAgo, dateTime } from '@/lib/format';
 import { useAuth } from '@/services/auth';
-import { useIncident, useTimeline, useVetRequests } from '@/services/queries';
+import { useIncident, useTimeline, useVetRequests, useVerifyTracking } from '@/services/queries';
+import { useEffect, useState } from 'react';
 import { ApproxBadge, DemoBadge, SeverityBadge, StatusBadge } from '@/components/ui/Badge';
 import { ButtonLink } from '@/components/ui/Button';
 import { Card, SectionLabel } from '@/components/ui/Card';
@@ -22,6 +24,14 @@ export default function CaseTrackPage() {
   const tl = useTimeline(caseId, true);
   const vets = useVetRequests(caseId);
   const i = inc.data?.data;
+  // A guest who reported (or entered the code on /track) holds a tracking code for this case: re-verify it.
+  const verify = useVerifyTracking();
+  const [codeOk, setCodeOk] = useState(false);
+  const { mutate } = verify;
+  useEffect(() => {
+    const code = caseId ? trackedCodes()[caseId] : undefined;
+    if (code) mutate({ caseId: caseId!, code }, { onSuccess: (r) => setCodeOk(r.data) });
+  }, [caseId, mutate]);
 
   if (inc.isLoading)
     return (
@@ -39,14 +49,16 @@ export default function CaseTrackPage() {
       </div>
     );
 
-  const isOwner = user?.id === i.reporterId;
+  const isOwner = (Boolean(user) && user?.id === i.reporterId) || codeOk;
+  // Verified rescuers and admins see case details; the reporter (account or tracking code) sees their own.
+  // Guests see only privacy-safe information. The API must apply the same rule.
   const privileged = can('rescuer') || isOwner;
   const active = INCIDENT_STATUS[i.status].active;
 
   return (
     <div className="wrap max-w-5xl pt-6 pb-12 md:pt-10">
-      <Link to={isOwner ? '/me' : '/map'} className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline">
-        <ArrowLeft className="size-4" aria-hidden /> {isOwner ? 'My reports' : 'Rescue map'}
+      <Link to={isOwner ? (user ? '/me' : '/track') : '/map'} className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline">
+        <ArrowLeft className="size-4" aria-hidden /> {isOwner ? (user ? 'My reports' : 'Track a report') : 'Rescue map'}
       </Link>
 
       <header className="mt-4 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -56,7 +68,7 @@ export default function CaseTrackPage() {
             <span className="font-mono text-[0.8em] tracking-tight">{i.caseId}</span>
           </h1>
           <p className="mt-2 text-lg text-ink-muted">
-            {INCIDENT_CATEGORY[i.category].label} · {ANIMAL_TYPE[i.animalType]}
+            {INCIDENT_CATEGORY[i.category].label} · {animalLabel(i.animalType)}
             {i.animalCount > 1 ? ` × ${i.animalCount}` : ''} · {i.location.locality}
           </p>
         </div>
@@ -91,7 +103,8 @@ export default function CaseTrackPage() {
               What’s <em className="italic-accent">happened</em> so far
             </h2>
             <div className="mt-5">
-              {tl.isLoading ? <Skeleton className="h-40 w-full" /> : tl.isError ? <ErrorState error={tl.error} onRetry={() => tl.refetch()} /> : <CaseTimeline events={tl.data?.data ?? []} />}
+              {tl.isLoading ? <Skeleton className="h-40 w-full" /> : tl.isError ? <ErrorState error={tl.error} onRetry={() => tl.refetch()} /> : <CaseTimeline events={(tl.data?.data ?? []).map((e) => (privileged ? e : { ...e, note: undefined, photos: undefined, actor: e.actor === 'Reporter' ? 'Reporter' : e.actor ? 'ResQLink' : undefined }))} />}
+              {!privileged && <p className="mt-3 text-xs text-ink-muted">Notes and names are visible to the reporter and verified rescuers only. Reported this case? Use your tracking code on Track a report.</p>}
             </div>
           </Card>
         </section>
@@ -136,7 +149,7 @@ export default function CaseTrackPage() {
             </Suspense>
           )}
           <div className="grid gap-2">
-            {can('rescuer') && <ButtonLink to={`/console/cases/${i.caseId}`}>Open in rescuer console</ButtonLink>}
+            {can('rescuer') && <ButtonLink to={`/reports/cases/${i.caseId}`}>Open in Reports</ButtonLink>}
             <ButtonLink to={`/map?case=${i.caseId}`} variant="ghost">
               See on the rescue map
             </ButtonLink>

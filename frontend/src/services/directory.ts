@@ -11,12 +11,14 @@ import type {
   LostFoundListing,
   LostFoundMatch,
   Rescuer,
+  RescuerApplication,
 } from '@/types/domain';
 import { INCIDENT_STATUS } from '@/config/status';
 import { haversineM } from '@/lib/format';
 import { http } from './http';
 import { delay, pick } from './source';
 import { demoDb, saveDemo, uid } from '@/mocks/store';
+import { demoActor, isAdmin, PermissionError } from '@/mocks/actor';
 
 const now = () => new Date().toISOString();
 
@@ -31,13 +33,16 @@ export const facilitiesService = {
     }),
 };
 
+/** Public directory: VERIFIED rescuers only. The backend must filter this too (never trust the client). */
+const isPublic = (r: Rescuer) => (r.verification ?? (r.verified ? 'verified' : 'pending')) === 'verified';
+
 export const rescuersService = {
-  list: () => pick('rescuers', () => http<Rescuer[]>('/rescuers'), async () => (await delay(), demoDb().rescuers)),
+  list: () => pick('rescuers', () => http<Rescuer[]>('/rescuers'), async () => (await delay(), demoDb().rescuers.filter(isPublic))),
   get: (id: string) =>
     pick('rescuers', () => http<Rescuer>(`/rescuers/${id}`), async () => {
       await delay(200);
       const r = demoDb().rescuers.find((x) => x.id === id);
-      if (!r) throw new Error('Rescuer not found');
+      if (!r || (!isPublic(r) && !isAdmin())) throw new Error('Rescuer not found');
       return r;
     }),
   updateMyAvailability: (rescuerId: string, availability: Availability) =>
@@ -48,6 +53,106 @@ export const rescuersService = {
       saveDemo();
       return r;
     }),
+};
+
+/* ---------------- Rescuer applications & verification (ASSUMED endpoints) ---------------- */
+
+export type ApplicationInput = Omit<RescuerApplication, 'id' | 'userId' | 'submittedAt' | 'state' | 'reviewedAt' | 'reviewedBy' | 'rejectionReason' | 'rescuerId' | 'evidence'> & {
+  evidence: File[];
+};
+
+export const applicationsService = {
+  /** The signed-in user's latest application, or null. */
+  mine: (userId: string) =>
+    pick('rescuers', () => http<RescuerApplication | null>('/rescuer-applications/me'), async () => {
+      await delay(250);
+      return [...demoDb().applications].filter((a) => a.userId === userId).sort((a, b) => +new Date(b.submittedAt) - +new Date(a.submittedAt))[0] ?? null;
+    }),
+  submit: (input: ApplicationInput, userId: string) =>
+    pick(
+      'rescuers',
+      () => {
+        const fd = new FormData();
+        const { evidence, ...rest } = input;
+        fd.append('payload', JSON.stringify(rest));
+        evidence.forEach((f) => fd.append('evidence', f));
+        return http<RescuerApplication>('/rescuer-applications', { method: 'POST', body: fd, timeoutMs: 45000 });
+      },
+      async () => {
+        await delay(700);
+        const db = demoDb();
+        const open = db.applications.find((a) => a.userId === userId && a.state === 'pending');
+        if (open) throw new Error('You already have an application waiting for review.');
+        const app: RescuerApplication = {
+          ...input,
+          id: uid('app'),
+          userId,
+          evidence: input.evidence.map((f) => ({ name: f.name, kind: f.type.startsWith('image/') ? 'photo' : 'document' })),
+          submittedAt: now(),
+          state: 'pending',
+        };
+        db.applications.unshift(app);
+        db.notifications.unshift({ id: uid('n'), category: 'volunteer', title: 'New rescuer application', body: `${app.fullName} applied to become a rescuer in ${app.serviceArea}.`, at: app.submittedAt, read: false, link: '/admin' });
+        saveDemo();
+        return app;
+      },
+    ),
+  /** Admin: every application, newest first. */
+  list: () =>
+    pick('rescuers', () => http<RescuerApplication[]>('/admin/rescuer-applications'), async () => {
+      await delay(300);
+      if (!isAdmin()) throw new PermissionError('Only admins can review applications.');
+      return [...demoDb().applications].sort((a, b) => +new Date(b.submittedAt) - +new Date(a.submittedAt));
+    }),
+  /** Admin: approve or reject. Approval creates (or verifies) the public rescuer profile. */
+  review: (id: string, decision: 'approve' | 'reject', reason?: string) =>
+    pick(
+      'rescuers',
+      () => http<RescuerApplication>(`/admin/rescuer-applications/${id}`, { method: 'PATCH', body: { decision, reason } }),
+      async () => {
+        await delay(450);
+        if (!isAdmin()) throw new PermissionError('Only admins can review applications.');
+        const db = demoDb();
+        const app = db.applications.find((a) => a.id === id);
+        if (!app) throw new Error('Application not found');
+        app.state = decision === 'approve' ? 'verified' : 'rejected';
+        app.reviewedAt = now();
+        app.reviewedBy = demoActor()?.name ?? 'Admin';
+        app.rejectionReason = decision === 'reject' ? reason?.trim() || undefined : undefined;
+        if (decision === 'approve') {
+          let r = app.rescuerId ? db.rescuers.find((x) => x.id === app.rescuerId) : undefined;
+          if (!r) {
+            const p = app.serviceAreaPoint ?? { lat: 12.9716, lng: 77.5946 };
+            r = {
+              id: app.userId === 'demo-applicant' ? 'res-applicant' : uid('res'),
+              displayName: app.fullName,
+              kind: app.kind,
+              skills: app.skills,
+              locality: app.serviceArea,
+              area: { ...p, approximate: true, locality: app.serviceArea },
+              availability: 'available',
+              capacity: 2,
+              activeCases: 0,
+              verified: true,
+              rescuesCompleted: 0,
+              bio: app.experience.slice(0, 140),
+            };
+            db.rescuers.push(r);
+            app.rescuerId = r.id;
+          }
+          r.verified = true;
+          r.verification = 'verified';
+        } else if (app.rescuerId) {
+          const r = db.rescuers.find((x) => x.id === app.rescuerId);
+          if (r) {
+            r.verified = false;
+            r.verification = 'rejected';
+          }
+        }
+        saveDemo();
+        return app;
+      },
+    ),
 };
 
 export const communityService = {
@@ -194,7 +299,7 @@ export const statsService = {
         animalsHelped: db.incidents.filter((i) => !INCIDENT_STATUS[i.status].active).length,
         activeCases: active,
         completedRescues: done,
-        volunteers: db.rescuers.length,
+        volunteers: db.rescuers.filter((r) => r.verification === 'verified').length,
         reunions: db.lostFound.filter((l) => l.status === 'reunited').length,
         activeCampaigns: db.campaigns.length,
       };

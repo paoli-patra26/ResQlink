@@ -1,24 +1,27 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Building2, Check, ChevronRight, Heart, MessagesSquare, ShieldCheck, Unplug, UserCog, X } from 'lucide-react';
-import { useAdoptions, useCommunityPosts, useFacilities, useRescuers, useSetPostStatus } from '@/services/queries';
+import { Building2, Check, ChevronRight, ClipboardList, Heart, MessagesSquare, ShieldCheck, Unplug, UserCog, X } from 'lucide-react';
+import { useAdoptions, useApplications, useCommunityPosts, useFacilities, useSetPostStatus } from '@/services/queries';
 import { useAuth, DEMO_PERSONAS } from '@/services/auth';
-import { ANIMAL_TYPE, COMMUNITY_CATEGORY, FACILITY_TYPE, type Tone } from '@/config/status';
+import { animalLabel, COMMUNITY_CATEGORY, FACILITY_TYPE, VERIFICATION, type Tone } from '@/config/status';
 import { timeAgo, dateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { AdoptionListing, CommunityPost, Role } from '@/types/domain';
 import type { Source } from '@/services/source';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Badge, DemoBadge, VerifiedBadge } from '@/components/ui/Badge';
 import { Card, PageHeader } from '@/components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
 import { Photo } from '@/components/ui/Photo';
+import { ApplicationsTab } from './ApplicationsTab';
+import { CaseAssignmentTab, useCaseStageCounts } from './CaseAssignmentTab';
 
-type TabKey = 'rescuers' | 'moderation' | 'listings' | 'facilities' | 'users';
+type TabKey = 'applications' | 'cases' | 'moderation' | 'listings' | 'facilities' | 'users';
 
 const TABS: { value: TabKey; label: string; icon: ComponentType<{ className?: string }> }[] = [
-  { value: 'rescuers', label: 'Rescuer verification', icon: ShieldCheck },
+  { value: 'applications', label: 'Rescuer applications', icon: ShieldCheck },
+  { value: 'cases', label: 'Case assignment', icon: ClipboardList },
   { value: 'moderation', label: 'Moderation', icon: MessagesSquare },
   { value: 'listings', label: 'Listings', icon: Heart },
   { value: 'facilities', label: 'Facilities', icon: Building2 },
@@ -26,7 +29,9 @@ const TABS: { value: TabKey; label: string; icon: ComponentType<{ className?: st
 ];
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<TabKey>('rescuers');
+  const [tab, setTab] = useState<TabKey>('applications');
+  const apps = useApplications();
+  const pending = apps.data?.data.filter((a) => a.state === 'pending').length ?? 0;
   return (
     <div className="wrap pb-16">
       <PageHeader
@@ -36,24 +41,38 @@ export default function AdminPage() {
             Keep the network <em className="italic-accent">trustworthy</em>
           </>
         }
-        lead="Verify rescuers, moderate community posts and keep an eye on listings and facilities."
+        lead="Review rescuer applications, keep an eye on case assignment, and moderate the community, listings and facilities."
+        actions={
+          <ButtonLink to="/reports" variant="ghost" icon={<ClipboardList className="size-4" aria-hidden />}>
+            Open Reports
+          </ButtonLink>
+        }
       />
-      <SummaryStats />
+      <SummaryStats onOpen={setTab} />
       <Tabs.Root value={tab} onValueChange={(v) => setTab(v as TabKey)} className="mt-8">
         <Tabs.List aria-label="Admin sections" className="-mx-4 flex gap-2 overflow-x-auto border-b border-line px-4 pb-3 sm:mx-0 sm:flex-wrap sm:px-0">
           {TABS.map((t) => (
             <Tabs.Trigger
               key={t.value}
               value={t.value}
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-ink/25 bg-surface px-4 text-sm font-bold transition-colors hover:border-ink data-[state=active]:border-ink data-[state=active]:bg-ink data-[state=active]:text-bg"
+              className="group inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-ink/25 bg-surface px-4 text-sm font-bold transition-colors hover:border-ink data-[state=active]:border-ink data-[state=active]:bg-ink data-[state=active]:text-bg"
             >
               <t.icon className="size-4" aria-hidden />
               {t.label}
+              {t.value === 'applications' && pending > 0 && (
+                <span className="rounded-full bg-butter px-1.5 text-xs text-warn-ink">
+                  {pending}
+                  <span className="sr-only"> pending</span>
+                </span>
+              )}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        <Tabs.Content value="rescuers" className="pt-6 focus-visible:outline-none">
-          <RescuersTab />
+        <Tabs.Content value="applications" className="pt-6 focus-visible:outline-none">
+          <ApplicationsTab />
+        </Tabs.Content>
+        <Tabs.Content value="cases" className="pt-6 focus-visible:outline-none">
+          <CaseAssignmentTab />
         </Tabs.Content>
         <Tabs.Content value="moderation" className="pt-6 focus-visible:outline-none">
           <ModerationTab />
@@ -74,38 +93,42 @@ export default function AdminPage() {
 
 /* ---------------- Shared bits ---------------- */
 
-function SummaryStats() {
-  const rescuers = useRescuers();
+function SummaryStats({ onOpen }: { onOpen: (t: TabKey) => void }) {
+  const apps = useApplications();
+  const { q: cases, counts } = useCaseStageCounts();
   const posts = useCommunityPosts();
   const adoptions = useAdoptions();
-  const facilities = useFacilities();
-  const stats: { label: string; value?: number; tone: string; icon: ComponentType<{ className?: string }>; error: boolean }[] = [
-    { label: 'Unverified rescuers', value: rescuers.data?.data.filter((r) => !r.verified).length, tone: 'bg-butter', icon: ShieldCheck, error: rescuers.isError },
-    { label: 'Open community posts', value: posts.data?.data.filter((p) => p.status === 'open').length, tone: 'bg-peach', icon: MessagesSquare, error: posts.isError },
-    { label: 'Adoption listings', value: adoptions.data?.data.length, tone: 'bg-rose', icon: Heart, error: adoptions.isError },
-    { label: 'Facilities', value: facilities.data?.data.length, tone: 'bg-powder', icon: Building2, error: facilities.isError },
+  const stats: { label: string; value?: number; tone: string; icon: ComponentType<{ className?: string }>; error: boolean; tab: TabKey }[] = [
+    { label: 'Applications to review', value: apps.data?.data.filter((a) => a.state === 'pending').length, tone: 'bg-butter', icon: ShieldCheck, error: apps.isError, tab: 'applications' },
+    { label: 'Cases awaiting release', value: counts?.awaiting_release, tone: 'bg-peach', icon: ClipboardList, error: cases.isError, tab: 'cases' },
+    { label: 'Open community posts', value: posts.data?.data.filter((p) => p.status === 'open').length, tone: 'bg-powder', icon: MessagesSquare, error: posts.isError, tab: 'moderation' },
+    { label: 'Adoption listings', value: adoptions.data?.data.length, tone: 'bg-rose', icon: Heart, error: adoptions.isError, tab: 'listings' },
   ];
-  const anyMock = [rescuers, posts, adoptions, facilities].some((q) => q.data?.source === 'mock');
+  const anyMock = [apps, cases, posts, adoptions].some((q) => q.data?.source === 'mock');
   return (
     <section aria-label="Summary">
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <li key={s.label}>
-            <Card className="flex h-full items-start gap-3 p-4">
+            <button
+              type="button"
+              onClick={() => onOpen(s.tab)}
+              className="flex h-full w-full items-start gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 text-left shadow-[var(--shadow-soft)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]"
+            >
               <span className={cn('grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink', s.tone)}>
                 <s.icon className="size-5" aria-hidden />
               </span>
-              <div className="min-w-0">
+              <span className="min-w-0">
                 {s.value !== undefined ? (
-                  <p className="font-display text-3xl leading-none font-semibold">{s.value}</p>
+                  <span className="block font-display text-3xl leading-none font-semibold">{s.value}</span>
                 ) : s.error ? (
-                  <p className="text-sm font-bold text-danger-ink">Unavailable</p>
+                  <span className="block text-sm font-bold text-danger-ink">Unavailable</span>
                 ) : (
                   <Skeleton className="h-7 w-10" />
                 )}
-                <p className="mt-1 text-sm text-ink-muted">{s.label}</p>
-              </div>
-            </Card>
+                <span className="mt-1 block text-sm text-ink-muted">{s.label}</span>
+              </span>
+            </button>
           </li>
         ))}
       </ul>
@@ -161,64 +184,6 @@ function RowSkeletons({ count = 4 }: { count?: number }) {
 }
 
 const rowCls = 'flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center';
-
-/* ---------------- Rescuer verification ---------------- */
-
-function RescuersTab() {
-  const q = useRescuers();
-  const list = q.data?.data;
-  const sorted = list ? [...list].sort((a, b) => Number(a.verified) - Number(b.verified) || a.displayName.localeCompare(b.displayName)) : undefined;
-  const pending = list?.filter((r) => !r.verified).length ?? 0;
-  return (
-    <>
-      <EndpointNotice endpoints={['PATCH /admin/rescuers/:id/verify', 'PATCH /admin/rescuers/:id/reject']}>
-        Verify and Reject stay disabled until the backend can record the decision.
-      </EndpointNotice>
-      <TabHeader title="Rescuer verification" source={q.data?.source}>
-        {list && <Badge tone={pending ? 'warn' : 'ok'}>{pending ? `${pending} awaiting review` : 'All verified'}</Badge>}
-      </TabHeader>
-      {q.isPending ? (
-        <RowSkeletons />
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : !sorted?.length ? (
-        <EmptyState title="No rescuers yet" body="Rescuer applications will appear here for review." />
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {sorted.map((r) => (
-            <li key={r.id} className={cn(rowCls, !r.verified && 'border-ink/40 bg-butter/30')}>
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Photo photo={r.photo} className="size-12 shrink-0 rounded-full border-2 border-ink" sizes="48px" />
-                <div className="min-w-0">
-                  <Link to={`/rescuers/${r.id}`} className="font-bold underline-offset-2 hover:underline">
-                    {r.displayName}
-                  </Link>
-                  <p className="truncate text-sm text-ink-muted">
-                    {r.kind === 'organisation' ? 'Organisation' : 'Individual'} · {r.locality}
-                    {r.skills.length ? ` · ${r.skills.slice(0, 3).join(', ')}` : ''}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <VerifiedBadge verified={r.verified} />
-                {!r.verified && (
-                  <>
-                    <Button size="sm" variant="secondary" className="h-11" disabled icon={<Check className="size-4" aria-hidden />} title="Needs backend endpoint — not connected yet">
-                      Verify
-                    </Button>
-                    <Button size="sm" variant="ghost" className="h-11" disabled icon={<X className="size-4" aria-hidden />} title="Needs backend endpoint — not connected yet">
-                      Reject
-                    </Button>
-                  </>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
 
 /* ---------------- Moderation ---------------- */
 
@@ -337,9 +302,9 @@ function ListingsTab() {
               <Link to={`/adopt/${l.id}`} className="group flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-3 shadow-[var(--shadow-soft)] hover:shadow-[var(--shadow-lift)]">
                 <Photo photo={l.photos[0]} className="size-16 shrink-0 rounded-xl border border-line" sizes="64px" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{l.name ?? `Unnamed ${ANIMAL_TYPE[l.animalType].toLowerCase()}`}</p>
+                  <p className="truncate font-bold">{l.name ?? `Unnamed ${animalLabel(l.animalType).toLowerCase()}`}</p>
                   <p className="truncate text-sm text-ink-muted">
-                    {ANIMAL_TYPE[l.animalType]} · {l.ageLabel} · {l.locality}
+                    {animalLabel(l.animalType)} · {l.ageLabel} · {l.locality}
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <Badge tone={LISTING_STATUS[l.status].tone}>{LISTING_STATUS[l.status].label}</Badge>
@@ -406,9 +371,13 @@ function FacilitiesTab() {
 /* ---------------- Users & roles ---------------- */
 
 const ROLE_INFO: Record<Role, { label: string; can: string; tone: Tone }> = {
-  user: { label: 'Reporter', can: 'Report animals, track own cases, post in community.', tone: 'peach' },
-  rescuer: { label: 'Rescuer', can: 'Everything a reporter can, plus the rescue console. Verified rescuers get assignments.', tone: 'ok' },
-  admin: { label: 'Admin', can: 'Everything, plus verification, moderation and role changes.', tone: 'info' },
+  user: { label: 'Reporter', can: 'Report animals, track their own reports and post in the community.', tone: 'peach' },
+  rescuer: {
+    label: 'Verified rescuer',
+    can: 'An admin-approved rescuer. Can accept cases released in Reports and update their progress. Applicants still pending review cannot see or accept cases.',
+    tone: 'ok',
+  },
+  admin: { label: 'Admin', can: 'Everything, plus reviewing rescuer applications, releasing and assigning cases in Reports, moderation and role changes.', tone: 'info' },
 };
 
 function UsersTab() {
@@ -438,7 +407,11 @@ function UsersTab() {
                   <p className="font-mono text-xs text-ink-muted">{p.id}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={ROLE_INFO[p.role].tone}>{ROLE_INFO[p.role].label}</Badge>
+                  {p.role === 'rescuer' && p.verification && p.verification !== 'verified' ? (
+                    <Badge tone={VERIFICATION[p.verification].tone}>{p.verification === 'pending' ? 'Rescuer applicant · pending' : VERIFICATION[p.verification].label}</Badge>
+                  ) : (
+                    <Badge tone={ROLE_INFO[p.role].tone}>{ROLE_INFO[p.role].label}</Badge>
+                  )}
                   <Button size="sm" variant="ghost" className="h-11" disabled icon={<UserCog className="size-4" aria-hidden />} title="Needs backend endpoint — not connected yet">
                     Change role
                   </Button>

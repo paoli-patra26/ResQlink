@@ -1,14 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Bandage, CircleHelp, FlaskConical, ImagePlus, LockKeyhole, Minus, PackageOpen, Pencil, Plus, Send, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bandage, Cat, CircleHelp, Dog, FlaskConical, ImagePlus, LockKeyhole, Minus, PackageOpen, Pencil, Plus, Send, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { env } from '@/config/env';
-import { ANIMAL_TYPE, INCIDENT_CATEGORY } from '@/config/status';
+import { ACTIVE_ANIMALS, INCIDENT_CATEGORY, animalLabel } from '@/config/status';
 import type { AnimalType, IncidentCategory, IncidentDraft, TriState } from '@/types/domain';
 import { useAuth } from '@/services/auth';
 import { useCreateIncident } from '@/services/queries';
-import { searchLocalities } from '@/data/localities';
+import { PlaceSearch } from '@/components/search/PlaceSearch';
+import { rememberTracking } from '@/features/cases/tracked';
+import { validIndianPhone } from '@/lib/phone';
 import { PawProgress } from '@/design/PawProgress';
 import { Button } from '@/components/ui/Button';
 import { ErrorSummary, Field, Input, Textarea } from '@/components/ui/Field';
@@ -48,12 +50,28 @@ const CATEGORY_ICONS: Record<IncidentCategory, React.ReactNode> = {
   other: <CircleHelp className="size-5" aria-hidden />,
 };
 
+const ANIMAL_ICONS: Partial<Record<AnimalType, React.ReactNode>> = {
+  dog: <Dog className="size-5" aria-hidden />,
+  cat: <Cat className="size-5" aria-hidden />,
+};
+
+/** Local date-time string for <input type="datetime-local">. */
+function localNow() {
+  const d = new Date();
+  d.setSeconds(0, 0);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function loadDraft(): Draft {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? { ...EMPTY, ...JSON.parse(raw) } : EMPTY;
+    const d: Draft = raw ? { ...EMPTY, ...JSON.parse(raw) } : { ...EMPTY };
+    // Only dogs and cats are supported in this version; drop anything else from an older draft.
+    if (d.animalType && !ACTIVE_ANIMALS.includes(d.animalType)) d.animalType = undefined;
+    if (!d.occurredAt) d.occurredAt = localNow();
+    return d;
   } catch {
-    return EMPTY;
+    return { ...EMPTY, occurredAt: localNow() };
   }
 }
 
@@ -64,7 +82,10 @@ export default function ReportPage() {
   const create = useCreateIncident();
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
-  const [d, setD] = useState<Draft>(loadDraft);
+  const [d, setD] = useState<Draft>(() => {
+    const draft = loadDraft();
+    return user && !draft.contactName ? { ...draft, contactName: user.name.replace(/\s*\(demo[^)]*\)/i, '') } : draft;
+  });
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ id: string; message: string }[]>([]);
@@ -93,7 +114,13 @@ export default function ReportPage() {
       if (!d.locationUnknown && !d.location) e.push({ id: 'loc-search', message: 'Place a pin on the map, search a locality, or tick “I don’t know the exact location”' });
       if (d.locationUnknown && !(d.location?.landmark ?? '').trim()) e.push({ id: 'landmark', message: 'Describe roughly where the animal is' });
     }
-    if (s === 3 && d.contactPhone && !/^[+\d][\d\s-]{6,}$/.test(d.contactPhone)) e.push({ id: 'contactPhone', message: 'Enter a valid phone number, or leave it empty' });
+    if (s === 3) {
+      if (!d.occurredAt) e.push({ id: 'occurredAt', message: 'Enter the date and time you saw the animal' });
+      else if (new Date(d.occurredAt).getTime() > Date.now() + 5 * 60000) e.push({ id: 'occurredAt', message: 'The date and time cannot be in the future' });
+      if (d.contactName.trim().length < 2) e.push({ id: 'contactName', message: 'Enter your name so the rescuer knows who to ask for' });
+      if (!d.contactPhone.trim()) e.push({ id: 'contactPhone', message: 'Enter a phone number the rescuer can call' });
+      else if (!validIndianPhone(d.contactPhone)) e.push({ id: 'contactPhone', message: 'Enter a valid Indian phone number, e.g. 98450 12345 or +91 98450 12345' });
+    }
     return e;
   }
 
@@ -137,7 +164,8 @@ export default function ReportPage() {
     } catch {
       /* ignore */
     }
-    navigate(`/report/done/${encodeURIComponent(res.data.caseId)}`, { state: { source: res.source } });
+    if (res.data.trackingCode) rememberTracking(res.data.caseId, res.data.trackingCode);
+    navigate(`/report/done/${encodeURIComponent(res.data.caseId)}`, { state: { source: res.source, trackingCode: res.data.trackingCode } });
   }
 
   function addFiles(list: FileList | null) {
@@ -223,11 +251,12 @@ export default function ReportPage() {
                   <RadioCards
                     name="animal"
                     labelledBy="animal-label"
-                    columns={3}
+                    columns={2}
                     value={d.animalType}
                     onChange={(v) => set('animalType', v)}
-                    options={(Object.keys(ANIMAL_TYPE) as AnimalType[]).map((k) => ({ value: k, label: ANIMAL_TYPE[k] }))}
+                    options={ACTIVE_ANIMALS.map((k) => ({ value: k, label: animalLabel(k), icon: ANIMAL_ICONS[k] }))}
                   />
+                  <p className="mt-2 text-sm text-ink-muted">ResQLink currently handles dogs and cats. For other animals, please contact a local wildlife or animal welfare group.</p>
                   {err('animal-group') && <p className="mt-2 text-sm font-semibold text-danger-ink">{err('animal-group')}</p>}
                 </div>
                 <div className="grid gap-6 sm:grid-cols-2">
@@ -331,20 +360,33 @@ export default function ReportPage() {
                   </Suspense>
                 )}
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 p-3 has-[:checked]:border-ink has-[:checked]:bg-peach/60">
-                  <input type="checkbox" className="mt-1 size-5 accent-[#35333C]" checked={Boolean(d.location?.approximate)} disabled={!d.location} onChange={(e) => d.location && set('location', { ...d.location, approximate: e.target.checked })} />
+                  <input type="checkbox" className="mt-1 size-5 accent-ink" checked={Boolean(d.location?.approximate)} disabled={!d.location} onChange={(e) => d.location && set('location', { ...d.location, approximate: e.target.checked })} />
                   <span>
                     <span className="block font-bold">The pin is approximate</span>
                     <span className="block text-sm text-ink-muted">Tick this if you’re not sure of the exact spot.</span>
                   </span>
                 </label>
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 p-3 has-[:checked]:border-ink has-[:checked]:bg-peach/60">
-                  <input type="checkbox" className="mt-1 size-5 accent-[#35333C]" checked={d.locationUnknown} onChange={(e) => set('locationUnknown', e.target.checked)} />
+                  <input type="checkbox" className="mt-1 size-5 accent-ink" checked={d.locationUnknown} onChange={(e) => set('locationUnknown', e.target.checked)} />
                   <span>
                     <span className="block font-bold">I don’t know the exact location</span>
                     <span className="block text-sm text-ink-muted">Describe it below instead, e.g. “near Hebbal flyover, towards the lake”.</span>
                   </span>
                 </label>
-                {d.locationUnknown && <LocalityText value={d.location?.locality ?? ''} onPick={(name, lat, lng) => set('location', { lat, lng, locality: name, approximate: true, landmark: d.location?.landmark })} />}
+                {d.locationUnknown && (
+                  <div>
+                    <p className="mb-2 text-sm font-bold">
+                      Which area? <span className="font-medium text-ink-muted">(optional)</span>
+                    </p>
+                    <PlaceSearch
+                      label="Search the nearest area or landmark"
+                      placeholder="Nearest area, road or landmark…"
+                      initial={d.location?.locality && d.location.locality !== 'Bangalore' ? d.location.locality : ''}
+                      onPick={(p) => set('location', { lat: p.lat, lng: p.lng, locality: p.locality, approximate: true, landmark: d.location?.landmark })}
+                    />
+                    <p className="mt-1.5 text-sm text-ink-muted">Pick the nearest place so the right rescuers are alerted.</p>
+                  </div>
+                )}
                 <Field label="Landmark or directions" htmlFor="landmark" optional={!d.locationUnknown} error={err('landmark')}>
                   <Input
                     id="landmark"
@@ -363,27 +405,34 @@ export default function ReportPage() {
                   <h1 id="h-step" ref={headingRef} tabIndex={-1} className="text-3xl font-semibold outline-none md:text-4xl">
                     Check and <em className="italic-accent">send</em>
                   </h1>
-                  <p className="mt-2 text-ink-muted">Everything below is optional except what you’ve already filled in.</p>
+                  <p className="mt-2 text-ink-muted">
+                    Fields marked{' '}
+                    <span className="font-bold text-danger-ink" aria-hidden>
+                      *
+                    </span>
+                    <span className="sr-only">with an asterisk</span> are required. The rescuer may need to call you.
+                  </p>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="When did you see it?" htmlFor="occurredAt" optional>
-                    <Input id="occurredAt" type="datetime-local" value={d.occurredAt} max={new Date().toISOString().slice(0, 16)} onChange={(e) => set('occurredAt', e.target.value)} />
+                <fieldset className="grid gap-4 sm:grid-cols-2">
+                  <legend className="sr-only">Your details</legend>
+                  <Field label="When did you see it?" htmlFor="occurredAt" required error={err('occurredAt')}>
+                    <Input id="occurredAt" type="datetime-local" required aria-required value={d.occurredAt} max={localNow()} aria-invalid={Boolean(err('occurredAt'))} onChange={(e) => set('occurredAt', e.target.value)} />
                   </Field>
-                  <Field label="Your name" htmlFor="contactName" optional>
-                    <Input id="contactName" autoComplete="name" value={d.contactName} onChange={(e) => set('contactName', e.target.value)} />
+                  <Field label="Your name" htmlFor="contactName" required error={err('contactName')}>
+                    <Input id="contactName" autoComplete="name" required aria-required value={d.contactName} aria-invalid={Boolean(err('contactName'))} onChange={(e) => set('contactName', e.target.value)} />
                   </Field>
-                  <Field label="Phone for the rescuer" htmlFor="contactPhone" optional hint="Only shared with the verified rescuer on this case." error={err('contactPhone')}>
-                    <Input id="contactPhone" type="tel" inputMode="tel" autoComplete="tel" value={d.contactPhone} aria-invalid={Boolean(err('contactPhone'))} onChange={(e) => set('contactPhone', e.target.value)} />
+                  <Field label="Phone number" htmlFor="contactPhone" required hint="Only shared with the verified rescuer and admins on this case." error={err('contactPhone')} className="sm:col-span-2">
+                    <Input id="contactPhone" type="tel" inputMode="tel" autoComplete="tel" required aria-required placeholder="98450 12345" value={d.contactPhone} aria-invalid={Boolean(err('contactPhone'))} onChange={(e) => set('contactPhone', e.target.value)} />
                   </Field>
                   <Field label="Anything else?" htmlFor="extraInfo" optional className="sm:col-span-2">
                     <Textarea id="extraInfo" className="min-h-20" value={d.extraInfo} onChange={(e) => set('extraInfo', e.target.value)} placeholder="e.g. I can stay with the animal for 30 minutes" />
                   </Field>
-                </div>
+                </fieldset>
                 <div className="rounded-2xl border-2 border-ink bg-bg p-4 md:p-5">
                   <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Your report</h2>
                   <dl className="mt-3 divide-y divide-line text-[15px]">
                     <Row label="What happened" onEdit={() => go(0)} value={d.category ? INCIDENT_CATEGORY[d.category].label : '—'} />
-                    <Row label="Animal" onEdit={() => go(1)} value={`${d.animalType ? ANIMAL_TYPE[d.animalType] : '—'}${d.animalCount > 1 ? ` × ${d.animalCount}` : ''} · medical help: ${d.needsMedical === 'unsure' ? 'not sure' : d.needsMedical}`} />
+                    <Row label="Animal" onEdit={() => go(1)} value={`${d.animalType ? animalLabel(d.animalType) : '—'}${d.animalCount > 1 ? ` × ${d.animalCount}` : ''} · medical help: ${d.needsMedical === 'unsure' ? 'not sure' : d.needsMedical}`} />
                     <Row label="Description" onEdit={() => go(1)} value={d.description || '—'} />
                     <Row label="Photos" onEdit={() => go(1)} value={files.length ? `${files.length} attached` : 'None'} />
                     <Row label="Location" onEdit={() => go(2)} value={d.location ? `${d.location.locality}${d.location.landmark ? ` · ${d.location.landmark}` : ''}${d.locationUnknown || d.location.approximate ? ' (approximate)' : ''}` : '—'} />
@@ -391,7 +440,11 @@ export default function ReportPage() {
                 </div>
                 {!user && (
                   <p className="rounded-xl bg-powder/60 p-3 text-sm">
-                    You’re not signed in, so you won’t be able to follow this report from My Reports. <Link to="/signin?next=/report" className="font-bold underline">Sign in</Link> first if you can. You can still send it now.
+                    You’re not signed in. That’s fine: after sending you get a case ID and a private tracking code to follow this report.{' '}
+                    <Link to="/signin?next=/report" className="font-bold underline">
+                      Sign in
+                    </Link>{' '}
+                    if you’d rather see it in My Reports.
                   </p>
                 )}
                 {create.isError && (
@@ -437,26 +490,5 @@ function Row({ label, value, onEdit }: { label: string; value: string; onEdit: (
         <Pencil className="size-3.5" aria-hidden /> Edit
       </button>
     </div>
-  );
-}
-
-function LocalityText({ value, onPick }: { value: string; onPick: (name: string, lat: number, lng: number) => void }) {
-  const [q, setQ] = useState(value);
-  const list = searchLocalities(q, 5);
-  return (
-    <Field label="Which area?" htmlFor="locality-text" optional hint="Pick the nearest locality so rescuers know which team to alert.">
-      <Input id="locality-text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing a locality" autoComplete="off" />
-      {list.length > 0 && q !== value && (
-        <ul className="mt-1 flex flex-wrap gap-2">
-          {list.map((l) => (
-            <li key={l.name}>
-              <button type="button" className="h-9 rounded-full border-2 border-ink/30 px-3 text-sm font-bold hover:border-ink" onClick={() => { setQ(l.name); onPick(l.name, l.lat, l.lng); }}>
-                {l.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Field>
   );
 }

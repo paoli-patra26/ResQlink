@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowRight, ChevronRight, FlaskConical, LogOut, MapPin, RotateCcw, ShieldCheck, Siren } from 'lucide-react';
+import { ArrowRight, ChevronRight, ClipboardList, FlaskConical, HandHeart, LogOut, MapPin, RotateCcw, Siren } from 'lucide-react';
 import { useAuth } from '@/services/auth';
-import { useMyReports } from '@/services/queries';
+import { useMyApplication, useMyReports } from '@/services/queries';
 import { resetDemo } from '@/mocks/store';
-import { ANIMAL_TYPE, INCIDENT_CATEGORY } from '@/config/status';
+import { animalLabel, INCIDENT_CATEGORY } from '@/config/status';
 import { timeAgo, dateTime } from '@/lib/format';
 import type { Incident, Role } from '@/types/domain';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -12,6 +12,7 @@ import { Badge, DemoBadge, SeverityBadge, StatusBadge, VerifiedBadge } from '@/c
 import { Card, PageHeader, SectionLabel } from '@/components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
 import { Photo } from '@/components/ui/Photo';
+import { ApplicationStatusCard } from '@/features/rescuers/ApplicationStatus';
 
 const ROLE_LABEL: Record<Role, { label: string; tone: 'peach' | 'ok' | 'info' }> = {
   user: { label: 'Reporter', tone: 'peach' },
@@ -20,7 +21,7 @@ const ROLE_LABEL: Record<Role, { label: string; tone: 'peach' | 'ok' | 'info' }>
 };
 
 export default function ProfilePage() {
-  const { user, isDemo, signOut } = useAuth();
+  const { user, isDemo, signOut, can } = useAuth();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   if (!user) return null; // route is guarded by RequireAuth
@@ -51,7 +52,7 @@ export default function ProfilePage() {
           <span className="flex flex-wrap items-center gap-2 text-base">
             <span className="font-bold text-ink">{user.name}</span>
             <Badge tone={role.tone}>{role.label}</Badge>
-            {user.role === 'rescuer' && <VerifiedBadge verified={Boolean(user.verified)} />}
+            {user.role === 'rescuer' && <VerifiedBadge verified={user.verification === 'verified' || (!user.verification && Boolean(user.verified))} />}
             {user.email && <span className="text-ink-muted">{user.email}</span>}
           </span>
         }
@@ -68,19 +69,23 @@ export default function ProfilePage() {
         </section>
 
         <aside className="flex flex-col gap-4">
-          {(user.role === 'rescuer' || user.role === 'admin') && (
+          {can('rescuer') ? (
             <Card className="bg-pistachio/40 p-5">
-              <span className="grid size-11 place-items-center rounded-xl border-2 border-ink bg-pistachio">
-                <ShieldCheck className="size-5" aria-hidden />
+              <span className="grid size-11 place-items-center rounded-full border-2 border-ink bg-pistachio">
+                <ClipboardList className="size-5" aria-hidden />
               </span>
               <h2 className="mt-3 text-xl font-semibold">
-                Rescuer <em className="italic-accent">console</em>
+                Rescue <em className="italic-accent">reports</em>
               </h2>
-              <p className="mt-1 text-sm text-ink-muted">Review new reports, confirm severity and coordinate volunteers.</p>
-              <ButtonLink to="/console" variant="secondary" className="mt-4 w-full" iconRight={<ArrowRight className="size-4" aria-hidden />}>
-                Open console
+              <p className="mt-1 text-sm text-ink-muted">See released cases, confirm severity and coordinate volunteers.</p>
+              <ButtonLink to="/reports" variant="secondary" className="mt-4 w-full" iconRight={<ArrowRight className="size-4" aria-hidden />}>
+                Open Reports
               </ButtonLink>
             </Card>
+          ) : user.role === 'rescuer' ? (
+            <MyApplication userId={user.id} />
+          ) : (
+            <BecomeRescuer />
           )}
           {user.role === 'admin' && (
             <Card className="p-5">
@@ -104,6 +109,32 @@ export default function ProfilePage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+function MyApplication({ userId }: { userId: string }) {
+  const q = useMyApplication(userId);
+  if (q.isPending) return <Skeleton className="h-48 w-full rounded-[var(--radius-card)]" />;
+  const app = q.data?.data;
+  if (q.isError || !app) return <BecomeRescuer />;
+  return <ApplicationStatusCard application={app} compact />;
+}
+
+function BecomeRescuer() {
+  return (
+    <Link
+      to="/rescuers/apply"
+      className="hover-wag group flex min-h-11 items-center gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 transition-colors hover:border-ink"
+    >
+      <span className="wag-target grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-peach">
+        <HandHeart className="size-4" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold">Become a rescuer</span>
+        <span className="block text-sm text-ink-muted">Apply to help with cases near you.</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+    </Link>
   );
 }
 
@@ -168,7 +199,7 @@ function ReportRow({ incident: r }: { incident: Incident }) {
         <p className="font-mono text-sm font-bold tracking-tight">{r.caseId}</p>
         <p className="mt-0.5 truncate font-bold">
           {INCIDENT_CATEGORY[r.category].label} · {r.animalCount > 1 ? `${r.animalCount} × ` : ''}
-          {ANIMAL_TYPE[r.animalType]}
+          {animalLabel(r.animalType)}
         </p>
         <p className="mt-0.5 flex items-center gap-1 text-sm text-ink-muted">
           <MapPin className="size-3.5 shrink-0" aria-hidden />

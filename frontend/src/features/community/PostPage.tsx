@@ -12,7 +12,7 @@ import { ErrorState } from '@/components/ui/States';
 import { PawDivider } from '@/design/paws';
 import type { CommunityPost } from '@/types/domain';
 import { BackLink, DetailSkeleton, initials, SignInPrompt, useRefetchAware } from './kit';
-import { CATEGORY_TONE, PostStatusBadge } from './postMeta';
+import { CATEGORY_TONE, CategoryEmblem, PostStatusBadge } from './postMeta';
 
 export default function PostPage() {
   const { id } = useParams();
@@ -33,6 +33,7 @@ export default function PostPage() {
       <BackLink to="/community">Back to the help board</BackLink>
       <article className="mt-4">
         <div className="flex flex-wrap items-center gap-2">
+          <CategoryEmblem category={post.category} size="sm" />
           <Badge tone={CATEGORY_TONE[post.category]}>{COMMUNITY_CATEGORY[post.category]}</Badge>
           <PostStatusBadge status={post.status} />
           <DemoBadge source={q.data.source} />
@@ -65,7 +66,7 @@ export default function PostPage() {
           <ol className="mt-5 flex flex-col gap-4">
             {post.replies.map((r) => (
               <li key={r.id} className="flex gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-butter text-sm font-extrabold" aria-hidden>
+                <span className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-butter font-display text-sm font-semibold italic" aria-hidden>
                   {initials(r.authorName)}
                 </span>
                 <div className="min-w-0 flex-1 rounded-[var(--radius-card)] rounded-tl-md border border-line bg-surface p-4">

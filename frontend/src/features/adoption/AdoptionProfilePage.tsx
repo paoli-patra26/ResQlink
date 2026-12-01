@@ -3,7 +3,7 @@ import { useParams } from 'react-router';
 import { ClipboardList, ExternalLink, HeartPulse, MapPin, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useAdoption } from '@/services/queries';
 import { env } from '@/config/env';
-import { ANIMAL_TYPE } from '@/config/status';
+import { animalLabel } from '@/config/status';
 import { cn } from '@/lib/cn';
 import { DemoBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -26,7 +26,7 @@ function buildApplicationUrl(l: AdoptionListing): string | null {
     const values: Record<string, string> = {
       listingId: l.id,
       name: displayName(l),
-      type: `${ANIMAL_TYPE[l.animalType]} · ${LISTING_TYPE[l.listingType].badge}`,
+      type: `${animalLabel(l.animalType)} · ${LISTING_TYPE[l.listingType].badge}`,
     };
     const params = new URLSearchParams(url.search);
     let added = false;
@@ -120,7 +120,7 @@ function Profile({ id }: { id?: string }) {
               Facts about {name}
             </h2>
             <dl className="grid grid-cols-2 gap-x-6 rounded-[var(--radius-card)] border border-line bg-surface px-5 py-1 sm:grid-cols-3">
-              <Fact label="Animal" value={ANIMAL_TYPE[l.animalType]} />
+              <Fact label="Animal" value={animalLabel(l.animalType)} />
               <Fact label="Age" value={l.ageLabel} />
               <Fact label="Gender" value={l.gender === 'unknown' ? undefined : GENDER[l.gender]} />
               <Fact label="Breed" value={l.breed} />

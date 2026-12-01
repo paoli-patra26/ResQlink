@@ -47,6 +47,10 @@ export type IncidentStatus =
   | 'resolved'
   | 'closed';
 export type Severity = 'critical' | 'high' | 'moderate' | 'low';
+/**
+ * The current version only ACCEPTS dogs and cats (see ACTIVE_ANIMALS in config/status.ts).
+ * The wider union is kept so historical records the backend may still return render safely.
+ */
 export type AnimalType = 'dog' | 'cat' | 'cow' | 'bird' | 'monkey' | 'other';
 export type TriState = 'yes' | 'no' | 'unsure';
 
@@ -68,9 +72,31 @@ export interface Incident {
   severity?: Severity;
   reporterId?: string;
   assignedRescuer?: Person;
+  /**
+   * Assignment workflow (ASSUMED). A case is only claimable by verified rescuers once an admin
+   * (or the authorised assignment workflow) releases it. The backend must enforce this.
+   */
+  assignment?: CaseAssignment;
   /** Set when a reviewer linked this report to a master case. */
   masterCaseId?: string;
   linkedCaseIds?: string[];
+}
+
+export interface CaseAssignment {
+  /** held: not yet released · open: any eligible verified rescuer may accept · assigned: claimed */
+  state: 'held' | 'open' | 'assigned';
+  releasedAt?: ISODate;
+  releasedBy?: string;
+  assignedAt?: ISODate;
+  /** 'admin' when an admin assigned it, 'self' when the rescuer accepted an open case */
+  assignedVia?: 'admin' | 'self' | 'offer';
+  /** Rescuers an admin offered this case to directly. */
+  offeredTo?: string[];
+}
+
+/** Returned once, on creation, to the person who reported (lets a guest track the case). */
+export interface CreatedIncident extends Incident {
+  trackingCode?: string;
 }
 
 export interface IncidentDraft {
@@ -82,10 +108,13 @@ export interface IncidentDraft {
   photos: File[];
   location: (LatLng & { approximate: boolean; locality: string; landmark?: string }) | null;
   locationUnknown: boolean;
-  occurredAt?: string;
+  /** Required (date and time the animal was seen). */
+  occurredAt: string;
   extraInfo?: string;
-  contactName?: string;
-  contactPhone?: string;
+  /** Required. */
+  contactName: string;
+  /** Required, Indian phone number. */
+  contactPhone: string;
 }
 
 export interface TimelineEvent {
@@ -140,10 +169,42 @@ export interface Rescuer {
   capacity: number;
   activeCases: number;
   verified: boolean;
+  /** Verification state (ASSUMED). Only 'verified' rescuers appear publicly or can take cases. */
+  verification?: VerificationState;
   rescuesCompleted?: number;
   photo?: Photo;
   bio?: string;
   publicContact?: string;
+}
+
+export type VerificationState = 'pending' | 'verified' | 'rejected';
+
+/** A person's application to become a rescuer (ASSUMED shape). */
+export interface RescuerApplication {
+  id: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  kind: 'individual' | 'organisation';
+  /** Service area (a locality or neighbourhood, never a home address). */
+  serviceArea: string;
+  serviceAreaPoint?: LatLng;
+  yearsExperience: number;
+  experience: string;
+  previousCases: string;
+  training?: string;
+  skills: string[];
+  availabilityNote?: string;
+  /** Supporting photos or documents. Visible to admins only. */
+  evidence: { name: string; url?: string; kind: 'photo' | 'document' }[];
+  submittedAt: ISODate;
+  state: VerificationState;
+  reviewedAt?: ISODate;
+  reviewedBy?: string;
+  rejectionReason?: string;
+  /** Set after approval: the public rescuer profile created for them. */
+  rescuerId?: string;
 }
 
 export interface VolunteerMatch {
@@ -312,4 +373,8 @@ export interface CurrentUser {
   email?: string;
   role: Role;
   verified?: boolean;
+  /** For role 'rescuer': only 'verified' rescuers may take part in rescues. */
+  verification?: VerificationState;
+  /** The public rescuer profile linked to this account, if any. */
+  rescuerId?: string;
 }

@@ -11,6 +11,7 @@ export function Field({
   error,
   htmlFor,
   optional,
+  required,
   children,
   className,
 }: {
@@ -19,6 +20,8 @@ export function Field({
   error?: string;
   htmlFor: string;
   optional?: boolean;
+  /** Shows a required marker (the input should also get aria-required). */
+  required?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -27,6 +30,12 @@ export function Field({
       <label htmlFor={htmlFor} className="text-sm font-bold">
         {label}
         {optional && <span className="ml-1.5 font-medium text-ink-muted">(optional)</span>}
+        {required && (
+          <span className="ml-1 text-danger-ink" aria-hidden>
+            *
+          </span>
+        )}
+        {required && <span className="sr-only"> (required)</span>}
       </label>
       {hint && (
         <p id={`${htmlFor}-hint`} className="text-sm text-ink-muted">

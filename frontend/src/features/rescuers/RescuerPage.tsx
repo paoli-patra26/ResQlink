@@ -6,7 +6,7 @@ import { DemoBadge, VerifiedBadge } from '@/components/ui/Badge';
 import { SectionLabel } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/States';
 import { BackLink, DetailSkeleton } from '@/features/community/kit';
-import { AvailabilityBadge, Avatar, freeCapacity, KIND_LABEL } from './meta';
+import { AvailabilityBadge, freeCapacity, isVerified, KIND_LABEL, Portrait } from './meta';
 
 export default function RescuerPage() {
   const { id } = useParams();
@@ -30,12 +30,12 @@ export default function RescuerPage() {
     <div className="wrap max-w-4xl pt-6 pb-16">
       <BackLink to="/rescuers">Back to rescuers</BackLink>
 
-      <header className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center">
-        <Avatar rescuer={r} size="lg" />
+      <header className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
+        <Portrait rescuer={r} size="lg" />
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <AvailabilityBadge value={r.availability} />
-            <VerifiedBadge verified={r.verified} />
+            <VerifiedBadge verified={isVerified(r)} />
             <DemoBadge source={q.data.source} />
           </div>
           <h1 className="mt-3 text-4xl font-semibold md:text-5xl">{r.displayName}</h1>
@@ -83,7 +83,7 @@ export default function RescuerPage() {
             </h2>
             <ul className="mt-3 flex flex-wrap gap-2">
               {r.skills.map((s) => (
-                <li key={s} className="rounded-full border-2 border-ink bg-peach px-3 py-1 text-sm font-bold">
+                <li key={s} className="rounded-full border-2 border-ink bg-peach px-3 py-1.5 text-sm font-bold">
                   {s}
                 </li>
               ))}

@@ -19,19 +19,24 @@ export function StatusStepper({ status }: { status: IncidentStatus }) {
     { label: 'Safe', at: ['resolved', 'closed'] },
   ];
   const idx = Math.max(0, stages.findIndex((s) => s.at.includes(status)));
-  const pct = (idx / (stages.length - 1)) * 100;
   return (
-    <div aria-label={`Progress: ${INCIDENT_STATUS[status].label}`} role="img">
-      <div className="relative mx-[10%] h-1.5 rounded-full bg-ink/12">
-        <motion.div className="absolute inset-y-0 left-0 rounded-full bg-ink" initial={reduce ? false : { width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }} />
-      </div>
-      <ol className="-mt-[23px] grid grid-cols-5">
+    <div className="-mx-1 overflow-x-auto px-1 pb-1">
+      <ol aria-label={`Progress: ${INCIDENT_STATUS[status].label}`} className="grid min-w-[300px] grid-cols-5">
         {stages.map((s, i) => (
-          <li key={s.label} className="flex flex-col items-center gap-1.5 text-center">
-            <span className={cn('grid size-10 place-items-center rounded-full border-2 transition-colors', i < idx ? 'border-ink bg-ink text-apricot' : i === idx ? 'border-ink bg-apricot' : 'border-ink/25 bg-surface text-ink/30')}>
+          <li key={s.label} className="relative flex flex-col items-center gap-1.5 text-center" aria-current={i === idx ? 'step' : undefined}>
+            {/* connector from this checkpoint's centre to the next one's, drawn BEHIND the checkpoints */}
+            {i < stages.length - 1 && (
+              <span className="absolute top-[18px] left-1/2 z-0 h-1 w-full rounded-full bg-ink/12" aria-hidden>
+                <motion.span className="block h-full rounded-full bg-ink" initial={reduce ? false : { width: 0 }} animate={{ width: i < idx ? '100%' : '0%' }} transition={{ duration: 0.5, delay: i * 0.12, ease: [0.2, 0.8, 0.2, 1] }} />
+              </span>
+            )}
+            <span className={cn('relative z-10 grid size-10 place-items-center rounded-full border-2 transition-colors', i < idx ? 'border-ink bg-ink text-apricot' : i === idx ? 'border-ink bg-apricot text-ink ring-4 ring-apricot/35' : 'border-dashed border-ink/35 bg-surface text-ink/35')}>
               {i <= idx ? <PawPrint className="size-5" /> : <PawOutline className="size-5" />}
             </span>
-            <span className={cn('text-[11px] font-bold sm:text-xs', i > idx && 'text-ink-muted')}>{s.label}</span>
+            <span className={cn('relative z-10 px-0.5 text-[11px] leading-tight font-bold sm:text-xs', i > idx && 'text-ink-muted')}>
+              {s.label}
+              <span className="sr-only">{i < idx ? ' (done)' : i === idx ? ' (current)' : ' (upcoming)'}</span>
+            </span>
           </li>
         ))}
       </ol>

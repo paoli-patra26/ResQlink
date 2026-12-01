@@ -8,7 +8,7 @@ import { Photo } from '@/components/ui/Photo';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
 import { ButtonLink } from '@/components/ui/Button';
 import { useActivity, useIncidents } from '@/services/queries';
-import { ANIMAL_TYPE } from '@/config/status';
+import { animalLabel } from '@/config/status';
 import { timeAgo } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { ActivityItem } from '@/types/domain';
@@ -128,7 +128,7 @@ function CasesNear() {
                 <Photo photo={c.photos[0]} className="size-20 shrink-0 rounded-xl" sizes="80px" />
                 <span className="min-w-0 flex-1 py-0.5">
                   <span className="block truncate font-bold">
-                    {ANIMAL_TYPE[c.animalType]}
+                    {animalLabel(c.animalType)}
                     {c.animalCount > 1 && ` × ${c.animalCount}`} in {c.location.locality}
                   </span>
                   <span className="mt-0.5 block text-xs text-ink-muted">

@@ -4,14 +4,15 @@ import { MapPin, MessageCircle, Plus } from 'lucide-react';
 import { useCommunityPosts } from '@/services/queries';
 import { COMMUNITY_CATEGORY } from '@/config/status';
 import { timeAgo } from '@/lib/format';
-import { Badge, DemoBadge } from '@/components/ui/Badge';
+import { DemoBadge } from '@/components/ui/Badge';
+import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/Button';
 import { ClearChip, Segmented } from '@/components/ui/Controls';
 import { CardSkeletons, EmptyState, ErrorState } from '@/components/ui/States';
 import { StaggerGrid } from '@/components/motion';
 import type { CommunityCategory, CommunityPost } from '@/types/domain';
-import { ChipRow, FilterChip, ResultCount, SearchInput } from './kit';
-import { CATEGORY_TONE, PostStatusBadge } from './postMeta';
+import { ChipRow, FilterChip, initials, ResultCount, SearchInput } from './kit';
+import { CATEGORY_ICON, CategoryEmblem, PostStatusBadge } from './postMeta';
 import { CreatePostSheet } from './CreatePostSheet';
 
 type StatusFilter = 'open' | 'fulfilled' | 'all';
@@ -76,7 +77,7 @@ export function HelpBoard() {
         </div>
         <ChipRow label="Category">
           {CATEGORIES.map((c) => (
-            <FilterChip key={c} selected={category === c} onClick={() => setCategory(category === c ? null : c)}>
+            <FilterChip key={c} selected={category === c} onClick={() => setCategory(category === c ? null : c)} icon={<CategoryIcon category={c} />}>
               {COMMUNITY_CATEGORY[c]}
             </FilterChip>
           ))}
@@ -122,27 +123,39 @@ export function HelpBoard() {
 
 function PostCard({ post }: { post: CommunityPost }) {
   const replies = post.replies.length;
+  const done = post.status !== 'open';
   return (
     <Link
       to={`/community/${post.id}`}
-      className="group flex h-full flex-col rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-soft)] transition-[transform,box-shadow,border-color] duration-200 ease-[var(--ease-out-soft)] hover:-translate-y-0.5 hover:border-ink hover:shadow-[var(--shadow-lift)] active:translate-y-0"
+      className="hover-wag cursor-paw group flex h-full flex-col rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-soft)] transition-[transform,box-shadow,border-color] duration-200 ease-[var(--ease-out-soft)] hover:-translate-y-0.5 hover:border-ink hover:shadow-[var(--shadow-lift)] focus-visible:border-ink active:translate-y-0 md:p-6"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={CATEGORY_TONE[post.category]}>{COMMUNITY_CATEGORY[post.category]}</Badge>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <CategoryEmblem category={post.category} className="wag-target" />
+          <div className="min-w-0">
+            <p className="label-caps text-ink-muted">{COMMUNITY_CATEGORY[post.category]}</p>
+            {post.location && (
+              <p className="mt-0.5 inline-flex items-center gap-1 text-sm text-ink-muted">
+                <MapPin className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{post.location.locality}</span>
+                <span className="sr-only">(approximate area)</span>
+              </p>
+            )}
+          </div>
+        </div>
         <PostStatusBadge status={post.status} />
       </div>
-      <h3 className="mt-4 text-xl font-semibold group-hover:underline group-hover:decoration-apricot group-hover:decoration-2 group-hover:underline-offset-4">{post.title}</h3>
-      <p className="mt-2 line-clamp-3 text-sm text-ink-muted">{post.body}</p>
-      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-4 text-sm">
-        <span className="font-bold">{post.authorName}</span>
-        <span className="text-ink-muted">{timeAgo(post.createdAt)}</span>
-        {post.location && (
-          <span className="inline-flex items-center gap-1 text-ink-muted">
-            <MapPin className="size-3.5" aria-hidden />
-            {post.location.locality}
-          </span>
-        )}
-        <span className="ml-auto inline-flex items-center gap-1 font-semibold">
+      <h3 className={cn('mt-5 text-[22px] leading-tight font-semibold decoration-apricot decoration-2 underline-offset-4 group-hover:underline', done && 'text-ink-muted')}>{post.title}</h3>
+      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-ink-muted">{post.body}</p>
+      <div className="mt-auto flex items-center gap-3 border-t border-dashed border-ink/20 pt-4 text-sm">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-bg font-display text-xs font-semibold italic" aria-hidden>
+          {initials(post.authorName)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold">{post.authorName}</span>
+          <span className="block text-xs text-ink-muted">{timeAgo(post.createdAt)}</span>
+        </span>
+        <span className="inline-flex h-8 items-center gap-1 rounded-full border border-ink/20 bg-bg px-2.5 font-semibold">
           <MessageCircle className="size-4" aria-hidden />
           {replies}
           <span className="sr-only">{replies === 1 ? 'reply' : 'replies'}</span>
@@ -150,4 +163,9 @@ function PostCard({ post }: { post: CommunityPost }) {
       </div>
     </Link>
   );
+}
+
+function CategoryIcon({ category }: { category: CommunityCategory }) {
+  const Icon = CATEGORY_ICON[category];
+  return <Icon className="size-3.5" aria-hidden />;
 }

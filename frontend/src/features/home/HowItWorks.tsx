@@ -6,10 +6,10 @@ import { SectionLabel } from '@/components/ui/Card';
 import { PawPrint } from '@/design/paws';
 import { cn } from '@/lib/cn';
 
-const STEPS: { title: string; body: string; icon: LucideIcon; to: string; cta: string; fill: string }[] = [
-  { title: 'Report', body: 'Drop a pin, add a photo and a line about what you see. It takes under a minute.', icon: Siren, to: '/report', cta: 'Report an animal', fill: 'bg-peach' },
-  { title: 'Assess', body: 'Coordinators review severity and check for duplicate reports of the same animal.', icon: Stethoscope, to: '/map', cta: 'See active cases', fill: 'bg-butter' },
-  { title: 'Rescue', body: 'The nearest available verified rescuer is matched and heads out to the spot.', icon: Truck, to: '/rescuers', cta: 'Meet the rescuers', fill: 'bg-powder' },
+const STEPS: { title: string; body: string; icon: LucideIcon; to?: string; cta?: string; fill: string }[] = [
+  { title: 'Report', body: 'Drop a pin, add a photo and a line about what you see. You get a case ID and a tracking code.', icon: Siren, fill: 'bg-peach' },
+  { title: 'Assess', body: 'An admin reviews the AI-suggested priority, checks for duplicate reports, then releases the case to verified rescuers.', icon: Stethoscope, to: '/map', cta: 'See active cases', fill: 'bg-butter' },
+  { title: 'Rescue', body: 'A verified rescuer nearby accepts the case and heads out. Only one rescuer can take it.', icon: Truck, to: '/rescuers', cta: 'Meet the rescuers', fill: 'bg-powder' },
   { title: 'Recover', body: 'Partner vets and shelters treat, foster and, when ready, rehome the animal.', icon: HeartPulse, to: '/facilities', cta: 'Find vets and shelters', fill: 'bg-pistachio' },
 ];
 
@@ -21,6 +21,16 @@ function PawTrail({ className }: { className?: string }) {
       <PawPrint className="size-3 rotate-90" />
     </div>
   );
+}
+
+function StepCard({ to, className, children }: { to?: string; className: string; children: React.ReactNode }) {
+  if (to)
+    return (
+      <Link to={to} className={cn(className, 'hover:-translate-y-1 hover:shadow-[var(--shadow-pop-lg)]')}>
+        {children}
+      </Link>
+    );
+  return <div className={className}>{children}</div>;
 }
 
 export function HowItWorks() {
@@ -37,9 +47,9 @@ export function HowItWorks() {
       <ol className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4 lg:gap-0">
         {STEPS.map((s, i) => (
           <Reveal as="li" key={s.title} delay={i * 0.08} className="relative flex lg:pr-10 last:lg:pr-0">
-            <Link
+            <StepCard
               to={s.to}
-              className="group flex w-full flex-col rounded-[var(--radius-card)] border-2 border-ink bg-surface p-6 transition-[transform,box-shadow] duration-200 ease-[var(--ease-out-soft)] hover:-translate-y-1 hover:shadow-[var(--shadow-pop-lg)]"
+              className="group flex w-full flex-col rounded-[var(--radius-card)] border-2 border-ink bg-surface p-6 transition-[transform,box-shadow] duration-200 ease-[var(--ease-out-soft)]"
             >
               <span className="flex items-center justify-between">
                 <span className={cn('grid size-12 place-items-center rounded-2xl border-2 border-ink', s.fill)}>
@@ -51,11 +61,15 @@ export function HowItWorks() {
               </span>
               <h3 className="mt-6 text-2xl font-semibold">{s.title}</h3>
               <p className="mt-2 flex-1 text-ink-muted">{s.body}</p>
-              <span className="mt-5 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold underline decoration-apricot decoration-2 underline-offset-4">
-                {s.cta}
-                <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden />
-              </span>
-            </Link>
+              {s.cta ? (
+                <span className="mt-5 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold underline decoration-apricot decoration-2 underline-offset-4">
+                  {s.cta}
+                  <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden />
+                </span>
+              ) : (
+                <span className="mt-5 inline-flex min-h-11 items-center text-sm font-bold text-ink-muted">Takes under a minute</span>
+              )}
+            </StepCard>
             {i < STEPS.length - 1 && <PawTrail className="absolute top-1/2 right-0 hidden w-10 -translate-y-1/2 lg:flex" />}
           </Reveal>
         ))}

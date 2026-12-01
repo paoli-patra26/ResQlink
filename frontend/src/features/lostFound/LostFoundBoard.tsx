@@ -1,19 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { CalendarDays, MapPin, Megaphone } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Cat, Dog, MapPin, Megaphone } from 'lucide-react';
 import { useLostFound } from '@/services/queries';
-import { ANIMAL_TYPE } from '@/config/status';
+import { ACTIVE_ANIMALS, animalLabel } from '@/config/status';
 import { dateOnly } from '@/lib/format';
-import { cn } from '@/lib/cn';
 import { DemoBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ClearChip, Segmented } from '@/components/ui/Controls';
 import { CardSkeletons, EmptyState, ErrorState } from '@/components/ui/States';
-import { Photo } from '@/components/ui/Photo';
 import { StaggerGrid } from '@/components/motion';
 import { ChipRow, FilterChip, ResultCount } from '@/features/community/kit';
 import type { AnimalType, LostFoundListing } from '@/types/domain';
-import { KindBadge, ListingStatusBadge, listingTitle } from './meta';
+import { KindBadge, ListingFrame, ListingStatusBadge, listingTitle } from './meta';
 import { ReportLostFoundSheet } from './ReportLostFoundSheet';
 
 type KindFilter = 'lost' | 'found' | 'all';
@@ -25,7 +23,8 @@ export function LostFoundBoard() {
   const [reporting, setReporting] = useState(false);
 
   const listings = q.data?.data;
-  const animalTypes = useMemo(() => (Object.keys(ANIMAL_TYPE) as AnimalType[]).filter((t) => listings?.some((l) => l.animalType === t)), [listings]);
+  // Only the animals this version supports are offered as filters; older records still show under “All”.
+  const counts = useMemo(() => Object.fromEntries(ACTIVE_ANIMALS.map((t) => [t, (listings ?? []).filter((l) => l.animalType === t).length])) as Record<AnimalType, number>, [listings]);
   const filtered = useMemo(() => (listings ?? []).filter((l) => (kind === 'all' || l.kind === kind) && (!animal || l.animalType === animal)), [listings, kind, animal]);
   const hasFilters = kind !== 'all' || Boolean(animal);
   const clear = () => {
@@ -63,16 +62,20 @@ export function LostFoundBoard() {
             ]}
           />
         </div>
-        {animalTypes.length > 0 && (
-          <ChipRow label="Animal">
-            {animalTypes.map((t) => (
-              <FilterChip key={t} selected={animal === t} onClick={() => setAnimal(animal === t ? null : t)}>
-                {ANIMAL_TYPE[t]}
-              </FilterChip>
-            ))}
-            {hasFilters && <ClearChip onClick={clear} />}
-          </ChipRow>
-        )}
+        <ChipRow label="Animal">
+          {ACTIVE_ANIMALS.map((t) => (
+            <FilterChip
+              key={t}
+              selected={animal === t}
+              onClick={() => setAnimal(animal === t ? null : t)}
+              count={counts[t]}
+              icon={t === 'cat' ? <Cat className="size-4" aria-hidden /> : <Dog className="size-4" aria-hidden />}
+            >
+              {animalLabel(t)}s
+            </FilterChip>
+          ))}
+          {hasFilters && <ClearChip onClick={clear} />}
+        </ChipRow>
       </div>
 
       <div className="mt-6">
@@ -116,29 +119,36 @@ function ListingCard({ listing: l }: { listing: LostFoundListing }) {
   return (
     <Link
       to={`/lost-found/${l.id}`}
-      className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-soft)] transition-[transform,box-shadow,border-color] duration-200 ease-[var(--ease-out-soft)] hover:-translate-y-0.5 hover:border-ink hover:shadow-[var(--shadow-lift)] active:translate-y-0"
+      className="hover-wag cursor-paw group flex h-full flex-col rounded-[var(--radius-card)] border border-line bg-surface p-3 shadow-[var(--shadow-soft)] transition-[transform,box-shadow,border-color] duration-200 ease-[var(--ease-out-soft)] hover:-translate-y-0.5 hover:border-ink hover:shadow-[var(--shadow-lift)] focus-visible:border-ink active:translate-y-0"
     >
       <div className="relative">
-        <Photo photo={l.photos[0]} className={cn('aspect-[4/3]', done && 'grayscale-[40%]')} imgClassName="transition-transform duration-500 group-hover:scale-[1.03]" fallbackTone={l.kind === 'lost' ? 'bg-rose' : 'bg-pistachio'} />
-        <div className="absolute top-3 left-3 flex gap-1.5">
+        <ListingFrame listing={l} className="aspect-[4/3]" dim={done} />
+        <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5">
           <KindBadge kind={l.kind} />
-          <ListingStatusBadge status={l.status} />
+          <ListingStatusBadge status={l.status} className="border-2 border-ink" />
         </div>
       </div>
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-xl font-semibold">{listingTitle(l)}</h3>
-        <p className="mt-1 text-sm text-ink-muted">
-          {ANIMAL_TYPE[l.animalType]} · {l.colour}
+      <div className="flex flex-1 flex-col px-2 pt-4 pb-2">
+        <p className="label-caps text-ink-muted">
+          {animalLabel(l.animalType)}
           {l.breed ? ` · ${l.breed}` : ''}
         </p>
-        <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-4 text-sm">
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="size-3.5" aria-hidden />
-            Near {l.location.locality}
-          </span>
-          <span className="inline-flex items-center gap-1 text-ink-muted">
-            <CalendarDays className="size-3.5" aria-hidden />
-            {l.kind === 'lost' ? 'Missing since' : 'Found on'} {dateOnly(l.date)}
+        <h3 className="mt-1 text-[22px] leading-tight font-semibold">{listingTitle(l)}</h3>
+        <p className="mt-1.5 line-clamp-2 text-sm text-ink-muted">{l.colour}{l.marks ? `. ${l.marks}` : ''}</p>
+        <div className="mt-auto flex items-end justify-between gap-3 border-t border-dashed border-ink/20 pt-3.5">
+          <div className="flex min-w-0 flex-col gap-1 text-sm">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <MapPin className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">Near {l.location.locality}</span>
+              <span className="sr-only">(approximate area)</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-ink-muted">
+              <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+              {l.kind === 'lost' ? 'Missing since' : 'Found on'} {dateOnly(l.date)}
+            </span>
+          </div>
+          <span className="wag-target grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-peach transition-colors group-hover:bg-apricot" aria-hidden>
+            <ArrowUpRight className="size-4" />
           </span>
         </div>
       </div>

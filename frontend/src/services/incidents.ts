@@ -3,6 +3,7 @@
  * Live endpoints are ASSUMED until docs/API_CONTRACT.md exists — see docs/FRONTEND_NOTES.md.
  */
 import type {
+  CreatedIncident,
   Assessment,
   DuplicateCandidate,
   Incident,
@@ -19,6 +20,25 @@ import { haversineM } from '@/lib/format';
 import { http } from './http';
 import { delay, pick } from './source';
 import { demoDb, nextCaseId, saveDemo, uid } from '@/mocks/store';
+import { demoActor, isAdmin, isVerifiedRescuer, PermissionError } from '@/mocks/actor';
+
+const actorName = () => demoActor()?.name ?? 'ResQLink';
+
+/** Demo version of the rule the backend must enforce: only the assigned rescuer or an admin works a case. */
+function assertCanWork(inc: Incident) {
+  if (isAdmin()) return;
+  const a = demoActor();
+  if (!a || !isVerifiedRescuer(a)) throw new PermissionError('Only verified rescuers can work on cases.');
+  const mine = a.rescuerId ?? a.id;
+  if (inc.assignedRescuer?.id !== mine) throw new PermissionError('This case is assigned to another rescuer.');
+}
+function assertAdmin() {
+  if (!isAdmin()) throw new PermissionError('Only admins can do this.');
+}
+const newTrackingCode = () => {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 6 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+};
 
 export interface IncidentFilters {
   status?: 'active' | 'all' | 'history';
@@ -110,7 +130,7 @@ export const incidentsService = {
         const { photos, ...rest } = draft;
         fd.append('payload', JSON.stringify(rest));
         photos.forEach((p) => fd.append('photos', p));
-        return http<Incident>('/incidents', { method: 'POST', body: fd, timeoutMs: 45000 });
+        return http<CreatedIncident>('/incidents', { method: 'POST', body: fd, timeoutMs: 45000 });
       },
       async () => {
         await delay(900);
@@ -135,8 +155,11 @@ export const incidentsService = {
           updatedAt: t,
           status: 'received',
           reporterId,
+          assignment: { state: 'held' },
         };
         db.incidents.unshift(inc);
+        const trackingCode = newTrackingCode();
+        db.trackingCodes[caseId] = trackingCode;
         db.timelines[caseId] = [
           { id: uid('ev'), caseId, status: 'received', at: t, title: 'Report received', note: 'Demo report — stored only in this browser, not sent to rescuers.', actor: 'Reporter' },
         ];
@@ -155,7 +178,19 @@ export const incidentsService = {
         pushEvent(caseId, 'assessment_pending', 'Sent for AI-assisted assessment', undefined, 'ResQLink');
         db.notifications.unshift({ id: uid('n'), category: 'rescue', title: `Report ${caseId} received`, body: 'You can follow its progress from My Reports.', at: t, read: false, link: `/cases/${caseId}` });
         saveDemo();
-        return inc;
+        return { ...inc, trackingCode } as CreatedIncident;
+      },
+    ),
+
+  /** Guest tracking: case ID + the code shown once after reporting. Live (ASSUMED): POST /incidents/:caseId/track {code}. */
+  verifyTracking: (caseId: string, code: string) =>
+    pick(
+      'incidents',
+      () => http<{ ok: boolean }>(`/incidents/${encodeURIComponent(caseId)}/track`, { method: 'POST', body: { code } }).then((r) => r.ok),
+      async () => {
+        await delay(300);
+        const want = demoDb().trackingCodes[caseId.trim().toUpperCase()];
+        return Boolean(want) && want === code.trim().toUpperCase();
       },
     ),
 
@@ -165,9 +200,76 @@ export const incidentsService = {
       () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/status`, { method: 'PATCH', body: { status, note } }),
       async () => {
         await delay(400);
-        pushEvent(caseId, status, INCIDENT_STATUS[status].label, note, 'You (demo rescuer)');
+        const inc = demoDb().incidents.find((i) => i.caseId === caseId)!;
+        assertCanWork(inc);
+        pushEvent(caseId, status, INCIDENT_STATUS[status].label, note, actorName());
         saveDemo();
-        return demoDb().incidents.find((i) => i.caseId === caseId)!;
+        return inc;
+      },
+    ),
+};
+
+/* ---------------- Case assignment (admin release / assign, verified rescuer accept) ---------------- */
+
+export const assignmentService = {
+  /** Admin: make the case available to eligible verified rescuers. */
+  release: (caseId: string) =>
+    pick(
+      'incidents',
+      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/release`, { method: 'POST' }),
+      async () => {
+        await delay(350);
+        assertAdmin();
+        const inc = demoDb().incidents.find((i) => i.caseId === caseId)!;
+        if (inc.assignedRescuer) throw new Error('This case is already assigned.');
+        inc.assignment = { ...inc.assignment, state: 'open', releasedAt: now(), releasedBy: actorName() };
+        pushEvent(caseId, inc.status, 'Released to verified rescuers nearby', undefined, actorName());
+        saveDemo();
+        return inc;
+      },
+    ),
+  /** Admin: assign directly to one verified rescuer. */
+  assign: (caseId: string, rescuerId: string) =>
+    pick(
+      'incidents',
+      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/assign`, { method: 'POST', body: { rescuerId } }),
+      async () => {
+        await delay(400);
+        assertAdmin();
+        const db = demoDb();
+        const r = db.rescuers.find((x) => x.id === rescuerId);
+        if (!r || r.verification !== 'verified') throw new PermissionError('Only verified rescuers can be assigned.');
+        const inc = db.incidents.find((i) => i.caseId === caseId)!;
+        inc.assignedRescuer = { id: r.id, name: r.displayName };
+        inc.assignment = { ...inc.assignment, state: 'assigned', assignedAt: now(), assignedVia: 'admin' };
+        pushEvent(caseId, STATUS_ORDER(inc.status) < STATUS_ORDER('volunteer_assigned') ? 'volunteer_assigned' : inc.status, `Assigned to ${r.displayName}`, undefined, actorName());
+        saveDemo();
+        return inc;
+      },
+    ),
+  /** Verified rescuer: accept an open case (or one offered to them). The first accept wins. */
+  accept: (caseId: string) =>
+    pick(
+      'incidents',
+      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/accept`, { method: 'POST' }),
+      async () => {
+        await delay(450);
+        const a = demoActor();
+        if (!a || !isVerifiedRescuer(a)) throw new PermissionError('Only verified rescuers can accept cases. Your application may still be pending.');
+        const db = demoDb();
+        const inc = db.incidents.find((i) => i.caseId === caseId)!;
+        const rescuerId = a.rescuerId ?? a.id;
+        const offered = Boolean(inc.assignment?.offeredTo?.includes(rescuerId));
+        if (inc.assignedRescuer) throw new Error('Another rescuer has already taken this case.');
+        if (inc.assignment?.state !== 'open' && !offered) throw new PermissionError('This case has not been released to rescuers yet.');
+        const r = db.rescuers.find((x) => x.id === rescuerId);
+        inc.assignedRescuer = { id: rescuerId, name: r?.displayName ?? a.name };
+        inc.assignment = { ...inc.assignment, state: 'assigned', assignedAt: now(), assignedVia: offered ? 'offer' : 'self' };
+        const inv = db.invites[caseId]?.[rescuerId];
+        if (inv) inv.state = 'accepted';
+        pushEvent(caseId, STATUS_ORDER(inc.status) < STATUS_ORDER('volunteer_assigned') ? 'volunteer_assigned' : inc.status, 'A verified rescuer accepted the case', `${inc.assignedRescuer.name} is on the way.`, inc.assignedRescuer.name);
+        saveDemo();
+        return inc;
       },
     ),
 };
@@ -201,13 +303,14 @@ export const assessmentService = {
       () => http<Assessment>(`/incidents/${encodeURIComponent(caseId)}/assessment/review`, { method: 'POST', body: decision }),
       async () => {
         await delay(500);
+        assertAdmin();
         const db = demoDb();
         const a = db.assessments[caseId];
         const final = decision.action === 'confirm' ? a.suggested : decision.severity!;
-        a.review = { state: decision.action === 'confirm' ? 'confirmed' : 'adjusted', by: 'You (demo rescuer)', at: now(), finalSeverity: final, note: decision.note };
+        a.review = { state: decision.action === 'confirm' ? 'confirmed' : 'adjusted', by: actorName(), at: now(), finalSeverity: final, note: decision.note };
         const inc = db.incidents.find((i) => i.caseId === caseId);
         if (inc) inc.severity = final;
-        if (inc && ['received', 'assessment_pending'].includes(inc.status)) pushEvent(caseId, 'reviewed', 'Priority reviewed by a rescuer', `Priority set to ${final}.`, 'You (demo rescuer)');
+        if (inc && ['received', 'assessment_pending'].includes(inc.status)) pushEvent(caseId, 'reviewed', 'Priority reviewed by a rescuer', `Priority set to ${final}.`, actorName());
         saveDemo();
         return a;
       },
@@ -252,6 +355,7 @@ export const duplicatesService = {
       () => http<void>(`/incidents/${encodeURIComponent(caseId)}/duplicates/${encodeURIComponent(otherCaseId)}`, { method: 'POST', body: { decision } }),
       async () => {
         await delay(400);
+        assertAdmin();
         const db = demoDb();
         (db.duplicateDecisions[caseId] ??= {})[otherCaseId] = decision;
         if (decision === 'linked') {
@@ -259,7 +363,7 @@ export const duplicatesService = {
           const me = db.incidents.find((i) => i.caseId === caseId);
           if (other) other.masterCaseId = caseId;
           if (me) me.linkedCaseIds = [...new Set([...(me.linkedCaseIds ?? []), otherCaseId])];
-          pushEvent(caseId, me!.status, `Linked duplicate report ${otherCaseId}`, undefined, 'You (demo rescuer)');
+          pushEvent(caseId, me!.status, `Linked duplicate report ${otherCaseId}`, undefined, actorName());
         }
         saveDemo();
       },
@@ -280,7 +384,7 @@ export const matchingService = {
         if (!inc) return [];
         const invites = db.invites[caseId] ?? {};
         return db.rescuers
-          .filter((r) => r.verified)
+          .filter((r) => r.verification === 'verified')
           .map((r) => {
             const km = haversineM(inc.location, r.area) / 1000;
             const reasons: string[] = [];
@@ -289,7 +393,7 @@ export const matchingService = {
             else if (r.availability === 'busy') reasons.push('Currently busy');
             const free = r.capacity - r.activeCases;
             if (free > 0) { score += 0.1; reasons.push(`${free} free slot${free > 1 ? 's' : ''}`); }
-            const skillHit = r.skills.find((s) => (inc.animalType === 'bird' && /bird/i.test(s)) || (inc.animalType === 'cat' && /cat/i.test(s)) || (inc.animalType === 'cow' && /large/i.test(s)) || (inc.animalType === 'monkey' && /monkey/i.test(s)) || (inc.category === 'trapped' && /(drain|climb|rope)/i.test(s)) || (inc.needsMedical === 'yes' && /(first aid|wound|ambulance)/i.test(s)));
+            const skillHit = r.skills.find((s) => (inc.animalType === 'cat' && /cat/i.test(s)) || (inc.animalType === 'dog' && /dog/i.test(s)) || (inc.category === 'trapped' && /(drain|climb|rope)/i.test(s)) || (inc.needsMedical === 'yes' && /(first aid|wound|ambulance)/i.test(s)));
             if (skillHit) { score += 0.15; reasons.push(`Skill: ${skillHit}`); }
             reasons.unshift(`About ${km.toFixed(1)} km away`);
             return { rescuer: r, distanceKm: km, score: Math.min(score, 0.99), reasons, invite: invites[r.id] ?? { state: 'none' } } satisfies VolunteerMatch;
@@ -304,10 +408,12 @@ export const matchingService = {
       () => http<void>(`/incidents/${encodeURIComponent(caseId)}/volunteer-requests`, { method: 'POST', body: { rescuerId } }),
       async () => {
         await delay(400);
+        assertAdmin();
         const db = demoDb();
         (db.invites[caseId] ??= {})[rescuerId] = { state: 'pending', at: now() };
         const inc = db.incidents.find((i) => i.caseId === caseId);
-        if (inc && STATUS_ORDER(inc.status) < STATUS_ORDER('volunteer_requested')) pushEvent(caseId, 'volunteer_requested', 'Nearby volunteers requested', undefined, 'You (demo rescuer)');
+        if (inc) inc.assignment = { ...(inc.assignment ?? { state: 'held' }), offeredTo: [...new Set([...(inc.assignment?.offeredTo ?? []), rescuerId])] };
+        if (inc && STATUS_ORDER(inc.status) < STATUS_ORDER('volunteer_requested')) pushEvent(caseId, 'volunteer_requested', 'Offered to a nearby verified rescuer', undefined, actorName());
         saveDemo();
       },
     ),
@@ -319,7 +425,9 @@ export const matchingService = {
     if (accept) {
       const r = db.rescuers.find((x) => x.id === rescuerId)!;
       const inc = db.incidents.find((i) => i.caseId === caseId)!;
+      if (inc.assignedRescuer) throw new Error('Another rescuer has already taken this case.');
       inc.assignedRescuer = { id: r.id, name: r.displayName };
+      inc.assignment = { ...inc.assignment, state: 'assigned', assignedAt: now(), assignedVia: 'offer' };
       pushEvent(caseId, 'volunteer_assigned', 'Volunteer accepted the case', `${r.displayName} is on the way.`, r.displayName);
     }
     saveDemo();
@@ -362,10 +470,11 @@ export const vetService = {
       async () => {
         await delay(450);
         const db = demoDb();
+        assertCanWork(db.incidents.find((i) => i.caseId === caseId)!);
         const f = db.facilities.find((x) => x.id === facilityId)!;
         const req: VetRequest = { id: uid('vr'), caseId, facility: { id: f.id, name: f.name, locality: f.locality }, state: 'sent', at: now(), note };
         (db.vetRequests[caseId] ??= []).push(req);
-        pushEvent(caseId, db.incidents.find((i) => i.caseId === caseId)!.status, `Assistance requested from ${f.name}`, note, 'You (demo rescuer)');
+        pushEvent(caseId, db.incidents.find((i) => i.caseId === caseId)!.status, `Assistance requested from ${f.name}`, note, actorName());
         saveDemo();
         return req;
       },

@@ -5,14 +5,20 @@
  */
 import { seed, type DemoDB } from './seed/index';
 
-const KEY = 'resqlink.demo.v1';
+const KEY = 'resqlink.demo.v2';
+const OLD_KEYS = ['resqlink.demo.v1'];
 let db: DemoDB | null = null;
 const listeners = new Set<() => void>();
 
 function load(): DemoDB {
   try {
+    // v2 restricted animals to dogs and cats and added verification + assignment data: drop older demo stores.
+    OLD_KEYS.forEach((k) => localStorage.removeItem(k));
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as DemoDB;
+    if (raw) {
+      const parsed = JSON.parse(raw) as DemoDB;
+      if (parsed.version === 2) return parsed;
+    }
   } catch {
     /* storage unavailable — fall back to the seed */
   }

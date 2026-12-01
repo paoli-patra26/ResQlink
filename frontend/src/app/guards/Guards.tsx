@@ -16,19 +16,31 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 export function RequireRole({ need: role, children }: { need: Role; children: ReactNode }) {
   const { user, loading, can, isDemo } = useAuth();
   if (loading) return null;
-  if (!user) return <Gate title="Sign in to continue" body="This area is for verified rescuers and administrators." />;
-  if (!can(role))
+  if (!user) return <Gate title="Sign in to continue" body={role === 'admin' ? 'This area is for ResQLink administrators.' : 'This area is for verified rescuers and administrators.'} />;
+  if (!can(role)) {
+    if (role === 'rescuer' && user.role === 'rescuer' && user.verification === 'pending')
+      return <Gate title="Your application is waiting for approval" body="An admin is reviewing your rescuer application. Until it is approved you cannot see or accept cases. We will notify you as soon as it is reviewed." noSignIn action={{ to: '/rescuers/apply', label: 'View my application' }} />;
+    if (role === 'rescuer' && user.role === 'rescuer' && user.verification === 'rejected')
+      return <Gate title="Your application was not approved" body="Only verified rescuers can work on cases. You can read the reason and apply again." noSignIn action={{ to: '/rescuers/apply', label: 'View my application' }} />;
     return (
       <Gate
-        title="This area is for verified rescuers"
-        body={isDemo ? 'Switch the demo view to “Verified rescuer” or “Admin” using the bar at the top of the page.' : 'Ask the ResQLink team to verify your rescuer account.'}
+        title={role === 'admin' ? 'This area is for admins' : 'This area is for verified rescuers'}
+        body={
+          isDemo
+            ? `Switch the demo view to ${role === 'admin' ? '“Admin”' : '“Verified rescuer” or “Admin”'} using the bar at the top of the page.`
+            : role === 'admin'
+              ? 'Ask a ResQLink admin for access.'
+              : 'Apply to become a rescuer. An admin verifies every application before you can take cases.'
+        }
         noSignIn
+        action={role === 'rescuer' ? { to: '/rescuers/apply', label: 'Apply to become a rescuer' } : undefined}
       />
     );
+  }
   return <>{children}</>;
 }
 
-function Gate({ title, body, noSignIn }: { title: string; body: string; noSignIn?: boolean }) {
+function Gate({ title, body, noSignIn, action }: { title: string; body: string; noSignIn?: boolean; action?: { to: string; label: string } }) {
   const { pathname, search } = useLocation();
   return (
     <div className="wrap grid min-h-[60vh] place-items-center py-16">
@@ -41,6 +53,11 @@ function Gate({ title, body, noSignIn }: { title: string; body: string; noSignIn
         {!noSignIn && (
           <ButtonLink to={`/signin?next=${encodeURIComponent(pathname + search)}`} className="mt-6">
             Sign in
+          </ButtonLink>
+        )}
+        {action && (
+          <ButtonLink to={action.to} variant="ghost" className="mt-6">
+            {action.label}
           </ButtonLink>
         )}
       </div>

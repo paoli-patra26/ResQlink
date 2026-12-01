@@ -43,7 +43,7 @@ export function PawDivider({ className }: { className?: string }) {
 export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
-      <span className="grid size-9 place-items-center rounded-xl bg-ink text-apricot shadow-[2px_2px_0_0_#FFB99F]">
+      <span className="grid size-9 place-items-center rounded-xl bg-ink text-apricot shadow-[2px_2px_0_0_var(--color-pop)]">
         <PawPrint className="size-5" />
       </span>
       {!compact && (

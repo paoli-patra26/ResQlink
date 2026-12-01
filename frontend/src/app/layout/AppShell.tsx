@@ -5,18 +5,19 @@ import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import { Bell, ChevronDown, FlaskConical, HeartHandshake, Home, LayoutGrid, LogOut, Map, Menu, MessagesSquare, Plus, ShieldCheck, Siren, User, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Logo, PawPrint } from '@/design/paws';
-import { useAuth, DEMO_PERSONAS } from '@/services/auth';
+import { useAuth, PERSONA_LABEL, type PersonaKey } from '@/services/auth';
+import { ThemeToggle } from '@/theme/ThemeToggle';
+import { DogLoader } from '@/components/dog/DogLoader';
 import { useDemoSync, useNotifications } from '@/services/queries';
 import { env } from '@/config/env';
 import { resetDemo } from '@/mocks/store';
 import { allCredits } from '@/mocks/photos';
 import { ButtonLink } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/States';
 
 const NAV = [
   { to: '/map', label: 'Rescue map' },
   { to: '/community', label: 'Community' },
-  { to: '/adopt', label: 'Adopt & foster' },
+  { to: '/adopt', label: 'Adopt & foster', short: 'Adopt' },
   { to: '/facilities', label: 'Facilities' },
   { to: '/rescuers', label: 'Rescuers' },
   { to: '/support', label: 'Support' },
@@ -46,18 +47,11 @@ export function AppShell() {
 }
 
 function PageFallback() {
-  return (
-    <div className="wrap py-12" role="status" aria-label="Loading page">
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="mt-4 h-12 w-2/3" />
-      <Skeleton className="mt-8 h-64 w-full" />
-    </div>
-  );
+  return <DogLoader />;
 }
 
 function DemoStrip() {
-  const { isDemo, user, switchPersona } = useAuth();
-  const current = user ? (Object.entries(DEMO_PERSONAS).find(([, p]) => p?.id === user.id)?.[0] ?? 'user') : 'guest';
+  const { isDemo, persona, switchPersona } = useAuth();
   return (
     <div className="border-b border-dashed border-ink/30 bg-surface text-xs">
       <div className="wrap flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
@@ -71,13 +65,14 @@ function DemoStrip() {
             <span className="text-ink-muted">View as</span>
             <select
               className="h-7 rounded-md border border-ink/40 bg-surface px-1.5 font-bold"
-              value={current}
-              onChange={(e) => switchPersona(e.target.value as keyof typeof DEMO_PERSONAS)}
+              value={persona}
+              onChange={(e) => switchPersona(e.target.value as PersonaKey)}
             >
-              <option value="guest">Guest</option>
-              <option value="user">Reporter</option>
-              <option value="rescuer">Verified rescuer</option>
-              <option value="admin">Admin</option>
+              {(Object.keys(PERSONA_LABEL) as PersonaKey[]).map((k) => (
+                <option key={k} value={k}>
+                  {PERSONA_LABEL[k]}
+                </option>
+              ))}
             </select>
           </label>
         )}
@@ -92,7 +87,8 @@ function DemoStrip() {
 function TopNav() {
   const { user, can, signOut } = useAuth();
   const [open, setOpen] = useState(false);
-  const mobileLinks = [...NAV, ...(can('rescuer') ? [{ to: '/console', label: 'Rescuer console' }] : []), ...(can('admin') ? [{ to: '/admin', label: 'Admin' }] : [])];
+  const { pathname } = useLocation();
+  const mobileLinks = [...NAV, { to: '/track', label: 'Track a report' }, ...(can('rescuer') ? [{ to: '/reports', label: 'Reports' }] : []), ...(can('admin') ? [{ to: '/admin', label: 'Admin' }] : [])];
   return (
     <header className="sticky top-0 z-[900] border-b border-line bg-bg/85 backdrop-blur-md">
       <div className="wrap flex h-16 items-center gap-4">
@@ -101,25 +97,40 @@ function TopNav() {
         </Link>
         <nav aria-label="Main" className="ml-2 hidden items-center gap-0.5 lg:flex xl:ml-4 xl:gap-1">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} className="relative rounded-full px-2.5 py-2 text-[13px] font-bold whitespace-nowrap xl:px-3.5 xl:text-sm">
+            <NavLink key={n.to} to={n.to} className="relative rounded-full px-2 py-2 text-[13px] font-bold whitespace-nowrap xl:px-3 xl:text-sm">
               {({ isActive }) => (
                 <>
                   {isActive && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-peach ring-2 ring-ink" transition={{ type: 'spring', stiffness: 450, damping: 36 }} />}
-                  <span className="relative">{n.label}</span>
+                  <span className="relative">
+                    {'short' in n ? (
+                      <>
+                        <span className="xl:hidden">{n.short}</span>
+                        <span className="hidden xl:inline">{n.label}</span>
+                      </>
+                    ) : (
+                      n.label
+                    )}
+                  </span>
                 </>
               )}
             </NavLink>
           ))}
           {can('rescuer') && (
-            <NavLink to="/console" className={({ isActive }) => cn('ml-1 inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-bold whitespace-nowrap xl:text-sm', isActive ? 'bg-pistachio ring-2 ring-ink' : 'bg-pistachio/50')}>
-              <ShieldCheck className="size-4" aria-hidden /> Console
+            <NavLink to="/reports" className={({ isActive }) => cn('ml-1 inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-bold whitespace-nowrap xl:text-sm', isActive ? 'bg-pistachio ring-2 ring-ink' : 'bg-pistachio/50')}>
+              <ShieldCheck className="size-4" aria-hidden /> Reports
             </NavLink>
           )}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
-          <ButtonLink to="/report" size="sm" className="hidden whitespace-nowrap sm:inline-flex" icon={<Siren className="size-4" aria-hidden />}>
-            Report an animal
-          </ButtonLink>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 xl:gap-2">
+          {/* On Home the hero carries the one Report action; elsewhere the header does. */}
+          {pathname !== '/' && (
+            <ButtonLink to="/report" size="sm" className="hidden whitespace-nowrap sm:inline-flex lg:max-xl:px-3" icon={<Siren className="size-4" aria-hidden />}>
+              <span className="lg:hidden 2xl:inline">Report an animal</span>
+              <span className="hidden xl:inline 2xl:hidden">Report</span>
+              <span className="sr-only hidden lg:inline xl:hidden">Report an animal</span>
+            </ButtonLink>
+          )}
+          <ThemeToggle className="hidden sm:inline-flex" />
           {user && <NotificationBell />}
           {user ? (
             <Dropdown.Root>
@@ -131,10 +142,10 @@ function TopNav() {
                 <Dropdown.Content align="end" sideOffset={8} className="z-[1100] min-w-56 rounded-2xl border-2 border-ink bg-surface p-1.5 shadow-[var(--shadow-pop)]">
                   <div className="px-3 py-2">
                     <p className="text-sm font-bold">{user.name}</p>
-                    <p className="text-xs text-ink-muted capitalize">{user.role === 'user' ? 'Member' : user.role}</p>
+                    <p className="text-xs text-ink-muted">{user.role === 'user' ? 'Member' : user.role === 'admin' ? 'Admin' : user.verification === 'verified' ? 'Verified rescuer' : user.verification === 'rejected' ? 'Rescuer application not approved' : 'Rescuer · pending verification'}</p>
                   </div>
                   <MenuLink to="/me" icon={<User className="size-4" />}>Profile & my reports</MenuLink>
-                  {can('rescuer') && <MenuLink to="/console" icon={<ShieldCheck className="size-4" />}>Rescuer console</MenuLink>}
+                  {can('rescuer') && <MenuLink to="/reports" icon={<ShieldCheck className="size-4" />}>Reports</MenuLink>}
                   {can('admin') && <MenuLink to="/admin" icon={<LayoutGrid className="size-4" />}>Admin</MenuLink>}
                   <Dropdown.Item onSelect={() => signOut()} className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold outline-none data-[highlighted]:bg-peach">
                     <LogOut className="size-4" /> Sign out
@@ -163,6 +174,9 @@ function TopNav() {
               </li>
             ))}
           </ul>
+          <div className="wrap flex items-center justify-between border-t border-line py-3 sm:hidden">
+            <ThemeToggle showLabel />
+          </div>
         </nav>
       )}
     </header>
@@ -187,7 +201,7 @@ function NotificationBell() {
     <Link to="/notifications" className="relative grid size-11 place-items-center rounded-full hover:bg-ink/6" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
       <Bell className="size-5" aria-hidden />
       {unread > 0 && (
-        <span className="absolute top-1.5 right-1.5 grid min-w-5 place-items-center rounded-full border-2 border-bg bg-danger-ink px-1 text-[10px] font-extrabold text-white">
+        <span className="absolute top-1.5 right-1.5 grid min-w-5 place-items-center rounded-full border-2 border-bg bg-danger-ink px-1 text-[10px] font-extrabold text-bg">
           {unread}
         </span>
       )}
@@ -239,7 +253,7 @@ function MobileTabBar() {
 function Footer() {
   const credits = allCredits();
   return (
-    <footer className="mt-16 border-t-2 border-ink bg-ink text-bg">
+    <footer className="band-inverse mt-16 border-t-2 border-ink bg-ink text-bg">
       <div className="wrap grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <Logo />

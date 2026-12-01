@@ -12,11 +12,11 @@ const base =
 const variants: Record<Variant, string> = {
   // Signature: charcoal + ivory text + apricot offset shadow that grows on hover.
   primary:
-    'bg-ink text-bg shadow-[var(--shadow-pop)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop-lg)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#ffb99f]',
+    'bg-ink text-bg shadow-[var(--shadow-pop)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop-lg)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_var(--color-pop)]',
   secondary: 'bg-apricot text-ink border-2 border-ink hover:-translate-y-0.5 hover:shadow-[3px_3px_0_0_var(--color-ink)] active:translate-y-0 active:shadow-none',
   ghost: 'bg-transparent text-ink border-2 border-ink hover:bg-peach active:scale-[0.98]',
   quiet: 'bg-transparent text-ink hover:bg-ink/6 active:bg-ink/10',
-  danger: 'bg-danger-ink text-white hover:-translate-y-0.5 hover:shadow-lift active:translate-y-0',
+  danger: 'bg-danger-ink text-bg hover:-translate-y-0.5 hover:shadow-lift active:translate-y-0',
 };
 
 const sizes: Record<Size, string> = {
