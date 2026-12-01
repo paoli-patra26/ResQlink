@@ -99,6 +99,7 @@ export interface ApiFacility {
   species_accepted?: string[];
   availability?: string;
   verification_status: string;
+  source_name?: string | null;
 }
 
 export interface ApiRescuer {

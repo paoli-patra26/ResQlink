@@ -24,7 +24,7 @@ import { incidentsService } from './incidents';
 const now = () => new Date().toISOString();
 
 export const facilitiesService = {
-  list: () => hybrid('facilities', liveFacilities.list, async () => (await delay(), demoDb().facilities), (f) => norm(f.name)),
+  list: () => hybrid('facilities', liveFacilities.list, async () => (await delay(), demoDb().facilities), (f) => norm(f.name), { keepDemo: false }),
   get: (id: string) =>
     byId('facilities', id, () => liveFacilities.get(id), async () => {
       await delay(200);

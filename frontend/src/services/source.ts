@@ -28,9 +28,10 @@ export async function hybrid<T extends { origin?: Origin }>(
   live: () => Promise<T[]>,
   mock: () => Promise<T[]>,
   key: (t: T) => string,
+  opts: { keepDemo?: boolean } = {},
 ): Promise<Result<T[]> & { liveError?: string }> {
   if (env.isMocked(domain)) return { data: structuredClone(await mock()).map((t) => ({ ...t, origin: 'demo' as const })), source: 'mock' };
-  if (!env.keepDemo) return { data: (await live()).map((t) => ({ ...t, origin: 'supabase' as const })), source: 'live' };
+  if (!env.keepDemo || opts.keepDemo === false) return { data: (await live()).map((t) => ({ ...t, origin: 'supabase' as const })), source: 'live' };
   const [l, m] = await Promise.allSettled([live(), mock()]);
   const real = l.status === 'fulfilled' ? l.value.map((t) => ({ ...t, origin: 'supabase' as const })) : [];
   const demo = m.status === 'fulfilled' ? structuredClone(m.value) : [];

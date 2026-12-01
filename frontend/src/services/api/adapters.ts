@@ -167,6 +167,7 @@ export function lostFoundFrom(a: ApiIncident): LostFoundListing | null {
 
 const FACILITY_FROM: Record<string, FacilityType> = {
   'Veterinary Clinic': 'vet',
+  'Veterinary Hospital': 'vet',
   'Animal Shelter': 'shelter',
   'Boarding Facility': 'boarding',
 };
@@ -185,6 +186,7 @@ export function facilityFrom(a: ApiFacility): Facility {
     emergency24h: a.emergency_24x7,
     verified: a.verification_status === 'Verified',
     location: geoFrom(a),
+    sourceName: a.source_name ?? undefined,
   };
 }
 
