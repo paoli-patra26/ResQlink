@@ -47,6 +47,38 @@ const estimate = async <T extends { location: Incident['location'] }>(t: T): Pro
 
 /* ---------------- me ---------------- */
 
+export interface VoiceTranscribeResult {
+  transcript: string;
+  language?: string | null;
+  extracted: {
+    incident_category: string;
+    animal_type: string;
+    animal_count: number | null;
+    medical_attention_required: 'yes' | 'no' | 'unsure';
+    observed_conditions: { condition: string; evidence: 'reporter_stated' | 'image_visible' | 'ai_inference' }[];
+    location_mentioned?: string | null;
+    missing_information: string[];
+  };
+  severity_preview: {
+    urgency_level: 'critical' | 'high' | 'medium' | 'low' | 'uncertain';
+    urgency_reason: string;
+    confidence: number | null;
+    requires_human_review: boolean;
+    recommended_help_types: string[];
+  };
+}
+
+export async function transcribeVoiceReport(audioBlob: Blob): Promise<VoiceTranscribeResult> {
+  const fd = new FormData();
+  const ext = audioBlob.type.includes('mp4') ? 'm4a' : audioBlob.type.includes('ogg') ? 'ogg' : 'webm';
+  fd.append('file', audioBlob, `voice-report.${ext}`);
+  return http<VoiceTranscribeResult>('/voice/transcribe', {
+    method: 'POST',
+    body: fd,
+    timeoutMs: 45_000,
+  });
+}
+
 export async function me(): Promise<Partial<CurrentUser> & { mfaLevel: string; isVerifiedRescuer: boolean }> {
   const m = await http<ApiMe>('/me');
   const v = m.rescuer_profile?.verification_status;

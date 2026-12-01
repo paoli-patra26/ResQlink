@@ -9,6 +9,7 @@ import type { AnimalType, IncidentCategory, IncidentDraft, TriState } from '@/ty
 import { useAuth } from '@/services/auth';
 import { useCreateIncident } from '@/services/queries';
 import { PlaceSearch } from '@/components/search/PlaceSearch';
+import { VoiceDescriptionAssist } from './VoiceDescriptionAssist';
 import { rememberTracking } from '@/features/cases/tracked';
 import { validIndianPhone } from '@/lib/phone';
 import { authIsLiveUser } from '@/services/api/session';
@@ -297,6 +298,21 @@ export default function ReportPage() {
                   </div>
                 </div>
                 <Field label="What do you see?" htmlFor="description" hint="Injuries, behaviour, anything nearby that rescuers should know." error={err('description')}>
+                  <VoiceDescriptionAssist
+                    onTranscript={(text) =>
+                      set('description', d.description.trim() ? `${d.description.trim()}\n${text}` : text)
+                    }
+                    onApplyExtracted={(patch) => {
+                      setD((s) => ({
+                        ...s,
+                        animalType: patch.animalType ?? s.animalType,
+                        animalCount: patch.animalCount ?? s.animalCount,
+                        needsMedical: patch.needsMedical ?? s.needsMedical,
+                        category: patch.category ?? s.category,
+                        extraInfo: patch.locationHint && !s.extraInfo ? `Mentioned location: ${patch.locationHint}` : s.extraInfo,
+                      }));
+                    }}
+                  />
                   <Textarea
                     id="description"
                     value={d.description}
