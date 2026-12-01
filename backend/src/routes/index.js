@@ -13,6 +13,7 @@ import * as notifications from '../services/notifications.js';
 import * as admin from '../services/admin.js';
 import * as fraud from '../services/fraud.js';
 import { uploadImage } from '../services/uploads.js';
+import { transcribeAndAssessVoiceReport } from '../services/voice.js';
 import { getAiUsage, queueAssessment, requestAgentRun } from '../agent/workflow.js';
 import * as triage from '../services/triage.js';
 import { scheduleAlertFallback } from '../services/alerts.js';
@@ -37,6 +38,7 @@ const h = wrap(200); // read / update / action
 const c = wrap(201); // creates a resource
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadBytes, files: 1 } });
+const audioUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxAudioBytes, files: 1 } });
 
 export function apiRouter() {
   const r = Router();
@@ -176,6 +178,11 @@ export function apiRouter() {
     if (purpose === 'listing' && req.actor.role !== 'admin') throw badRequest('Only admins upload listing photos');
     return uploadImage(req.actor, req.file, { purpose });
   }));
+
+  // ---- voice-to-text incident reporting ----
+  r.post('/voice/transcribe', requireAuth, uploadLimiter, audioUpload.single('file'), h((req) => (
+    transcribeAndAssessVoiceReport(req.actor, req.file)
+  )));
 
   // ---- admin (role from DB + MFA) ----
   const a = Router();

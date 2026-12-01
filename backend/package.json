@@ -12,7 +12,8 @@
     "mcp:key": "node scripts/create-mcp-key.js",
     "demo:workflow": "node scripts/demo-workflow.js",
     "localities": "node scripts/propose-localities.js",
-    "vision:smoke": "node scripts/vision-smoke.js"
+    "vision:smoke": "node scripts/vision-smoke.js",
+    "import:osm-facilities": "node scripts/import-osm-facilities.js"
   },
   "type": "module",
   "dependencies": {
