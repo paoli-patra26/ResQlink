@@ -29,7 +29,8 @@ interface RequestOptions {
 export async function http<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   if (!env.apiBaseUrl) throw new ApiError('The ResQLink API is not configured (VITE_API_BASE_URL).', 0, 'not_configured');
 
-  const url = new URL(env.apiBaseUrl + path);
+  // Relative bases ('/api') go through the Vite dev proxy; absolute ones are used as-is.
+  const url = new URL(env.apiBaseUrl + path, window.location.origin);
   for (const [k, v] of Object.entries(opts.query ?? {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   }
@@ -53,12 +54,12 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
     if (!res.ok) {
-      throw new ApiError(
-        data?.message ?? data?.error ?? `Request failed (${res.status})`,
-        res.status,
-        data?.code,
-        data?.fieldErrors,
-      );
+      // Contract: { error: { code, message, details: [{ field, message }] } }
+      const err = data?.error && typeof data.error === 'object' ? data.error : data;
+      const details = Array.isArray(err?.details) ? (err.details as { field?: string; message: string }[]) : [];
+      const fieldErrors = Object.fromEntries(details.filter((d) => d.field).map((d) => [d.field!, d.message]));
+      const message = [err?.message ?? (typeof data?.error === 'string' ? data.error : null) ?? `Request failed (${res.status})`, ...details.filter((d) => !d.field).map((d) => d.message)].join(' ');
+      throw new ApiError(message, res.status, err?.code, fieldErrors);
     }
     return data as T;
   } catch (e) {

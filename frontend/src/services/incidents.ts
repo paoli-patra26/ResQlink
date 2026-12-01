@@ -13,12 +13,13 @@ import type {
   TimelineEvent,
   VetRequest,
   VolunteerMatch,
-  Facility,
 } from '@/types/domain';
 import { INCIDENT_STATUS } from '@/config/status';
 import { haversineM } from '@/lib/format';
-import { http } from './http';
-import { delay, pick } from './source';
+import { byId, delay, hybrid, isRealId, pick } from './source';
+import { liveIncidents } from './api/live';
+import { authIsLiveUser } from './api/session';
+import { env } from '@/config/env';
 import { demoDb, nextCaseId, saveDemo, uid } from '@/mocks/store';
 import { demoActor, isAdmin, isVerifiedRescuer, PermissionError } from '@/mocks/actor';
 
@@ -79,19 +80,21 @@ function pushEvent(caseId: string, status: IncidentStatus, title: string, note?:
 
 export const incidentsService = {
   list: (f: IncidentFilters = {}) =>
-    pick(
+    hybrid(
       'incidents',
-      () => http<Incident[]>('/incidents', { query: { ...f } }),
+      async () => applyFilters(await liveIncidents.list({ status: f.status }), f),
       async () => {
         await delay();
         return applyFilters(demoDb().incidents, f);
       },
-    ),
+      (i) => i.id,
+    ).then((r) => ({ ...r, data: applyFilters(r.data, f) })),
 
   get: (caseId: string) =>
-    pick(
+    byId(
       'incidents',
-      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}`),
+      caseId,
+      () => liveIncidents.get(caseId),
       async () => {
         await delay(250);
         const inc = demoDb().incidents.find((i) => i.caseId === caseId || i.id === caseId);
@@ -101,21 +104,20 @@ export const incidentsService = {
     ),
 
   mine: (userId: string) =>
-    pick(
-      'incidents',
-      () => http<Incident[]>('/incidents/mine'),
-      async () => {
+    (authIsLiveUser() && !env.isMocked('incidents')
+      ? liveIncidents.mine().then((data) => ({ data, source: 'live' as const }))
+      : pick('incidents', liveIncidents.mine, async () => {
         await delay();
         return demoDb()
           .incidents.filter((i) => i.reporterId === userId)
           .sort((a, b) => +new Date(b.reportedAt) - +new Date(a.reportedAt));
-      },
-    ),
+      })),
 
   timeline: (caseId: string) =>
-    pick(
+    byId(
       'incidents',
-      () => http<TimelineEvent[]>(`/incidents/${encodeURIComponent(caseId)}/timeline`),
+      caseId,
+      () => liveIncidents.timeline(caseId),
       async () => {
         await delay(200);
         return [...(demoDb().timelines[caseId] ?? [])];
@@ -123,15 +125,9 @@ export const incidentsService = {
     ),
 
   create: (draft: IncidentDraft, reporterId: string) =>
-    pick(
+    (authIsLiveUser() && !env.isMocked('incidents') ? liveCreate(draft, reporterId) : pick(
       'incidents',
-      async () => {
-        const fd = new FormData();
-        const { photos, ...rest } = draft;
-        fd.append('payload', JSON.stringify(rest));
-        photos.forEach((p) => fd.append('photos', p));
-        return http<CreatedIncident>('/incidents', { method: 'POST', body: fd, timeoutMs: 45000 });
-      },
+      () => liveIncidents.create(draft) as Promise<CreatedIncident>,
       async () => {
         await delay(900);
         const db = demoDb();
@@ -180,13 +176,14 @@ export const incidentsService = {
         saveDemo();
         return { ...inc, trackingCode } as CreatedIncident;
       },
-    ),
+    )),
 
   /** Guest tracking: case ID + the code shown once after reporting. Live (ASSUMED): POST /incidents/:caseId/track {code}. */
   verifyTracking: (caseId: string, code: string) =>
     pick(
       'incidents',
-      () => http<{ ok: boolean }>(`/incidents/${encodeURIComponent(caseId)}/track`, { method: 'POST', body: { code } }).then((r) => r.ok),
+      // Not in the backend contract yet: real reports are followed through the reporter's account.
+      async () => false,
       async () => {
         await delay(300);
         const want = demoDb().trackingCodes[caseId.trim().toUpperCase()];
@@ -195,9 +192,9 @@ export const incidentsService = {
     ),
 
   updateStatus: (caseId: string, status: IncidentStatus, note?: string) =>
-    pick(
+    byIdLive(caseId,
       'incidents',
-      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/status`, { method: 'PATCH', body: { status, note } }),
+      () => liveIncidents.updateStatus(caseId, status, note),
       async () => {
         await delay(400);
         const inc = demoDb().incidents.find((i) => i.caseId === caseId)!;
@@ -214,9 +211,12 @@ export const incidentsService = {
 export const assignmentService = {
   /** Admin: make the case available to eligible verified rescuers. */
   release: (caseId: string) =>
-    pick(
+    byIdLive(caseId,
       'incidents',
-      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/release`, { method: 'POST' }),
+      async () => {
+        await liveIncidents.release(caseId);
+        return liveIncidents.get(caseId);
+      },
       async () => {
         await delay(350);
         assertAdmin();
@@ -230,9 +230,12 @@ export const assignmentService = {
     ),
   /** Admin: assign directly to one verified rescuer. */
   assign: (caseId: string, rescuerId: string) =>
-    pick(
+    byIdLive(caseId,
       'incidents',
-      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/assign`, { method: 'POST', body: { rescuerId } }),
+      async () => {
+        await liveIncidents.offer(caseId, rescuerId);
+        return liveIncidents.get(caseId);
+      },
       async () => {
         await delay(400);
         assertAdmin();
@@ -249,9 +252,12 @@ export const assignmentService = {
     ),
   /** Verified rescuer: accept an open case (or one offered to them). The first accept wins. */
   accept: (caseId: string) =>
-    pick(
+    byIdLive(caseId,
       'incidents',
-      () => http<Incident>(`/incidents/${encodeURIComponent(caseId)}/accept`, { method: 'POST' }),
+      async () => {
+        await liveIncidents.accept(caseId);
+        return liveIncidents.get(caseId);
+      },
       async () => {
         await delay(450);
         const a = demoActor();
@@ -289,18 +295,23 @@ async function fileToDataUrl(f: File): Promise<string | null> {
 
 export const assessmentService = {
   get: (caseId: string) =>
-    pick(
+    byIdLive(caseId,
       'assessment',
-      () => http<Assessment | null>(`/incidents/${encodeURIComponent(caseId)}/assessment`),
+      () => liveIncidents.assessment(caseId),
       async () => {
         await delay(300);
         return demoDb().assessments[caseId] ?? null;
       },
     ),
   review: (caseId: string, decision: { action: 'confirm' | 'adjust'; severity?: Severity; note?: string }) =>
-    pick(
+    byIdLive(caseId,
       'assessment',
-      () => http<Assessment>(`/incidents/${encodeURIComponent(caseId)}/assessment/review`, { method: 'POST', body: decision }),
+      async (): Promise<Assessment> => {
+        const current = await liveIncidents.assessment(caseId);
+        await liveIncidents.reviewPriority(caseId, isAdmin(), current?.suggested ?? 'moderate', decision);
+        const after = (await liveIncidents.assessment(caseId))!;
+        return { ...after, review: { state: decision.action === 'confirm' ? 'confirmed' : 'adjusted', at: new Date().toISOString(), finalSeverity: decision.action === 'confirm' ? after.suggested : decision.severity, note: decision.note } };
+      },
       async () => {
         await delay(500);
         assertAdmin();
@@ -321,9 +332,9 @@ export const assessmentService = {
 
 export const duplicatesService = {
   candidates: (caseId: string) =>
-    pick(
+    byIdLive(caseId,
       'duplicates',
-      () => http<DuplicateCandidate[]>(`/incidents/${encodeURIComponent(caseId)}/duplicates`),
+      async () => [] as DuplicateCandidate[], // backend: potential_duplicate_of only, no candidate list endpoint yet
       async () => {
         await delay(450);
         const db = demoDb();
@@ -350,9 +361,11 @@ export const duplicatesService = {
       },
     ),
   decide: (caseId: string, otherCaseId: string, decision: 'linked' | 'separate') =>
-    pick(
+    byIdLive(caseId,
       'duplicates',
-      () => http<void>(`/incidents/${encodeURIComponent(caseId)}/duplicates/${encodeURIComponent(otherCaseId)}`, { method: 'POST', body: { decision } }),
+      async () => {
+        throw new Error('Duplicate decisions are not supported by the server yet.');
+      },
       async () => {
         await delay(400);
         assertAdmin();
@@ -374,9 +387,9 @@ export const duplicatesService = {
 
 export const matchingService = {
   volunteers: (caseId: string) =>
-    pick(
+    byIdLive(caseId,
       'matching',
-      () => http<VolunteerMatch[]>(`/incidents/${encodeURIComponent(caseId)}/volunteer-matches`),
+      async () => (await liveIncidents.nearby(caseId)).rescuers,
       async () => {
         await delay(450);
         const db = demoDb();
@@ -403,9 +416,9 @@ export const matchingService = {
       },
     ),
   invite: (caseId: string, rescuerId: string) =>
-    pick(
+    byIdLive(caseId,
       'matching',
-      () => http<void>(`/incidents/${encodeURIComponent(caseId)}/volunteer-requests`, { method: 'POST', body: { rescuerId } }),
+      async () => void (await liveIncidents.offer(caseId, rescuerId)),
       async () => {
         await delay(400);
         assertAdmin();
@@ -440,9 +453,9 @@ const STATUS_ORDER = (s: IncidentStatus) => INCIDENT_STATUS[s].step;
 
 export const vetService = {
   nearby: (caseId: string) =>
-    pick(
+    byIdLive(caseId,
       'vet',
-      () => http<(Facility & { distanceKm: number })[]>(`/incidents/${encodeURIComponent(caseId)}/nearby-vets`),
+      async () => (await liveIncidents.nearby(caseId)).facilities,
       async () => {
         await delay(350);
         const db = demoDb();
@@ -455,18 +468,20 @@ export const vetService = {
       },
     ),
   requests: (caseId: string) =>
-    pick(
+    byIdLive(caseId,
       'vet',
-      () => http<VetRequest[]>(`/incidents/${encodeURIComponent(caseId)}/vet-requests`),
+      async () => [] as VetRequest[], // not in the backend contract yet
       async () => {
         await delay(200);
         return [...(demoDb().vetRequests[caseId] ?? [])];
       },
     ),
   request: (caseId: string, facilityId: string, note?: string) =>
-    pick(
+    byIdLive(caseId,
       'vet',
-      () => http<VetRequest>(`/incidents/${encodeURIComponent(caseId)}/vet-requests`, { method: 'POST', body: { facilityId, note } }),
+      async (): Promise<VetRequest> => {
+        throw new Error('Vet requests are not supported by the server yet. Call the clinic directly.');
+      },
       async () => {
         await delay(450);
         const db = demoDb();
@@ -480,3 +495,15 @@ export const vetService = {
       },
     ),
 };
+
+/** Per-case calls: real (UUID) cases go to the API, demo cases to the demo store. */
+function byIdLive<T>(caseId: string, domain: Parameters<typeof pick>[0], live: () => Promise<T>, mock: () => Promise<T>) {
+  return byId(domain, caseId, live, mock);
+}
+
+/** Live report. The backend requires a signed-in reporter (no guest reports or tracking codes yet). */
+async function liveCreate(draft: IncidentDraft, reporterId: string) {
+  if (reporterId === 'anonymous') throw new Error('Please sign in to send a report. (Guest reports are not supported by the server yet.)');
+  return { data: (await liveIncidents.create(draft)) as CreatedIncident, source: 'live' as const };
+}
+void isRealId;

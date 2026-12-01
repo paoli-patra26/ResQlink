@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, HandHeart, MapPinned, Radio, ShieldCheck } fr
 import { useAuth } from '@/services/auth';
 import { useRescuers, useUpdateAvailability } from '@/services/queries';
 import { number } from '@/lib/format';
-import { DemoBadge } from '@/components/ui/Badge';
+import { DemoBadge, OriginTag } from '@/components/ui/Badge';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Card';
 import { ClearChip, Segmented } from '@/components/ui/Controls';
@@ -23,25 +23,25 @@ export default function RescuersPage() {
   const { user, can } = useAuth();
   const [kind, setKind] = useState<KindFilter>('all');
   const [avail, setAvail] = useState<Availability | null>(null);
-  const [skill, setSkill] = useState<string | null>(null);
+  const [area, setArea] = useState<string>('');
 
   const rescuers = q.data?.data;
   const myId = user?.rescuerId ?? user?.id;
   const me = can('rescuer') && myId ? rescuers?.find((r) => r.id === myId) : undefined;
-  const skills = useMemo(() => [...new Set((rescuers ?? []).flatMap((r) => r.skills))].sort((a, b) => a.localeCompare(b)), [rescuers]);
+  const areas = useMemo(() => [...new Set((rescuers ?? []).map((r) => r.locality).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rescuers]);
   const filtered = useMemo(
-    () => (rescuers ?? []).filter((r) => (kind === 'all' || r.kind === kind) && (!avail || r.availability === avail) && (!skill || r.skills.includes(skill))),
-    [rescuers, kind, avail, skill],
+    () => (rescuers ?? []).filter((r) => (kind === 'all' || r.kind === kind) && (!avail || r.availability === avail) && (!area || r.locality === area)),
+    [rescuers, kind, avail, area],
   );
-  const hasFilters = kind !== 'all' || Boolean(avail) || Boolean(skill);
+  const hasFilters = kind !== 'all' || Boolean(avail) || Boolean(area);
   const clear = () => {
     setKind('all');
     setAvail(null);
-    setSkill(null);
+    setArea('');
   };
 
   // Verified rescuers and admins don't need the call to action; applicants see their status instead.
-  const applicant = user?.role === 'rescuer' && user.verification && user.verification !== 'verified';
+  const applicant = Boolean(user?.verification && user.verification !== 'verified');
   const showCta = !can('rescuer');
   const ctaLabel = applicant ? 'View my application' : 'Become a rescuer';
 
@@ -79,6 +79,7 @@ export default function RescuersPage() {
       {me && <MyAvailability rescuer={me} />}
 
       <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-line bg-surface p-4 md:p-5">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="overflow-x-auto">
           <Segmented<KindFilter>
             label="Rescuer kind"
@@ -91,6 +92,18 @@ export default function RescuersPage() {
             ]}
           />
         </div>
+          <label className="flex flex-col gap-1.5 text-sm font-bold md:w-64">
+            Area
+            <select value={area} onChange={(e) => setArea(e.target.value)} className="h-11 rounded-[var(--radius-input)] border-2 border-ink/40 bg-surface px-3 font-semibold focus:border-ink">
+              <option value="">All areas</option>
+              {areas.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <ChipRow label="Availability">
           {AVAILS.map((a) => {
             const A = AVAILABILITY[a];
@@ -100,17 +113,8 @@ export default function RescuersPage() {
               </FilterChip>
             );
           })}
+          {hasFilters && <ClearChip onClick={clear} />}
         </ChipRow>
-        {skills.length > 0 && (
-          <ChipRow label="Skill">
-            {skills.map((s) => (
-              <FilterChip key={s} selected={skill === s} onClick={() => setSkill(skill === s ? null : s)}>
-                {s}
-              </FilterChip>
-            ))}
-            {hasFilters && <ClearChip onClick={clear} />}
-          </ChipRow>
-        )}
       </div>
 
       <div className="mt-8">
@@ -121,7 +125,7 @@ export default function RescuersPage() {
         ) : filtered.length === 0 ? (
           <EmptyState
             title={rescuers?.length ? 'No rescuers match' : 'No verified rescuers yet'}
-            body={rescuers?.length ? 'Try a different skill or availability.' : 'Verified volunteers and organisations will appear here once an admin approves them.'}
+            body={rescuers?.length ? 'Try another area or availability.' : 'Verified volunteers and organisations will appear here once an admin approves them.'}
             action={
               rescuers?.length ? (
                 <Button variant="ghost" onClick={clear}>
@@ -221,6 +225,7 @@ function RescuerCard({ rescuer: r }: { rescuer: Rescuer }) {
         <div className="min-w-0 flex-1">
           <p className="label-caps text-ink-muted">{KIND_LABEL[r.kind]}</p>
           <h2 className="mt-1 text-[22px] leading-tight font-semibold break-words">{r.displayName}</h2>
+          <OriginTag origin={r.origin} className="mt-1" />
           <p className="mt-1.5 inline-flex items-center gap-1.5 text-sm text-ink-muted">
             <ShieldCheck className="size-3.5 shrink-0 text-ok-ink" aria-hidden />
             Verified

@@ -18,9 +18,10 @@ export function RequireRole({ need: role, children }: { need: Role; children: Re
   if (loading) return null;
   if (!user) return <Gate title="Sign in to continue" body={role === 'admin' ? 'This area is for ResQLink administrators.' : 'This area is for verified rescuers and administrators.'} />;
   if (!can(role)) {
-    if (role === 'rescuer' && user.role === 'rescuer' && user.verification === 'pending')
+    // The server keeps role 'user' until approval, so check the application state, not the role.
+    if (role === 'rescuer' && user.verification === 'pending')
       return <Gate title="Your application is waiting for approval" body="An admin is reviewing your rescuer application. Until it is approved you cannot see or accept cases. We will notify you as soon as it is reviewed." noSignIn action={{ to: '/rescuers/apply', label: 'View my application' }} />;
-    if (role === 'rescuer' && user.role === 'rescuer' && user.verification === 'rejected')
+    if (role === 'rescuer' && user.verification === 'rejected')
       return <Gate title="Your application was not approved" body="Only verified rescuers can work on cases. You can read the reason and apply again." noSignIn action={{ to: '/rescuers/apply', label: 'View my application' }} />;
     return (
       <Gate

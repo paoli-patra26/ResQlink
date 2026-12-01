@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Bandage, Cat, CircleHelp, Dog, FlaskConical, ImagePlus, LockKeyhole, Minus, PackageOpen, Pencil, Plus, Send, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bandage, Cat, CircleHelp, Dog, FlaskConical, ImagePlus, LockKeyhole, Minus, PackageOpen, Pencil, Plus, Search, Send, ShieldAlert, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { env } from '@/config/env';
 import { ACTIVE_ANIMALS, INCIDENT_CATEGORY, animalLabel } from '@/config/status';
@@ -11,6 +11,7 @@ import { useCreateIncident } from '@/services/queries';
 import { PlaceSearch } from '@/components/search/PlaceSearch';
 import { rememberTracking } from '@/features/cases/tracked';
 import { validIndianPhone } from '@/lib/phone';
+import { authIsLiveUser } from '@/services/api/session';
 import { PawProgress } from '@/design/PawProgress';
 import { Button } from '@/components/ui/Button';
 import { ErrorSummary, Field, Input, Textarea } from '@/components/ui/Field';
@@ -19,6 +20,9 @@ import { Skeleton } from '@/components/ui/States';
 import type { PickedLocation } from '@/components/map/LocationPicker';
 
 const LocationPicker = lazy(() => import('@/components/map/LocationPicker'));
+
+/** Lost/found pets have their own Lost / Abandoned flow; everything else is reported here. */
+const REPORT_CATEGORIES: IncidentCategory[] = ['injured', 'danger', 'trapped', 'abandoned', 'cruelty', 'other'];
 
 const STEPS = ['What happened', 'The animal', 'Where', 'Review & send'];
 const DRAFT_KEY = 'resqlink.reportDraft';
@@ -47,6 +51,8 @@ const CATEGORY_ICONS: Record<IncidentCategory, React.ReactNode> = {
   danger: <TriangleAlert className="size-5" aria-hidden />,
   abandoned: <PackageOpen className="size-5" aria-hidden />,
   trapped: <LockKeyhole className="size-5" aria-hidden />,
+  cruelty: <ShieldAlert className="size-5" aria-hidden />,
+  lost_found: <Search className="size-5" aria-hidden />,
   other: <CircleHelp className="size-5" aria-hidden />,
 };
 
@@ -230,7 +236,7 @@ export default function ReportPage() {
                     labelledBy="cat-label"
                     value={d.category}
                     onChange={(v) => set('category', v)}
-                    options={(Object.keys(INCIDENT_CATEGORY) as IncidentCategory[]).map((k) => ({ value: k, label: INCIDENT_CATEGORY[k].label, hint: INCIDENT_CATEGORY[k].hint, icon: CATEGORY_ICONS[k] }))}
+                    options={REPORT_CATEGORIES.map((k) => ({ value: k, label: INCIDENT_CATEGORY[k].label, hint: INCIDENT_CATEGORY[k].hint, icon: CATEGORY_ICONS[k] }))}
                   />
                 </div>
               </section>
@@ -428,6 +434,11 @@ export default function ReportPage() {
                     <Textarea id="extraInfo" className="min-h-20" value={d.extraInfo} onChange={(e) => set('extraInfo', e.target.value)} placeholder="e.g. I can stay with the animal for 30 minutes" />
                   </Field>
                 </fieldset>
+                {authIsLiveUser() && (
+                  <p role="note" className="rounded-xl border-2 border-dashed border-ink/40 bg-butter/50 p-3 text-sm">
+                    Your name and phone stay on this device for now: the server can’t store reporter contact details yet, so rescuers will reach you through your ResQLink account.
+                  </p>
+                )}
                 <div className="rounded-2xl border-2 border-ink bg-bg p-4 md:p-5">
                   <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Your report</h2>
                   <dl className="mt-3 divide-y divide-line text-[15px]">
@@ -438,7 +449,16 @@ export default function ReportPage() {
                     <Row label="Location" onEdit={() => go(2)} value={d.location ? `${d.location.locality}${d.location.landmark ? ` · ${d.location.landmark}` : ''}${d.locationUnknown || d.location.approximate ? ' (approximate)' : ''}` : '—'} />
                   </dl>
                 </div>
-                {!user && (
+                {!user && authIsLiveUser() && (
+                  <p role="note" className="rounded-xl border-2 border-ink bg-butter/70 p-3 text-sm font-semibold">
+                    Sending a report needs an account (the server only accepts reports from signed-in people).{' '}
+                    <Link to="/signin?next=/report" className="underline">
+                      Sign in or create an account
+                    </Link>
+                    . Your answers are kept while you do.
+                  </p>
+                )}
+                {!user && !authIsLiveUser() && (
                   <p className="rounded-xl bg-powder/60 p-3 text-sm">
                     You’re not signed in. That’s fine: after sending you get a case ID and a private tracking code to follow this report.{' '}
                     <Link to="/signin?next=/report" className="font-bold underline">

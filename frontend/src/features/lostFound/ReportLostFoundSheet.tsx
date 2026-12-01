@@ -1,3 +1,4 @@
+import { PackageOpen } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Controller, useForm } from 'react-hook-form';
@@ -27,7 +28,7 @@ function todayLocal() {
 }
 
 const schema = z.object({
-  kind: z.enum(['lost', 'found'], { message: 'Tell us whether this pet is lost or found' }),
+  kind: z.enum(['lost', 'found', 'abandoned'], { message: 'Tell us whether this animal is lost, found or abandoned' }),
   animalType: z.enum(ANIMALS, { message: 'Choose the type of animal' }),
   name: z.string().trim().max(40, 'Keep the name under 40 characters'),
   colour: z.string().trim().min(3, 'Describe the colour, e.g. “brown with white chest”').max(80, 'Keep the colour under 80 characters'),
@@ -174,13 +175,14 @@ function ListingForm({ authorName, onDone }: { authorName: string; onDone: () =>
           control={control}
           name="kind"
           render={({ field }) => (
-            <RadioCards<'lost' | 'found'>
+            <RadioCards<'lost' | 'found' | 'abandoned'>
               name="lf-kind"
               labelledBy={IDS.kind}
               value={field.value}
               onChange={field.onChange}
               options={[
                 { value: 'lost', label: 'I lost my pet', hint: 'Your own pet is missing', icon: <Search className="size-5" aria-hidden /> },
+                { value: 'abandoned', label: 'I saw an abandoned animal', hint: 'Left behind, tied up or dumped', icon: <PackageOpen className="size-5" aria-hidden /> },
                 { value: 'found', label: 'I found a pet', hint: 'You are keeping or saw someone’s pet', icon: <HandHeart className="size-5" aria-hidden /> },
               ]}
             />

@@ -52,7 +52,7 @@ export default function ReportDonePage() {
 
         <div className="mx-auto mt-6 inline-flex items-center gap-3 rounded-2xl border-2 border-dashed border-ink bg-butter/60 px-5 py-3">
           <span className="text-xs font-extrabold tracking-widest uppercase">Case ID</span>
-          <span className="font-mono text-2xl font-bold tracking-tight">{caseId}</span>
+          <span className="font-mono text-2xl font-bold tracking-tight">{inc?.displayId ?? caseId}</span>
           <button
             type="button"
             className="grid size-10 place-items-center rounded-full hover:bg-ink/8"

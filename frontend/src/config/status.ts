@@ -24,6 +24,7 @@ export const INCIDENT_STATUS: Record<IncidentStatus, { label: string; tone: Tone
   at_vet: { label: 'At a vet', tone: 'info', step: 6, active: true },
   resolved: { label: 'Resolved', tone: 'ok', step: 7, active: false },
   closed: { label: 'Closed', tone: 'neutral', step: 7, active: false },
+  unknown: { label: 'Outcome not recorded', tone: 'neutral', step: 0, active: true },
 };
 
 export const STATUS_FLOW: IncidentStatus[] = [
@@ -49,6 +50,8 @@ export const INCIDENT_CATEGORY: Record<IncidentCategory, { label: string; hint: 
   danger: { label: 'Animal in danger', hint: 'On a highway, being harmed, or at immediate risk' },
   abandoned: { label: 'Abandoned animal', hint: 'Left behind, tied up, or a litter without a mother' },
   trapped: { label: 'Trapped animal', hint: 'Stuck in a drain, well, wall, wire or a high place' },
+  cruelty: { label: 'Suspected cruelty', hint: 'Someone is harming, abducting or neglecting an animal' },
+  lost_found: { label: 'Lost or found pet', hint: 'A missing pet, or a pet you found' },
   other: { label: 'Other emergency', hint: 'Something else that needs a rescuer' },
 };
 

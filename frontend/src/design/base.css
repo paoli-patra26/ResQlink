@@ -88,17 +88,6 @@
 .rq-pin > svg { animation: rq-drop 220ms var(--ease-out-soft) both; }
 .leaflet-container a.leaflet-popup-close-button { width: 32px; height: 32px; font-size: 22px; }
 
-/* ---------- Dark theme details ---------- */
-:root[data-theme='dark'] .paw-pattern {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='%23F6EADF' fill-opacity='0.045'%3E%3Cellipse cx='32' cy='38' rx='7' ry='6'/%3E%3Cellipse cx='23' cy='29' rx='3' ry='4'/%3E%3Cellipse cx='29' cy='24' rx='3' ry='4'/%3E%3Cellipse cx='35' cy='24' rx='3' ry='4'/%3E%3Cellipse cx='41' cy='29' rx='3' ry='4'/%3E%3C/g%3E%3C/svg%3E");
-}
-/* Map tiles: an inverted, warmed street map instead of a glaring white one. Markers keep their colours. */
-:root[data-theme='dark'] .leaflet-container { background: #231d20; }
-:root[data-theme='dark'] .leaflet-tile-pane { filter: invert(1) hue-rotate(185deg) brightness(0.82) contrast(0.92) saturate(0.55) sepia(0.18); }
-:root[data-theme='dark'] .leaflet-control-attribution { background: rgb(43 36 39 / 0.85) !important; color: var(--color-ink-muted); }
-:root[data-theme='dark'] .leaflet-control-attribution a { color: var(--color-ink); }
-:root[data-theme='dark'] .leaflet-bar a { background: var(--color-surface); color: var(--color-ink); border-color: var(--color-line); }
-
 /* ---------- Dog details ---------- */
 /* Scrollbar: an apricot "chew toy" thumb with a tiny bone. Thin, never hides content. */
 html { scrollbar-color: var(--color-apricot) transparent; }

@@ -5,10 +5,10 @@ import { useFacilities } from '@/services/queries';
 import { FACILITY_TYPE } from '@/config/status';
 import { distance as fmtDistance, haversineM } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { DemoBadge, VerifiedBadge } from '@/components/ui/Badge';
+import { DemoBadge, VerifiedBadge, OriginTag } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Card';
-import { Chip, Toggle } from '@/components/ui/Controls';
+import { Chip, ClearChip, Segmented, Toggle } from '@/components/ui/Controls';
 import { CardSkeletons, EmptyState, ErrorState } from '@/components/ui/States';
 import { Photo } from '@/components/ui/Photo';
 import { StaggerGrid } from '@/components/motion';
@@ -30,7 +30,9 @@ const SERVICES_COLLAPSED = 8;
 export default function FacilitiesPage() {
   const q = useFacilities();
   const [type, setType] = useState<FacilityType | null>(null);
-  const [service, setService] = useState<string | null>(null);
+  const [selectedServices, setSelectedServices] = useState<string[]>([]);
+  const [matchAll, setMatchAll] = useState(true);
+  const toggleService = (sv: string) => setSelectedServices((cur) => (cur.includes(sv) ? cur.filter((x) => x !== sv) : [...cur, sv]));
   const [emergency, setEmergency] = useState(false);
   const [search, setSearch] = useState('');
   const [origin, setOrigin] = useState<Origin | null>(null);
@@ -55,11 +57,11 @@ export default function FacilitiesPage() {
     () =>
       (facilities ?? []).filter(
         (f) =>
-          (!service || f.services.includes(service)) &&
+          (selectedServices.length === 0 || (matchAll ? selectedServices.every((sv) => f.services.includes(sv)) : selectedServices.some((sv) => f.services.includes(sv)))) &&
           (!emergency || f.emergency24h === true) &&
           (!term || f.name.toLowerCase().includes(term) || f.locality.toLowerCase().includes(term) || (f.address ?? '').toLowerCase().includes(term)),
       ),
-    [facilities, service, emergency, term],
+    [facilities, selectedServices, matchAll, emergency, term],
   );
 
   const typeCounts = useMemo(() => {
@@ -74,11 +76,11 @@ export default function FacilitiesPage() {
     return list;
   }, [base, type, origin]);
 
-  const hasFilters = Boolean(type) || Boolean(service) || emergency || term !== '';
+  const hasFilters = Boolean(type) || selectedServices.length > 0 || emergency || term !== '';
 
   const clearFilters = () => {
     setType(null);
-    setService(null);
+    setSelectedServices([]);
     setEmergency(false);
     setSearch('');
   };
@@ -214,7 +216,7 @@ export default function FacilitiesPage() {
 
         <div className="border-t-2 border-dashed border-ink/15 px-4 pt-4 pb-4 md:px-5 md:pb-5">
           <TypeTabs value={type} onChange={setType} counts={typeCounts} total={base.length} />
-          {services.length > 0 && <ServiceFilter services={services} value={service} onChange={setService} />}
+          {services.length > 0 && <ServiceFilter services={services} value={selectedServices} onToggle={toggleService} onClear={() => setSelectedServices([])} matchAll={matchAll} onMatchAll={setMatchAll} />}
         </div>
       </section>
 
@@ -248,7 +250,9 @@ export default function FacilitiesPage() {
                 )}
                 {emergency && <ActiveChip tone="bg-rose" icon={<Siren className="size-3.5" aria-hidden />} onRemove={() => setEmergency(false)} label="24-hour emergency" />}
                 {type && <ActiveChip tone={TYPE_META[type].tint} onRemove={() => setType(null)} label={TYPE_META[type].plural} />}
-                {service && <ActiveChip tone="bg-butter" onRemove={() => setService(null)} label={service} />}
+                {selectedServices.map((sv) => (
+                  <ActiveChip key={sv} tone="bg-butter" onRemove={() => toggleService(sv)} label={sv} />
+                ))}
                 {term && <ActiveChip tone="bg-surface" icon={<Search className="size-3.5" aria-hidden />} onRemove={() => setSearch('')} label={`“${search.trim()}”`} />}
               </ul>
             )}
@@ -259,10 +263,10 @@ export default function FacilitiesPage() {
                 emergency={emergency}
                 term={search.trim()}
                 type={type}
-                service={service}
+                service={selectedServices.length > 0}
                 onEmergencyOff={() => setEmergency(false)}
                 onTypeAll={() => setType(null)}
-                onServiceAny={() => setService(null)}
+                onServiceAny={() => setSelectedServices([])}
                 onSearchClear={() => setSearch('')}
                 onReset={clearFilters}
               />
@@ -327,19 +331,49 @@ function TypeTabs({ value, onChange, counts, total }: { value: FacilityType | nu
   );
 }
 
-function ServiceFilter({ services, value, onChange }: { services: string[]; value: string | null; onChange: (s: string | null) => void }) {
+/** Multi-select service chips: every chip toggles on/off independently; results honour all of them. */
+function ServiceFilter({
+  services,
+  value,
+  onToggle,
+  onClear,
+  matchAll,
+  onMatchAll,
+}: {
+  services: string[];
+  value: string[];
+  onToggle: (s: string) => void;
+  onClear: () => void;
+  matchAll: boolean;
+  onMatchAll: (v: boolean) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? services : services.slice(0, SERVICES_COLLAPSED);
-  const hiddenSelected = value && !shown.includes(value) ? value : null;
+  const hiddenSelected = value.filter((v) => !shown.includes(v));
   const more = services.length - SERVICES_COLLAPSED;
   return (
     <div className="mt-4">
-      <p id="service-filter-label" className="label-caps mb-2 text-ink-muted">
-        Services
-      </p>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p id="service-filter-label" className="label-caps text-ink-muted">
+          Services <span className="font-semibold tracking-normal normal-case">(choose any number)</span>
+          {value.length > 0 && <span className="ml-2 rounded-full bg-ink px-2 py-0.5 text-[11px] tracking-normal text-bg">{value.length} selected</span>}
+        </p>
+        {value.length > 1 && (
+          <Segmented
+            label="How to combine services"
+            size="sm"
+            value={matchAll ? 'all' : 'any'}
+            onChange={(v) => onMatchAll(v === 'all')}
+            options={[
+              { value: 'all', label: 'Has all' },
+              { value: 'any', label: 'Has any' },
+            ]}
+          />
+        )}
+      </div>
       <div role="group" aria-labelledby="service-filter-label" className="flex flex-wrap gap-2">
-        {[...(hiddenSelected ? [hiddenSelected] : []), ...shown].map((s) => (
-          <Chip key={s} selected={value === s} onClick={() => onChange(value === s ? null : s)}>
+        {[...hiddenSelected, ...shown].map((s) => (
+          <Chip key={s} selected={value.includes(s)} onClick={() => onToggle(s)}>
             {s}
           </Chip>
         ))}
@@ -354,6 +388,7 @@ function ServiceFilter({ services, value, onChange }: { services: string[]; valu
             <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} aria-hidden />
           </button>
         )}
+        {value.length > 0 && <ClearChip onClick={onClear}>Clear services</ClearChip>}
       </div>
     </div>
   );
@@ -407,6 +442,7 @@ function FacilityCard({ facility: f, distanceM }: { facility: Facility; distance
         </div>
 
         <h2 className="mt-2 text-[22px] leading-tight font-semibold">{f.name}</h2>
+        <OriginTag origin={f.origin} className="mt-1" />
 
         <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-muted">
           <MapPin className="size-3.5 shrink-0" aria-hidden />
@@ -473,7 +509,7 @@ function NoMatches({
   emergency: boolean;
   term: string;
   type: FacilityType | null;
-  service: string | null;
+  service: boolean;
   onEmergencyOff: () => void;
   onTypeAll: () => void;
   onServiceAny: () => void;
@@ -490,7 +526,7 @@ function NoMatches({
   const widen: { label: string; onClick: () => void }[] = [
     ...(emergency ? [{ label: 'Include all hours', onClick: onEmergencyOff }] : []),
     ...(type ? [{ label: 'Show every type', onClick: onTypeAll }] : []),
-    ...(service ? [{ label: 'Any service', onClick: onServiceAny }] : []),
+    ...(service ? [{ label: 'Clear services', onClick: onServiceAny }] : []),
     ...(term ? [{ label: 'Clear name search', onClick: onSearchClear }] : []),
   ];
 

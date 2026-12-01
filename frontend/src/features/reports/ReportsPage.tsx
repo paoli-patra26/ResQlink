@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import type { Incident, Severity } from '@/types/domain';
 import { useAuth } from '@/services/auth';
 import { useIncidents } from '@/services/queries';
-import { DemoBadge, SeverityBadge, StatusBadge } from '@/components/ui/Badge';
+import { DemoBadge, SeverityBadge, StatusBadge, OriginTag } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/Card';
 import { Chip, ClearChip, Segmented } from '@/components/ui/Controls';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
@@ -140,7 +140,8 @@ export default function ConsolePage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold">{i.caseId}</span>
+                      <span className="font-mono font-bold">{i.displayId ?? i.caseId}</span>
+                      <OriginTag origin={i.origin} />
                       <SeverityBadge severity={i.severity} pending={['received', 'assessment_pending'].includes(i.status)} />
                       <span className={cn('inline-flex h-6 items-center rounded-full px-2 text-[11px] font-extrabold', TONE_CLASSES[CASE_STAGE[caseStage(i)].tone])}>{CASE_STAGE[caseStage(i)].label}</span>
                       <StatusBadge status={i.status} className="hidden sm:inline-flex" />

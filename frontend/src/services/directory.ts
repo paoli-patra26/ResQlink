@@ -1,12 +1,9 @@
 /** Facilities, rescuers, community, lost & found, adoption, donations, notifications, stats, activity. */
 import type {
   ActivityItem,
-  AdoptionListing,
-  AppNotification,
   Availability,
   Campaign,
   CommunityPost,
-  Facility,
   ImpactStats,
   LostFoundListing,
   LostFoundMatch,
@@ -16,16 +13,20 @@ import type {
 import { INCIDENT_STATUS } from '@/config/status';
 import { haversineM } from '@/lib/format';
 import { http } from './http';
-import { delay, pick } from './source';
+import { byId, delay, hybrid, norm, pick } from './source';
+import { liveAdoptions, liveApplications, liveCommunity, liveFacilities, liveLostFound, liveNotifications, liveRescuers } from './api/live';
+import { env } from '@/config/env';
+import { authIsLiveUser } from './api/session';
 import { demoDb, saveDemo, uid } from '@/mocks/store';
 import { demoActor, isAdmin, PermissionError } from '@/mocks/actor';
+import { incidentsService } from './incidents';
 
 const now = () => new Date().toISOString();
 
 export const facilitiesService = {
-  list: () => pick('facilities', () => http<Facility[]>('/facilities'), async () => (await delay(), demoDb().facilities)),
+  list: () => hybrid('facilities', liveFacilities.list, async () => (await delay(), demoDb().facilities), (f) => norm(f.name)),
   get: (id: string) =>
-    pick('facilities', () => http<Facility>(`/facilities/${id}`), async () => {
+    byId('facilities', id, () => liveFacilities.get(id), async () => {
       await delay(200);
       const f = demoDb().facilities.find((x) => x.id === id);
       if (!f) throw new Error('Facility not found');
@@ -37,16 +38,16 @@ export const facilitiesService = {
 const isPublic = (r: Rescuer) => (r.verification ?? (r.verified ? 'verified' : 'pending')) === 'verified';
 
 export const rescuersService = {
-  list: () => pick('rescuers', () => http<Rescuer[]>('/rescuers'), async () => (await delay(), demoDb().rescuers.filter(isPublic))),
+  list: () => hybrid('rescuers', liveRescuers.list, async () => (await delay(), demoDb().rescuers.filter(isPublic)), (r) => norm(r.displayName)),
   get: (id: string) =>
-    pick('rescuers', () => http<Rescuer>(`/rescuers/${id}`), async () => {
+    byId('rescuers', id, () => liveRescuers.get(id), async () => {
       await delay(200);
       const r = demoDb().rescuers.find((x) => x.id === id);
       if (!r || (!isPublic(r) && !isAdmin())) throw new Error('Rescuer not found');
       return r;
     }),
   updateMyAvailability: (rescuerId: string, availability: Availability) =>
-    pick('rescuers', () => http<Rescuer>('/rescuers/me/availability', { method: 'PATCH', body: { availability } }), async () => {
+    byId('rescuers', rescuerId, () => liveRescuers.setAvailability(availability === 'available'), async () => {
       await delay(300);
       const r = demoDb().rescuers.find((x) => x.id === rescuerId)!;
       r.availability = availability;
@@ -64,20 +65,15 @@ export type ApplicationInput = Omit<RescuerApplication, 'id' | 'userId' | 'submi
 export const applicationsService = {
   /** The signed-in user's latest application, or null. */
   mine: (userId: string) =>
-    pick('rescuers', () => http<RescuerApplication | null>('/rescuer-applications/me'), async () => {
+    (authIsLiveUser() && !env.isMocked('rescuers') ? liveApplications.mine().then((data) => ({ data, source: 'live' as const })) : pick('rescuers', liveApplications.mine, async () => {
       await delay(250);
       return [...demoDb().applications].filter((a) => a.userId === userId).sort((a, b) => +new Date(b.submittedAt) - +new Date(a.submittedAt))[0] ?? null;
-    }),
+    })),
   submit: (input: ApplicationInput, userId: string) =>
-    pick(
+    pickUser(
       'rescuers',
-      () => {
-        const fd = new FormData();
-        const { evidence, ...rest } = input;
-        fd.append('payload', JSON.stringify(rest));
-        evidence.forEach((f) => fd.append('evidence', f));
-        return http<RescuerApplication>('/rescuer-applications', { method: 'POST', body: fd, timeoutMs: 45000 });
-      },
+      // The backend has no fields yet for experience, previous cases, training or documents (see docs).
+      () => liveApplications.submit(input),
       async () => {
         await delay(700);
         const db = demoDb();
@@ -99,16 +95,14 @@ export const applicationsService = {
     ),
   /** Admin: every application, newest first. */
   list: () =>
-    pick('rescuers', () => http<RescuerApplication[]>('/admin/rescuer-applications'), async () => {
+    pickUser('rescuers', liveApplications.list, async () => {
       await delay(300);
       if (!isAdmin()) throw new PermissionError('Only admins can review applications.');
       return [...demoDb().applications].sort((a, b) => +new Date(b.submittedAt) - +new Date(a.submittedAt));
     }),
   /** Admin: approve or reject. Approval creates (or verifies) the public rescuer profile. */
   review: (id: string, decision: 'approve' | 'reject', reason?: string) =>
-    pick(
-      'rescuers',
-      () => http<RescuerApplication>(`/admin/rescuer-applications/${id}`, { method: 'PATCH', body: { decision, reason } }),
+    pickUser('rescuers', () => liveApplications.review(id, decision, reason),
       async () => {
         await delay(450);
         if (!isAdmin()) throw new PermissionError('Only admins can review applications.');
@@ -156,16 +150,16 @@ export const applicationsService = {
 };
 
 export const communityService = {
-  list: () => pick('community', () => http<CommunityPost[]>('/community/posts'), async () => (await delay(), [...demoDb().community].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)))),
+  list: () => hybrid('community', liveCommunity.list, async () => (await delay(), [...demoDb().community].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))), (p) => norm(p.title)),
   get: (id: string) =>
-    pick('community', () => http<CommunityPost>(`/community/posts/${id}`), async () => {
+    byId('community', id, () => liveCommunity.get(id), async () => {
       await delay(200);
       const p = demoDb().community.find((x) => x.id === id);
       if (!p) throw new Error('Post not found');
       return p;
     }),
   create: (post: Pick<CommunityPost, 'category' | 'title' | 'body' | 'location'>, authorName: string) =>
-    pick('community', () => http<CommunityPost>('/community/posts', { method: 'POST', body: post }), async () => {
+    pickUser('community', () => liveCommunity.create(post), async () => {
       await delay(500);
       const p: CommunityPost = { ...post, id: uid('post'), status: 'open', authorName, authorId: 'demo-user', createdAt: now(), replies: [] };
       demoDb().community.unshift(p);
@@ -173,7 +167,7 @@ export const communityService = {
       return p;
     }),
   reply: (id: string, body: string, authorName: string) =>
-    pick('community', () => http<CommunityPost>(`/community/posts/${id}/replies`, { method: 'POST', body: { body } }), async () => {
+    byId('community', id, () => liveCommunity.reply(id, body), async () => {
       await delay(350);
       const p = demoDb().community.find((x) => x.id === id)!;
       p.replies.push({ id: uid('r'), authorName, body, at: now() });
@@ -181,7 +175,7 @@ export const communityService = {
       return p;
     }),
   setStatus: (id: string, status: CommunityPost['status']) =>
-    pick('community', () => http<CommunityPost>(`/community/posts/${id}`, { method: 'PATCH', body: { status } }), async () => {
+    byId('community', id, () => liveCommunity.setStatus(id, status), async () => {
       await delay(300);
       const p = demoDb().community.find((x) => x.id === id)!;
       p.status = status;
@@ -191,22 +185,16 @@ export const communityService = {
 };
 
 export const lostFoundService = {
-  list: () => pick('lostFound', () => http<LostFoundListing[]>('/lost-found'), async () => (await delay(), [...demoDb().lostFound].sort((a, b) => +new Date(b.date) - +new Date(a.date)))),
+  list: () => hybrid('incidents', liveLostFound.list, async () => (await delay(), [...demoDb().lostFound].sort((a, b) => +new Date(b.date) - +new Date(a.date))), (l) => norm(l.kind, l.description.slice(0, 60))),
   get: (id: string) =>
-    pick('lostFound', () => http<LostFoundListing>(`/lost-found/${id}`), async () => {
+    byId('incidents', id, () => liveLostFound.get(id), async () => {
       await delay(200);
       const l = demoDb().lostFound.find((x) => x.id === id);
       if (!l) throw new Error('Listing not found');
       return l;
     }),
   create: (l: Omit<LostFoundListing, 'id' | 'status' | 'authorName' | 'photos'> & { photos: File[] }, authorName: string) =>
-    pick('lostFound', () => {
-      const fd = new FormData();
-      const { photos, ...rest } = l;
-      fd.append('payload', JSON.stringify(rest));
-      photos.forEach((p) => fd.append('photos', p));
-      return http<LostFoundListing>('/lost-found', { method: 'POST', body: fd });
-    }, async () => {
+    pickUser('incidents', () => liveLostFound.create(l), async () => {
       await delay(600);
       const { photos: _ignored, ...rest } = l;
       void _ignored;
@@ -216,13 +204,13 @@ export const lostFoundService = {
       return item;
     }),
   matches: (id: string) =>
-    pick('lostFound', () => http<LostFoundMatch[]>(`/lost-found/${id}/matches`), async () => {
-      await delay(450);
-      const db = demoDb();
-      const me = db.lostFound.find((x) => x.id === id);
-      if (!me) return [];
-      return db.lostFound
-        .filter((o) => o.id !== id && o.kind !== me.kind && o.animalType === me.animalType && o.status === 'active')
+    // No server-side matching exists yet: compare against the merged (real + demo) list in the browser.
+    (async () => {
+      const all = (await lostFoundService.list()).data;
+      const me = all.find((x) => x.id === id);
+      if (!me) return { data: [] as LostFoundMatch[], source: 'mock' as const };
+      const data = all
+        .filter((o) => o.id !== id && (me.kind === 'lost' ? o.kind !== 'lost' : o.kind === 'lost') && o.animalType === me.animalType && o.status === 'active')
         .map((o) => {
           const reasons = [`Same animal type (${o.animalType})`];
           let score = 0.3;
@@ -235,9 +223,12 @@ export const lostFoundService = {
         })
         .filter((m) => m.score >= 0.45)
         .sort((a, b) => b.score - a.score);
-    }),
+      return { data, source: me.origin === 'supabase' ? ('live' as const) : ('mock' as const) };
+    })(),
   markReunited: (id: string) =>
-    pick('lostFound', () => http<LostFoundListing>(`/lost-found/${id}`, { method: 'PATCH', body: { status: 'reunited' } }), async () => {
+    byId('incidents', id, async (): Promise<LostFoundListing> => {
+      throw new Error('Marking a real report as reunited needs a status update by a rescuer or admin.');
+    }, async () => {
       await delay(300);
       const l = demoDb().lostFound.find((x) => x.id === id)!;
       l.status = 'reunited';
@@ -247,9 +238,9 @@ export const lostFoundService = {
 };
 
 export const adoptionsService = {
-  list: () => pick('adoptions', () => http<AdoptionListing[]>('/adoptions'), async () => (await delay(), demoDb().adoptions)),
+  list: () => hybrid('adoptions', liveAdoptions.list, async () => (await delay(), demoDb().adoptions), (a) => norm(a.name ?? a.id, a.animalType, a.locality)),
   get: (id: string) =>
-    pick('adoptions', () => http<AdoptionListing>(`/adoptions/${id}`), async () => {
+    byId('adoptions', id, () => liveAdoptions.get(id), async () => {
       await delay(200);
       const a = demoDb().adoptions.find((x) => x.id === id);
       if (!a) throw new Error('Listing not found');
@@ -274,15 +265,15 @@ export const donationsService = {
 };
 
 export const notificationsService = {
-  list: () => pick('notifications', () => http<AppNotification[]>('/notifications'), async () => (await delay(250), [...demoDb().notifications].sort((a, b) => +new Date(b.at) - +new Date(a.at)))),
+  list: () => pickUser('notifications', liveNotifications.list, async () => (await delay(250), [...demoDb().notifications].sort((a, b) => +new Date(b.at) - +new Date(a.at)))),
   markRead: (id: string) =>
-    pick('notifications', () => http<void>(`/notifications/${id}/read`, { method: 'POST' }), async () => {
+    pickUser('notifications', async () => void (await liveNotifications.markRead(id)), async () => {
       const n = demoDb().notifications.find((x) => x.id === id);
       if (n) n.read = true;
       saveDemo();
     }),
   markAllRead: () =>
-    pick('notifications', () => http<void>('/notifications/read-all', { method: 'POST' }), async () => {
+    pickUser('notifications', async () => void (await liveNotifications.markAllRead()), async () => {
       demoDb().notifications.forEach((n) => (n.read = true));
       saveDemo();
     }),
@@ -290,28 +281,36 @@ export const notificationsService = {
 
 export const statsService = {
   summary: () =>
-    pick('stats', () => http<ImpactStats>('/stats/summary'), async () => {
-      await delay(300);
-      const db = demoDb();
-      const active = db.incidents.filter((i) => INCIDENT_STATUS[i.status].active).length;
-      const done = db.incidents.filter((i) => i.status === 'resolved').length;
-      return {
-        animalsHelped: db.incidents.filter((i) => !INCIDENT_STATUS[i.status].active).length,
-        activeCases: active,
-        completedRescues: done,
-        volunteers: db.rescuers.filter((r) => r.verification === 'verified').length,
-        reunions: db.lostFound.filter((l) => l.status === 'reunited').length,
-        activeCampaigns: db.campaigns.length,
+    // Computed from the same merged lists every page uses, so numbers always agree with the map and lists.
+    (async () => {
+      const [inc, res, lf, camp] = await Promise.all([incidentsService.list({ status: 'all' }), rescuersService.list(), lostFoundService.list(), donationsService.campaigns()]);
+      const all = inc.data;
+      const stats: ImpactStats = {
+        animalsHelped: all.filter((i) => !INCIDENT_STATUS[i.status].active).length,
+        activeCases: all.filter((i) => INCIDENT_STATUS[i.status].active).length,
+        completedRescues: all.filter((i) => i.status === 'resolved').length,
+        volunteers: res.data.filter((r) => r.verification === 'verified' || r.verified).length,
+        reunions: lf.data.filter((l) => l.status === 'reunited').length,
+        activeCampaigns: camp.data.length,
       };
-    }),
+      return { data: stats, source: inc.source };
+    })(),
 };
 
 export const activityService = {
   feed: () =>
-    pick('activity', () => http<ActivityItem[]>('/activity'), async () => {
+    // Always merged: real reports + the demo timeline (no separate activity endpoint exists).
+    pick('activity', async () => buildActivity(), async () => buildActivity()),
+};
+
+async function buildActivity(): Promise<ActivityItem[]> {
+  {
       await delay(300);
       const db = demoDb();
       const items: ActivityItem[] = [];
+      // Real reports first, then the demo timeline.
+      const real = env.isMocked('incidents') ? [] : (await incidentsService.list({ status: 'all' })).data.filter((i) => i.origin === 'supabase');
+      for (const inc of real) items.push({ id: `real-${inc.id}`, kind: 'report', text: `${inc.title ?? 'New report'} · ${inc.location.locality}`, at: inc.updatedAt, link: `/cases/${inc.caseId}`, locality: inc.location.locality });
       for (const inc of db.incidents) {
         for (const ev of db.timelines[inc.caseId] ?? []) {
           const kind: ActivityItem['kind'] = ev.status === 'received' ? 'report' : ev.status === 'volunteer_assigned' ? 'assignment' : ev.status === 'at_vet' ? 'vet' : 'update';
@@ -321,5 +320,11 @@ export const activityService = {
       for (const l of db.lostFound.filter((x) => x.status === 'reunited')) items.push({ id: `re-${l.id}`, kind: 'reunion', text: `${l.name ?? 'A pet'} was reunited with their family`, at: l.date, locality: l.location.locality });
       for (const p of db.community.slice(0, 4)) items.push({ id: `c-${p.id}`, kind: 'community', text: p.title, at: p.createdAt, link: `/community/${p.id}` });
       return items.sort((a, b) => +new Date(b.at) - +new Date(a.at)).slice(0, 14);
-    }),
-};
+  }
+}
+
+/** User-owned actions: live when sign-in is real (Supabase) and the API is set; otherwise the demo store. */
+async function pickUser<T>(domain: Parameters<typeof pick>[0], live: () => Promise<T>, mock: () => Promise<T>) {
+  if (authIsLiveUser() && !env.isMocked(domain)) return { data: await live(), source: 'live' as const };
+  return { data: structuredClone(await mock()), source: 'mock' as const };
+}

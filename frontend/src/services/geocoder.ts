@@ -131,9 +131,31 @@ interface PhotonFeature {
   properties: { osm_id: number; osm_type: string; name?: string; street?: string; housenumber?: string; district?: string; locality?: string; city?: string; county?: string; state?: string; type?: string };
 }
 
+/** fetch that gives up after `ms` (a hanging provider falls back instead of spinning forever). */
+async function fetchWithTimeout(url: string, outer: AbortSignal | undefined, ms: number) {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const t = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, ms);
+  const onAbort = () => ctrl.abort();
+  outer?.addEventListener('abort', onAbort);
+  try {
+    return await fetch(url, { signal: ctrl.signal });
+  } catch (e) {
+    // Our own timeout is a provider failure (→ fallback), not a user cancellation.
+    if (timedOut) throw new Error('Place search timed out');
+    throw e;
+  } finally {
+    clearTimeout(t);
+    outer?.removeEventListener('abort', onAbort);
+  }
+}
+
 async function photonSearch(q: string, signal: AbortSignal): Promise<PlaceSuggestion[]> {
   const url = `${PHOTON}/api/?q=${encodeURIComponent(q)}&lat=${CLat}&lon=${CLng}&limit=8&lang=en&bbox=${BBOX.join(',')}`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, signal, 5000);
   if (!res.ok) throw new Error(`Place search failed (${res.status})`);
   const data = (await res.json()) as { features: PhotonFeature[] };
   const seen = new Set<string>();
@@ -195,7 +217,7 @@ export async function resolvePlace(s: PlaceSuggestion): Promise<ResolvedPlace> {
 export async function reverseLocality(lat: number, lng: number): Promise<string> {
   if (geocoder.provider === 'photon') {
     try {
-      const res = await fetch(`${PHOTON}/reverse?lat=${lat}&lon=${lng}&lang=en`);
+      const res = await fetchWithTimeout(`${PHOTON}/reverse?lat=${lat}&lon=${lng}&lang=en`, undefined, 5000);
       if (res.ok) {
         const f = ((await res.json()) as { features: PhotonFeature[] }).features[0];
         const p = f?.properties;

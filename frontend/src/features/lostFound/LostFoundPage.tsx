@@ -12,7 +12,7 @@ import { SectionLabel } from '@/components/ui/Card';
 import { EmptyState, ErrorState, ProgressBar, Skeleton } from '@/components/ui/States';
 import { BackLink, DetailSkeleton, Fact, useRefetchAware } from '@/features/community/kit';
 import type { LostFoundListing, LostFoundMatch } from '@/types/domain';
-import { KindBadge, ListingFrame, ListingStatusBadge, listingTitle } from './meta';
+import { KindBadge, ListingFrame, ListingStatusBadge, listingTitle, LF_KIND, matchKinds } from './meta';
 
 const BACK = '/community?tab=lost-found';
 
@@ -31,7 +31,7 @@ function LostFoundDetail({ id }: { id?: string }) {
   if (q.isError)
     return (
       <div className="wrap py-10">
-        <BackLink to={BACK}>Back to lost &amp; found</BackLink>
+        <BackLink to={BACK}>Back to Lost / Abandoned</BackLink>
         <ErrorState className="mt-4" error={q.error} onRetry={q.refetch} />
       </div>
     );
@@ -41,7 +41,7 @@ function LostFoundDetail({ id }: { id?: string }) {
 
   return (
     <div className="wrap pt-6 pb-16">
-      <BackLink to={BACK}>Back to lost &amp; found</BackLink>
+      <BackLink to={BACK}>Back to Lost / Abandoned</BackLink>
 
       <div className="mt-4 grid gap-8 lg:grid-cols-[1.15fr_1fr] lg:gap-12">
         <div>
@@ -81,7 +81,7 @@ function LostFoundDetail({ id }: { id?: string }) {
             <Fact label="Colour" value={l.colour} />
             <Fact label="Distinguishing marks" value={l.marks} />
             <Fact label="Breed" value={l.breed} />
-            <Fact label={l.kind === 'lost' ? 'Missing since' : 'Found on'} value={dateOnly(l.date)} />
+            <Fact label={(LF_KIND[l.kind] ?? LF_KIND.found).dateLabel} value={dateOnly(l.date)} />
             <Fact
               label="Area"
               value={
@@ -142,7 +142,7 @@ function MatchesPanel({ listing }: { listing: LostFoundListing }) {
         <DemoBadge source={q.data?.source} />
       </div>
       <p className="mt-2 max-w-2xl text-ink-muted">
-        We compare {listing.kind === 'lost' ? 'found' : 'lost'} listings by animal type, area, colour and marks. A similarity score is a lead, not proof: the ResQLink team confirms every match before anyone is put in touch.
+        We compare {matchKinds(listing.kind).map((k) => LF_KIND[k].label.toLowerCase()).join(' and ')} listings by animal type, area, colour and marks. A similarity score is a lead, not proof: the ResQLink team confirms every match before anyone is put in touch.
       </p>
       <div className="mt-6">
         {q.isPending ? (
@@ -152,7 +152,7 @@ function MatchesPanel({ listing }: { listing: LostFoundListing }) {
         ) : q.isError ? (
           <ErrorState error={q.error} onRetry={q.refetch} />
         ) : q.data.data.length === 0 ? (
-          <EmptyState title="No likely matches yet" body={`We'll keep checking new ${listing.kind === 'lost' ? 'found' : 'lost'} listings against this one.`} />
+          <EmptyState title="No likely matches yet" body={`We'll keep checking new ${matchKinds(listing.kind).map((k) => LF_KIND[k].label.toLowerCase()).join(' and ')} listings against this one.`} />
         ) : (
           <ul className="flex flex-col gap-6">
             {q.data.data.map((m) => (

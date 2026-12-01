@@ -11,7 +11,7 @@ import { Explore } from './Explore';
 /** Closing band: a genuinely different task (follow a report you already sent), not a second Report button. */
 function TrackBand() {
   return (
-    <section aria-labelledby="track-title" className="band-inverse relative overflow-hidden bg-ink text-bg">
+    <section aria-labelledby="track-title" className="relative overflow-hidden bg-ink text-bg">
       <SittingDog className="pointer-events-none absolute -right-6 -bottom-6 size-56 text-bg/[0.07] md:size-80" />
       <div className="wrap relative grid gap-8 py-16 md:py-24 lg:grid-cols-[0.9fr_1.1fr] lg:items-end">
         <Reveal>
@@ -39,7 +39,7 @@ export default function HomePage() {
       <Hero />
       <div>
         <Marquee words={['RESCUE', 'REUNITE', 'FOSTER', 'HEAL', 'ADOPT']} variant="butter" duration={40} />
-        <Marquee words={['Report in a minute', 'Verified rescuers', 'Partner vets', 'Foster homes', 'Lost and found', 'Bangalore wide']} variant="ink" size="sm" reverse duration={60} />
+        <Marquee words={['Report in a minute', 'Verified rescuers', 'Partner vets', 'Foster homes', 'Lost / Abandoned', 'Bangalore wide']} variant="ink" size="sm" reverse duration={60} />
       </div>
       <HowItWorks />
       <Impact />

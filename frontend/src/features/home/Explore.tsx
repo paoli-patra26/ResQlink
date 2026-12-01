@@ -7,7 +7,7 @@ import { demoPhoto } from '@/mocks/photos';
 
 const FEATURES = [
   { to: '/map', title: 'Rescue map', body: 'Every active case, vet and shelter across Bangalore on one live map.', photo: 'dog-1' },
-  { to: '/community', title: 'Community help', body: 'Ask neighbours for help, and post or search lost and found pets.', photo: 'cat-1' },
+  { to: '/community', title: 'Community help', body: 'Ask neighbours for help, and post or search lost, found and abandoned animals.', photo: 'cat-1' },
   { to: '/adopt', title: 'Adopt & foster', body: 'Give a recovered animal a home, for good or for a few weeks.', photo: 'dog-2' },
   { to: '/facilities', title: 'Vets & shelters', body: 'Find open clinics and shelters with space, sorted by distance.', photo: 'vet-1' },
   { to: '/rescuers', title: 'Rescuers', body: 'Verified volunteers and their areas, ready to be matched to a case.', photo: 'care-2' },

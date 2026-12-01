@@ -3,6 +3,7 @@ import * as Switch from '@radix-ui/react-switch';
 import { motion } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { PawOutline, PawPrint } from '@/design/paws';
 
 /** Filter chip (toggle button). */
 export function Chip({
@@ -88,38 +89,26 @@ export function Segmented<T extends string>({
   );
 }
 
-/** Tiny bone glyph used on the switch's "on" tag. */
-function Bone({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 12" className={className} aria-hidden>
-      <path fill="currentColor" d="M4 2.2a2.2 2.2 0 0 1 3.9-1.3l.4.6h7.4l.4-.6A2.2 2.2 0 1 1 20 3.3a2.2 2.2 0 1 1-3.9 4.6l-.4-.6H8.3l-.4.6A2.2 2.2 0 1 1 4 6.6a2.2 2.2 0 0 1 0-4.4Z" />
-    </svg>
-  );
-}
-
 /**
- * The ResQLink switch: a soft collar with a round tag that slides along it.
- * OFF: outlined collar with a stitched line, white tag with an empty ring.
- * ON: charcoal collar, apricot tag carrying a tiny bone. Position, colour AND glyph all change,
- * so the state never relies on colour alone. 44px hit area, Radix handles keyboard + ARIA.
+ * The ResQLink switch: a compact capsule with a round peach thumb carrying a paw print.
+ * OFF: light track, thumb on the left, pale peach with an outlined paw.
+ * ON: charcoal track, thumb slides right, apricot with a solid paw.
+ * Position, colour AND glyph change, so the state never relies on colour alone.
+ * 44px hit area; Radix handles keyboard + ARIA.
  */
 export const switchRootClass =
   "group/sw relative inline-flex h-8 w-[3.6rem] shrink-0 items-center rounded-full border-2 border-ink bg-surface transition-colors duration-200 after:absolute after:-inset-[7px] after:content-[''] data-[state=checked]:bg-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50";
 
 export function SwitchTag() {
   return (
-    <>
-      {/* collar stitching, visible when off */}
-      <span className="pointer-events-none absolute inset-x-2.5 top-1/2 border-t-2 border-dashed border-ink/20 transition-opacity group-data-[state=checked]/sw:opacity-0" aria-hidden />
-      <Switch.Thumb className="relative z-10 grid size-6 translate-x-[2px] place-items-center rounded-full border-2 border-ink bg-surface shadow-[0_1px_0_0_var(--color-ink)] transition-[transform,background-color] duration-200 ease-[var(--ease-out-soft)] data-[state=checked]:translate-x-[26px] data-[state=checked]:bg-apricot">
-        <span className="size-2 rounded-full border-2 border-ink/45 group-data-[state=checked]/sw:hidden" aria-hidden />
-        <Bone className="hidden w-3.5 text-ink group-data-[state=checked]/sw:block" />
-      </Switch.Thumb>
-    </>
+    <Switch.Thumb className="relative z-10 grid size-6 translate-x-[2px] place-items-center rounded-full border-2 border-ink bg-peach transition-[transform,background-color] duration-200 ease-[var(--ease-out-soft)] data-[state=checked]:translate-x-[26px] data-[state=checked]:border-apricot data-[state=checked]:bg-apricot">
+      <PawOutline className="size-3.5 text-ink/55 group-data-[state=checked]/sw:hidden" />
+      <PawPrint className="hidden size-3.5 text-ink group-data-[state=checked]/sw:block" />
+    </Switch.Thumb>
   );
 }
 
-/** Accessible labelled switch (Radix) with the collar-tag design. */
+/** Accessible labelled switch (Radix) with the paw-thumb design. */
 export function Toggle({
   checked,
   onCheckedChange,

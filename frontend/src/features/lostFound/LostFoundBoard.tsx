@@ -4,17 +4,17 @@ import { ArrowUpRight, CalendarDays, Cat, Dog, MapPin, Megaphone } from 'lucide-
 import { useLostFound } from '@/services/queries';
 import { ACTIVE_ANIMALS, animalLabel } from '@/config/status';
 import { dateOnly } from '@/lib/format';
-import { DemoBadge } from '@/components/ui/Badge';
+import { DemoBadge, OriginTag } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ClearChip, Segmented } from '@/components/ui/Controls';
 import { CardSkeletons, EmptyState, ErrorState } from '@/components/ui/States';
 import { StaggerGrid } from '@/components/motion';
 import { ChipRow, FilterChip, ResultCount } from '@/features/community/kit';
 import type { AnimalType, LostFoundListing } from '@/types/domain';
-import { KindBadge, ListingFrame, ListingStatusBadge, listingTitle } from './meta';
+import { KindBadge, ListingFrame, ListingStatusBadge, listingTitle, LF_KIND } from './meta';
 import { ReportLostFoundSheet } from './ReportLostFoundSheet';
 
-type KindFilter = 'lost' | 'found' | 'all';
+type KindFilter = 'lost' | 'found' | 'abandoned' | 'all';
 
 export function LostFoundBoard() {
   const q = useLostFound();
@@ -37,7 +37,7 @@ export function LostFoundBoard() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h2 id="lf-heading" className="text-3xl font-semibold">
-            Lost &amp; found
+            Lost / Abandoned
           </h2>
           <DemoBadge source={q.data?.source} />
         </div>
@@ -59,6 +59,7 @@ export function LostFoundBoard() {
               { value: 'all', label: 'All' },
               { value: 'lost', label: 'Lost' },
               { value: 'found', label: 'Found' },
+              { value: 'abandoned', label: 'Abandoned' },
             ]}
           />
         </div>
@@ -134,6 +135,7 @@ function ListingCard({ listing: l }: { listing: LostFoundListing }) {
           {l.breed ? ` · ${l.breed}` : ''}
         </p>
         <h3 className="mt-1 text-[22px] leading-tight font-semibold">{listingTitle(l)}</h3>
+        <OriginTag origin={l.origin} className="mt-1" />
         <p className="mt-1.5 line-clamp-2 text-sm text-ink-muted">{l.colour}{l.marks ? `. ${l.marks}` : ''}</p>
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-dashed border-ink/20 pt-3.5">
           <div className="flex min-w-0 flex-col gap-1 text-sm">
@@ -144,7 +146,7 @@ function ListingCard({ listing: l }: { listing: LostFoundListing }) {
             </span>
             <span className="inline-flex items-center gap-1.5 text-ink-muted">
               <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-              {l.kind === 'lost' ? 'Missing since' : 'Found on'} {dateOnly(l.date)}
+              {(LF_KIND[l.kind] ?? LF_KIND.found).dateLabel} {dateOnly(l.date)}
             </span>
           </div>
           <span className="wag-target grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-peach transition-colors group-hover:bg-apricot" aria-hidden>

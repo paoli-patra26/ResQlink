@@ -45,7 +45,7 @@ export default function TrackPage() {
             {(mine.data?.data ?? []).map((i) => (
               <li key={i.caseId}>
                 <Link to={`/cases/${i.caseId}`} className="group flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 border-ink/20 bg-surface px-4 py-3 hover:border-ink">
-                  <span className="font-mono font-bold">{i.caseId}</span>
+                  <span className="font-mono font-bold">{i.displayId ?? i.caseId}</span>
                   <span className="flex items-center gap-3">
                     <StatusBadge status={i.status} />
                     <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />

@@ -36,7 +36,7 @@ export default function CommunityPage() {
           onChange={setTab}
           options={[
             { value: 'help', label: 'Help board', icon: <HeartHandshake className="size-4" aria-hidden /> },
-            { value: 'lost-found', label: 'Lost & found', icon: <Search className="size-4" aria-hidden /> },
+            { value: 'lost-found', label: 'Lost / Abandoned', icon: <Search className="size-4" aria-hidden /> },
           ]}
         />
       </div>

@@ -4,7 +4,6 @@ import { RouterProvider } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { AuthProvider } from '@/services/auth';
-import { ThemeProvider } from '@/theme/ThemeProvider';
 import { router } from '@/app/router';
 import '@/design/base.css';
 
@@ -19,11 +18,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ThemeProvider>
-          <MotionConfig reducedMotion="user">
-            <RouterProvider router={router} />
-          </MotionConfig>
-        </ThemeProvider>
+        <MotionConfig reducedMotion="user">
+          <RouterProvider router={router} />
+        </MotionConfig>
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { env } from '@/config/env';
 import { onDemoChange } from '@/mocks/store';
+import { supabase } from './api/supabase';
+import { requestAuthRefresh } from './auth';
+import { onEstimatesUpdated } from './api/locate';
 import type { Availability, CommunityPost, IncidentDraft, IncidentStatus, LostFoundListing, Severity } from '@/types/domain';
 import { assessmentService, assignmentService, duplicatesService, incidentsService, matchingService, vetService, type IncidentFilters } from './incidents';
 import {
@@ -19,10 +22,36 @@ import {
   statsService,
 } from './directory';
 
+/**
+ * Supabase Realtime: the signed-in user's own notifications (RLS delivers only their rows).
+ * A new notification usually means a case changed (offer, assignment, status), so related
+ * queries are refreshed too. The channel is removed on sign-out / unmount.
+ */
+export function useRealtimeNotifications(userId?: string) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!supabase || !userId || !env.apiBaseUrl) return;
+    const ch = supabase
+      .channel(`notifications:${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${userId}` }, () => {
+        qc.invalidateQueries({ queryKey: ['notifications'] });
+        qc.invalidateQueries({ queryKey: ['incidents'] });
+        qc.invalidateQueries({ queryKey: ['incident'] });
+        qc.invalidateQueries({ queryKey: ['applications'] });
+      })
+      .subscribe();
+    return () => {
+      void supabase!.removeChannel(ch);
+    };
+  }, [qc, userId]);
+}
+
 /** Refresh every query when demo data changes (e.g. after a demo report). */
 export function useDemoSync() {
   const qc = useQueryClient();
   useEffect(() => onDemoChange(() => qc.invalidateQueries()), [qc]);
+  // Approximate areas resolved from report localities arrive in the background.
+  useEffect(() => onEstimatesUpdated(() => qc.invalidateQueries({ predicate: (q) => ['incidents', 'incident', 'lostFound', 'facilities', 'community', 'adoptions', 'stats'].includes(String(q.queryKey[0])) })), [qc]);
 }
 
 /* Incidents & case workflow */
@@ -75,7 +104,10 @@ export function useSubmitApplication() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ input, userId }: { input: ApplicationInput; userId: string }) => applicationsService.submit(input, userId),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => {
+      qc.invalidateQueries();
+      requestAuthRefresh();
+    },
   });
 }
 export function useReviewApplication() {

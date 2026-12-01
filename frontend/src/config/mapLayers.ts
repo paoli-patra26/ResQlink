@@ -17,7 +17,7 @@ export const MAP_LAYERS: LayerMeta[] = [
   { id: 'adoption', label: 'Adoption & fostering', short: 'Adoption', fill: '#F2C5D3', shape: 'heart', defaultOn: false },
   { id: 'facilities', label: 'Vets, shelters & facilities', short: 'Facilities', fill: '#B8D2E6', shape: 'cross', defaultOn: true },
   { id: 'rescuers', label: 'Rescuers & volunteers', short: 'Rescuers', fill: '#C7DDAF', shape: 'paw', defaultOn: false },
-  { id: 'lostFound', label: 'Lost & found', short: 'Lost & found', fill: '#FFE0D1', shape: 'diamond', defaultOn: false, optional: true },
+  { id: 'lostFound', label: 'Lost / Abandoned', short: 'Lost / Abandoned', fill: '#FFE0D1', shape: 'diamond', defaultOn: false, optional: true },
 ];
 
 export const LAYER_BY_ID = Object.fromEntries(MAP_LAYERS.map((l) => [l.id, l])) as Record<LayerId, LayerMeta>;

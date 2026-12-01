@@ -20,7 +20,7 @@ import { ago } from './time';
 import { demoPhotos } from '../photos';
 
 export interface DemoDB {
-  version: 2;
+  version: 3;
   createdAt: string;
   counters: { case: number };
   incidents: Incident[];
@@ -92,7 +92,7 @@ export function seed(): DemoDB {
   }
   const rescuers = seedRescuers().map((r) => ({ ...r, verification: r.verified ? ('verified' as const) : ('pending' as const) }));
   return {
-    version: 2,
+    version: 3,
     createdAt: new Date().toISOString(),
     counters: { case: 200 },
     incidents,

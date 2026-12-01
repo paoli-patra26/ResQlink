@@ -20,7 +20,20 @@ export interface GeoPoint extends LatLng {
   locality: string;
   /** Free-text landmark — only returned when the viewer is allowed to see it. */
   landmark?: string;
+  /**
+   * How sure we are about the point. 'approximate' = an area (radiusM), e.g. estimated from the
+   * locality named in the report; 'unavailable' = no map position (lat/lng are placeholders, do not draw).
+   */
+  precision?: 'exact' | 'approximate' | 'unavailable';
+  radiusM?: number;
+  /** Where the point came from, e.g. 'reported_coordinates', 'verified_locality_centre', 'locality_estimate'. */
+  positionSource?: string;
+  /** Original location wording from the report (never replaced by a guessed address). */
+  description?: string;
 }
+
+/** Where a record came from: real Supabase data (through the backend API) or retained demo data. */
+export type RecordOrigin = 'supabase' | 'demo';
 
 export interface Photo {
   url: string;
@@ -35,7 +48,7 @@ export interface Person {
 
 /* ---------------- Incidents (features 1, 2, 3, 5) ---------------- */
 
-export type IncidentCategory = 'injured' | 'danger' | 'abandoned' | 'trapped' | 'other';
+export type IncidentCategory = 'injured' | 'danger' | 'abandoned' | 'trapped' | 'cruelty' | 'lost_found' | 'other';
 export type IncidentStatus =
   | 'received'
   | 'assessment_pending'
@@ -45,7 +58,9 @@ export type IncidentStatus =
   | 'in_progress'
   | 'at_vet'
   | 'resolved'
-  | 'closed';
+  | 'closed'
+  /** Imported record whose outcome is not known. */
+  | 'unknown';
 export type Severity = 'critical' | 'high' | 'moderate' | 'low';
 /**
  * The current version only ACCEPTS dogs and cats (see ACTIVE_ANIMALS in config/status.ts).
@@ -55,6 +70,14 @@ export type AnimalType = 'dog' | 'cat' | 'cow' | 'bird' | 'monkey' | 'other';
 export type TriState = 'yes' | 'no' | 'unsure';
 
 export interface Incident {
+  origin?: RecordOrigin;
+  /** Short human-readable reference for display (real records: derived from the id). */
+  displayId?: string;
+  title?: string;
+  /** Human verification of the report (independent of rescue status). */
+  verificationStatus?: 'Unverified' | 'Reviewed' | 'Verified' | 'Flagged' | 'Rejected';
+  /** Lost / found / abandoned detail for 'abandoned' and 'lost_found' records. */
+  subtype?: 'lost' | 'found' | 'abandonment' | null;
   id: string;
   /** Human-readable case id issued by the backend, e.g. RQ-24-0192 */
   caseId: string;
@@ -158,6 +181,7 @@ export interface DuplicateCandidate {
 export type Availability = 'available' | 'busy' | 'offline';
 
 export interface Rescuer {
+  origin?: RecordOrigin;
   id: string;
   displayName: string;
   kind: 'individual' | 'organisation';
@@ -218,6 +242,7 @@ export interface VolunteerMatch {
 export type FacilityType = 'vet' | 'shelter' | 'boarding' | 'ngo';
 
 export interface Facility {
+  origin?: RecordOrigin;
   id: string;
   name: string;
   type: FacilityType;
@@ -262,6 +287,7 @@ export interface CommunityReply {
 }
 
 export interface CommunityPost {
+  origin?: RecordOrigin;
   id: string;
   category: CommunityCategory;
   title: string;
@@ -275,8 +301,10 @@ export interface CommunityPost {
 }
 
 export interface LostFoundListing {
+  origin?: RecordOrigin;
   id: string;
-  kind: 'lost' | 'found';
+  /** lost: owner is searching · found: someone is keeping/saw a pet · abandoned: an animal left behind */
+  kind: 'lost' | 'found' | 'abandoned';
   animalType: AnimalType;
   name?: string;
   colour: string;
@@ -299,6 +327,7 @@ export interface LostFoundMatch {
 /* ---------------- Adoption (feature 8) ---------------- */
 
 export interface AdoptionListing {
+  origin?: RecordOrigin;
   id: string;
   name?: string;
   animalType: AnimalType;

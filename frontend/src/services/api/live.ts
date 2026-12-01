@@ -1,0 +1,315 @@
+/**
+ * Live data: every call to the ResQLink backend API lives here (one place, typed, adapted).
+ * Components never call this directly; they use services/*.ts → React Query hooks in queries.ts.
+ */
+import { http, ApiError } from '@/services/http';
+import type {
+  AdoptionListing,
+  Assessment,
+  AppNotification,
+  CommunityPost,
+  CurrentUser,
+  Facility,
+  Incident,
+  IncidentDraft,
+  IncidentStatus,
+  LostFoundListing,
+  Rescuer,
+  RescuerApplication,
+  TimelineEvent,
+  VolunteerMatch,
+} from '@/types/domain';
+import type { ApiAdoption, ApiCommunityPost, ApiFacility, ApiIncident, ApiMe, ApiNotification, ApiRescuer, Page } from './types';
+import {
+  adoptionFrom,
+  animalTo,
+  applicationFrom,
+  categoryTo,
+  facilityFrom,
+  incidentFrom,
+  lostFoundFrom,
+  notificationFrom,
+  POST_TO,
+  postFrom,
+  rescuerFrom,
+  skillCodes,
+  STATUS_TO,
+  timelineFrom,
+  triTo,
+} from './adapters';
+import { withEstimate } from './locate';
+import { demoActor } from '@/mocks/actor';
+
+const viewer = () => demoActor()?.id;
+const viewerRescuer = () => demoActor()?.rescuerId;
+const PAGE = { page_size: 100 };
+const estimate = async <T extends { location: Incident['location'] }>(t: T): Promise<T> => ({ ...t, location: await withEstimate(t.location) });
+
+/* ---------------- me ---------------- */
+
+export async function me(): Promise<Partial<CurrentUser> & { mfaLevel: string; isVerifiedRescuer: boolean }> {
+  const m = await http<ApiMe>('/me');
+  const v = m.rescuer_profile?.verification_status;
+  return {
+    id: m.id,
+    email: m.email,
+    name: m.display_name || m.email,
+    role: m.role,
+    isVerifiedRescuer: m.is_verified_rescuer,
+    verification: m.is_verified_rescuer ? 'verified' : v === 'Rejected' || v === 'Suspended' ? 'rejected' : v ? 'pending' : undefined,
+    rescuerId: m.rescuer_profile?.id,
+    mfaLevel: m.mfa_level,
+  };
+}
+
+/* ---------------- incidents ---------------- */
+
+export const liveIncidents = {
+  async list(f: { status?: 'active' | 'history' | 'all'; q?: string } = {}): Promise<Incident[]> {
+    const r = await http<Page<ApiIncident>>('/incidents', { query: { ...PAGE, scope: f.status ?? 'active' } });
+    return Promise.all(r.data.map((a) => estimate(incidentFrom(a, viewer(), viewerRescuer()))));
+  },
+  async mine(): Promise<Incident[]> {
+    const r = await http<Page<ApiIncident>>('/incidents', { query: { ...PAGE, scope: 'all', mine: true } });
+    return Promise.all(r.data.map((a) => estimate(incidentFrom(a, viewer(), viewerRescuer()))));
+  },
+  async detail(id: string) {
+    const a = await http<ApiIncident>(`/incidents/${encodeURIComponent(id)}`);
+    return { incident: await estimate(incidentFrom(a, viewer(), viewerRescuer())), raw: a };
+  },
+  async get(id: string): Promise<Incident> {
+    return (await liveIncidents.detail(id)).incident;
+  },
+  async timeline(id: string): Promise<TimelineEvent[]> {
+    return timelineFrom((await liveIncidents.detail(id)).raw);
+  },
+  async assessment(id: string): Promise<Assessment | null> {
+    const { raw } = await liveIncidents.detail(id);
+    const a = raw.ai_assessment;
+    if (!a) return null;
+    const sev = (a.urgency_level ?? '').toLowerCase();
+    return {
+      caseId: id,
+      suggested: sev === 'critical' ? 'critical' : sev === 'high' ? 'high' : sev === 'low' ? 'low' : 'moderate',
+      confidence: a.confidence ?? undefined,
+      reasons: [a.urgency_reason, a.output?.incident_summary, ...(a.missing_information ?? []).map((m) => `Missing: ${m}`)].filter(Boolean) as string[],
+      model: a.status === 'succeeded' ? (a.model ?? 'AI') : `rule-based fallback (${a.status})`,
+      createdAt: a.created_at,
+      review: { state: 'pending' },
+    };
+  },
+  async uploadPhotos(files: File[], purpose: 'incident' | 'community' | 'listing' = 'incident'): Promise<string[]> {
+    const ids: string[] = [];
+    for (const f of files.filter((x) => x.type.startsWith('image/'))) {
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('purpose', purpose);
+      ids.push((await http<{ id: string }>('/uploads', { method: 'POST', body: fd, timeoutMs: 45000 })).id);
+    }
+    return ids;
+  },
+  async create(d: IncidentDraft): Promise<Incident> {
+    const media_ids = await liveIncidents.uploadPhotos(d.photos);
+    const [date, time] = (d.occurredAt ?? '').split('T');
+    const loc = d.location;
+    // additional_information is PUBLIC in the API: never put the reporter's name or phone here.
+    // The report API has no contact fields yet (backend gap: reporter contact → private_contacts).
+    const extra = d.extraInfo?.trim() ?? '';
+    const body = {
+      ...categoryTo(d.category),
+      description: d.description,
+      animal_type: animalTo(d.animalType),
+      animal_count: d.animalCount,
+      medical_attention_required: triTo(d.needsMedical),
+      location_text: loc?.landmark || null,
+      area_locality: loc?.locality || null,
+      latitude: loc && !d.locationUnknown ? loc.lat : null,
+      longitude: loc && !d.locationUnknown ? loc.lng : null,
+      location_precision: !loc || d.locationUnknown ? 'Unknown' : loc.approximate ? 'Approximate' : 'Exact',
+      location_is_sensitive: false,
+      incident_date: date || null,
+      incident_time: time || null,
+      reporter_type: 'Community member',
+      additional_information: extra || null,
+      media_ids,
+    };
+    return incidentFrom(await http<ApiIncident>('/incidents', { method: 'POST', body, timeoutMs: 45000 }), viewer());
+  },
+  async updateStatus(id: string, status: IncidentStatus, note?: string): Promise<Incident> {
+    const rescue_status = STATUS_TO[status];
+    if (!rescue_status) throw new ApiError(`“${status}” is not a status the server accepts.`, 400, 'VALIDATION_ERROR');
+    return incidentFrom(await http<ApiIncident>(`/incidents/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { rescue_status, note } }), viewer());
+  },
+  async setVerification(id: string, verification_status: 'Verified' | 'Flagged' | 'Rejected' | 'Reviewed', note?: string) {
+    return incidentFrom(await http<ApiIncident>(`/incidents/${encodeURIComponent(id)}/verification`, { method: 'PATCH', body: { verification_status, note } }), viewer());
+  },
+  /**
+   * Human review of the AI priority. Admin → POST /admin/incidents/:id/priority (needs MFA);
+   * verified rescuer → POST /incidents/:id/reviews (a recorded second opinion).
+   */
+  async reviewPriority(id: string, isAdmin: boolean, suggested: string, d: { action: 'confirm' | 'adjust'; severity?: string; note?: string }) {
+    const toP = (s: string) => (s === 'moderate' ? 'medium' : s);
+    const final = toP(d.action === 'confirm' ? suggested : (d.severity ?? suggested));
+    const reason = (d.note?.trim() || (d.action === 'confirm' ? 'Confirmed the AI-suggested priority after reviewing the report.' : `Adjusted priority to ${final} after reviewing the report.`)).padEnd(10, '.');
+    if (isAdmin) return http(`/admin/incidents/${encodeURIComponent(id)}/priority`, { method: 'POST', body: { priority: final, reason } });
+    const rank: Record<string, number> = { low: 1, medium: 2, high: 3, critical: 4 };
+    const opinion = d.action === 'confirm' ? 'agree' : (rank[final] ?? 0) > (rank[toP(suggested)] ?? 0) ? 'underestimated' : 'overestimated';
+    const urgency = final === 'critical' ? 'immediate' : final === 'high' ? 'urgent' : 'routine';
+    return http(`/incidents/${encodeURIComponent(id)}/reviews`, { method: 'POST', body: { severity: final, urgency, opinion, explanation: reason } });
+  },
+  /** "Release": mark the case Verified (open to all verified rescuers) and notify eligible rescuers nearby. */
+  async release(id: string) {
+    await http<ApiIncident>(`/incidents/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: { rescue_status: 'Verified', note: 'Released to verified rescuers' },
+    });
+    return http<{ notified: number; reason?: string; message?: string; radius_km?: number }>(`/incidents/${encodeURIComponent(id)}/notify-rescuers`, { method: 'POST', body: { help_types: [], radius_km: null, message: null } });
+  },
+  /** Admin: offer this case to one rescuer (they still accept it themselves). */
+  async offer(id: string, rescuerId: string) {
+    return http<{ assignment_id: string }>('/rescue-assignments', { method: 'POST', body: { incident_id: id, rescuer_id: rescuerId, message: null } });
+  },
+  /** Verified rescuer: accept an available (released) case or an open offer (atomic on the server — first accept wins). */
+  async accept(id: string) {
+    return http<{ ok: boolean; assignment_id: string; incident_id: string; rescuer_id: string; rescue_status: string }>(
+      `/incidents/${encodeURIComponent(id)}/accept`,
+      { method: 'POST' },
+    );
+  },
+  async nearby(id: string): Promise<{ rescuers: VolunteerMatch[]; facilities: (Facility & { distanceKm: number })[]; reason?: string }> {
+    const r = await http<{ reason?: string; rescuers: { results?: (ApiRescuer & { rescuer_id: string; distance_km: number; active_assignments: number })[] } | []; facilities: { results?: (ApiFacility & { facility_id: string; distance_km: number })[] } | [] }>(
+      `/incidents/${encodeURIComponent(id)}/nearby`,
+    );
+    const rs = Array.isArray(r.rescuers) ? [] : (r.rescuers.results ?? []);
+    const fs = Array.isArray(r.facilities) ? [] : (r.facilities.results ?? []);
+    return {
+      reason: r.reason,
+      rescuers: rs.map((x) => ({
+        rescuer: rescuerFrom({ ...x, id: x.rescuer_id }),
+        distanceKm: x.distance_km,
+        score: Math.max(0.1, 1 - x.distance_km / 25),
+        reasons: [`About ${x.distance_km.toFixed(1)} km away`, `${x.active_assignments} active case(s)`],
+        invite: { state: 'none' },
+      })),
+      facilities: fs.map((x) => ({ ...facilityFrom({ ...x, id: x.facility_id }), distanceKm: x.distance_km })),
+    };
+  },
+};
+
+/* ---------------- lost / abandoned (incidents with category abandonment_lost_found) ---------------- */
+
+export const liveLostFound = {
+  async list(): Promise<LostFoundListing[]> {
+    const r = await http<Page<ApiIncident>>('/incidents', { query: { ...PAGE, scope: 'all', category: 'abandonment_lost_found' } });
+    const items = r.data.map(lostFoundFrom).filter((x): x is LostFoundListing => Boolean(x));
+    return Promise.all(items.map(estimate));
+  },
+  async get(id: string): Promise<LostFoundListing> {
+    const a = await http<ApiIncident>(`/incidents/${encodeURIComponent(id)}`);
+    const l = lostFoundFrom(a);
+    if (!l) throw new ApiError('This record is not a lost, found or abandoned report.', 404, 'NOT_FOUND');
+    return estimate({ ...l, photos: (a.media ?? []).map((m) => ({ url: m.url, alt: 'Photo' })) });
+  },
+  async create(l: Omit<LostFoundListing, 'id' | 'status' | 'authorName' | 'photos'> & { photos: File[] }) {
+    const media_ids = await liveIncidents.uploadPhotos(l.photos);
+    const body = {
+      category: 'abandonment_lost_found',
+      incident_subtype: l.kind === 'abandoned' ? 'abandonment' : l.kind,
+      description: [l.description, l.colour && `Colour: ${l.colour}`, l.marks && `Marks: ${l.marks}`, l.name && `Name: ${l.name}`].filter(Boolean).join('\n'),
+      animal_type: animalTo(l.animalType),
+      area_locality: l.location.locality,
+      latitude: l.location.precision === 'unavailable' ? null : l.location.lat,
+      longitude: l.location.precision === 'unavailable' ? null : l.location.lng,
+      location_precision: 'Approximate',
+      media_ids,
+    };
+    const created = lostFoundFrom(await http<ApiIncident>('/incidents', { method: 'POST', body }));
+    if (!created) throw new ApiError('Saved, but the server did not keep the lost/found/abandoned type.', 500);
+    return created;
+  },
+};
+
+/* ---------------- directory ---------------- */
+
+export const liveFacilities = {
+  list: async (): Promise<Facility[]> => Promise.all((await http<Page<ApiFacility>>('/facilities', { query: PAGE })).data.map((a) => estimate(facilityFrom(a)))),
+  get: async (id: string): Promise<Facility> => estimate(facilityFrom(await http<ApiFacility>(`/facilities/${id}`))),
+};
+
+export const liveRescuers = {
+  list: async (): Promise<Rescuer[]> => (await http<Page<ApiRescuer>>('/rescuers', { query: PAGE })).data.map(rescuerFrom),
+  get: async (id: string): Promise<Rescuer> => rescuerFrom(await http<ApiRescuer>(`/rescuers/${id}`)),
+  setAvailability: async (available: boolean): Promise<Rescuer> => rescuerFrom(await http<ApiRescuer>('/rescuers/me', { method: 'PATCH', body: { is_available: available } })),
+};
+
+export const liveApplications = {
+  async mine(): Promise<RescuerApplication | null> {
+    try {
+      // GET /rescuers/me → { rescuer: <own rescuer record> | null }
+      const r = await http<{ rescuer: ApiRescuer | null }>('/rescuers/me');
+      return r.rescuer ? applicationFrom(r.rescuer) : null;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  async submit(input: { fullName: string; phone: string; kind: 'individual' | 'organisation'; serviceArea: string; serviceAreaPoint?: { lat: number; lng: number }; skills: string[]; availabilityNote?: string }) {
+    const body = {
+      name: input.fullName,
+      rescuer_type: input.kind === 'organisation' ? 'Rescue organisation' : 'General volunteer',
+      organization_name: input.kind === 'organisation' ? input.fullName : null,
+      skills: skillCodes(input.skills),
+      species_focus: ['Dog', 'Cat'],
+      area_locality: input.serviceArea,
+      latitude: input.serviceAreaPoint?.lat ?? null,
+      longitude: input.serviceAreaPoint?.lng ?? null,
+      service_radius_km: 5,
+      capacity: 2,
+      is_available: true,
+      availability_notes: input.availabilityNote || null,
+      public_contact_note: null,
+      phone: input.phone,
+    };
+    return applicationFrom(await http<ApiRescuer>('/rescuers/apply', { method: 'POST', body }));
+  },
+  /** Admin (+ MFA): all rescuer records, every verification state. */
+  async list(): Promise<RescuerApplication[]> {
+    const states = ['Pending', 'Verified', 'Rejected', 'Unverified', 'Suspended'];
+    const pages = await Promise.all(states.map((s) => http<Page<ApiRescuer>>('/admin/rescuers', { query: { verification_status: s, ...PAGE } })));
+    return pages.flatMap((p) => p.data).map(applicationFrom);
+  },
+  async review(id: string, decision: 'approve' | 'reject', reason?: string) {
+    return applicationFrom(await http<ApiRescuer>(`/admin/rescuers/${id}/verification`, { method: 'PATCH', body: { verification_status: decision === 'approve' ? 'Verified' : 'Rejected', note: reason || null } }));
+  },
+};
+
+export const liveCommunity = {
+  list: async (): Promise<CommunityPost[]> => (await http<Page<ApiCommunityPost>>('/community/posts', { query: PAGE })).data.map(postFrom),
+  get: async (id: string): Promise<CommunityPost> => postFrom(await http<ApiCommunityPost>(`/community/posts/${id}`)),
+  create: async (p: Pick<CommunityPost, 'category' | 'title' | 'body' | 'location'>) =>
+    postFrom(
+      await http<ApiCommunityPost>('/community/posts', {
+        method: 'POST',
+        body: { post_type: POST_TO[p.category], direction: 'Request', title: p.title, description: p.body, urgency: 'Normal', area_locality: p.location?.locality ?? null, latitude: null, longitude: null },
+      }),
+    ),
+  reply: async (id: string, text: string) => {
+    await http(`/community/posts/${id}/replies`, { method: 'POST', body: { reply_text: text, reply_type: 'Comment' } });
+    return liveCommunity.get(id);
+  },
+  setStatus: async (id: string, status: CommunityPost['status']) => {
+    await http(`/community/posts/${id}/status`, { method: 'PATCH', body: { status: status === 'open' ? 'Open' : status === 'fulfilled' ? 'Fulfilled' : 'Closed' } });
+    return liveCommunity.get(id);
+  },
+};
+
+export const liveAdoptions = {
+  list: async (): Promise<AdoptionListing[]> => (await http<Page<ApiAdoption>>('/adoptions', { query: PAGE })).data.map(adoptionFrom),
+  get: async (id: string): Promise<AdoptionListing> => adoptionFrom(await http<ApiAdoption>(`/adoptions/${id}`)),
+};
+
+export const liveNotifications = {
+  list: async (): Promise<AppNotification[]> => (await http<{ data: ApiNotification[] }>('/me/notifications', { query: { limit: 50 } })).data.map(notificationFrom),
+  markRead: (id: string) => http('/me/notifications/read', { method: 'POST', body: { ids: [id] } }),
+  markAllRead: () => http('/me/notifications/read', { method: 'POST', body: { all: true } }),
+};

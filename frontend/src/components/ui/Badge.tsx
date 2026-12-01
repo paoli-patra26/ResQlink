@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { FlaskConical, ShieldCheck, MapPinned } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { env } from '@/config/env';
 import { INCIDENT_STATUS, SEVERITY, TONE_CLASSES, type Tone } from '@/config/status';
 import type { IncidentStatus, Severity } from '@/types/domain';
 import type { Source } from '@/services/source';
@@ -44,6 +45,16 @@ export function SeverityBadge({ severity, className, pending }: { severity?: Sev
 
 /** Shown on anything rendered from demo data. Never hide this for mock data. */
 export function DemoBadge({ source, className }: { source?: Source; className?: string }) {
+  if (source === 'mixed')
+    return (
+      <span
+        className={cn('inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-ink/50 bg-surface px-2 text-[11px] font-bold tracking-wide text-ink-muted uppercase', className)}
+        title="Real ResQLink records plus demo examples (each demo record is marked)"
+      >
+        <FlaskConical className="size-3" aria-hidden />
+        Real + demo
+      </span>
+    );
   if (source !== 'mock') return null;
   return (
     <span
@@ -72,5 +83,16 @@ export function ApproxBadge({ approximate, className }: { approximate: boolean; 
     <Badge tone="peach" className={className} icon={<MapPinned className="size-3.5" aria-hidden />}>
       Approximate area
     </Badge>
+  );
+}
+
+/** Per-record marker: shown on retained demo records when real and demo data are mixed. */
+export function OriginTag({ origin, className }: { origin?: 'supabase' | 'demo'; className?: string }) {
+  if (origin !== 'demo' || !env.apiBaseUrl) return null;
+  return (
+    <span className={cn('inline-flex h-5 items-center gap-1 rounded-full border border-dashed border-ink/50 bg-surface px-1.5 text-[10px] font-bold tracking-wide text-ink-muted uppercase', className)} title="Demo example: not a real report">
+      <FlaskConical className="size-3" aria-hidden />
+      Demo example
+    </span>
   );
 }

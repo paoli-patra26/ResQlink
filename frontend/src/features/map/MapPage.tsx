@@ -44,6 +44,8 @@ export default function MapPage() {
 
   const { items, loading, errors, source, refetchAll } = useMapItems(filters, { canSeeExact: isRescuer, userId: user?.id });
   const visible = useMemo(() => items.filter((i) => layers[i.layer]), [items, layers]);
+  const onMap = useMemo(() => visible.filter((i) => !i.unlocated), [visible]);
+  const unlocated = visible.length - onMap.length;
   const counts = useMemo(() => {
     const c = Object.fromEntries(MAP_LAYERS.map((l) => [l.id, 0])) as Record<LayerId, number>;
     items.forEach((i) => c[i.layer]++);
@@ -168,7 +170,7 @@ export default function MapPage() {
         <BaseMap className="h-full w-full" onReady={setMap} label="Rescue map of Bangalore">
           <InvalidateOnResize />
           {MAP_LAYERS.filter((l) => layers[l.id]).map((l) => (
-            <LayerMarkers key={l.id} layer={l.id} items={visible.filter((v) => v.layer === l.id)} selectedKey={selectedKey} onSelect={(i) => select(i)} />
+            <LayerMarkers key={l.id} layer={l.id} items={onMap.filter((v) => v.layer === l.id)} selectedKey={selectedKey} onSelect={(i) => select(i)} />
           ))}
           {me && (
             <>
@@ -201,6 +203,11 @@ export default function MapPage() {
             {locating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Crosshair className="size-4" aria-hidden />}
             Use my location
           </button>
+          {unlocated > 0 && (
+            <button type="button" onClick={() => setView('list')} className="pointer-events-auto inline-flex min-h-10 items-center gap-2 rounded-full border-2 border-dashed border-ink bg-surface/95 px-3 text-xs font-bold shadow-[var(--shadow-soft)] hover:bg-peach">
+              {unlocated} {unlocated === 1 ? 'record has' : 'records have'} no map location · see list
+            </button>
+          )}
           <Legend layers={layers} />
         </div>
       )}
@@ -291,7 +298,8 @@ function useFillHeight() {
 }
 
 function LayerMarkers({ layer, items, selectedKey, onSelect }: { layer: LayerId; items: MapItem[]; selectedKey: string | null; onSelect: (i: MapItem) => void }) {
-  const pins = items.filter((i) => !(i.approximate && (layer === 'rescuers' || layer === 'incidents' || layer === 'lostFound' || layer === 'adoption')));
+  // Anything without an exact position is an area (dashed circle), never a pin.
+  const pins = items.filter((i) => !i.approximate);
   const areas = items.filter((i) => !pins.includes(i));
   const fill = LAYER_BY_ID[layer].fill;
   return (
@@ -313,12 +321,12 @@ function LayerMarkers({ layer, items, selectedKey, onSelect }: { layer: LayerId;
         <Circle
           key={i.key}
           center={[i.lat, i.lng]}
-          radius={i.key === selectedKey ? 520 : 420}
+          radius={Math.max(i.radiusM ?? 420, 300) * (i.key === selectedKey ? 1.15 : 1)}
           pathOptions={{ color: '#35333C', weight: i.key === selectedKey ? 3 : 2, dashArray: '6 6', fillColor: fill, fillOpacity: 0.55 }}
           eventHandlers={{ click: () => onSelect(i) }}
         >
           <Tooltip direction="top">
-            {i.title} · {i.locality} (approximate area)
+            {i.title} · {i.locality} ({i.data && 'location' in i.data && (i.data.location as { positionSource?: string })?.positionSource === 'locality_estimate' ? 'approximate area, estimated from the locality named in the report' : 'approximate area'})
           </Tooltip>
         </Circle>
       ))}
@@ -419,7 +427,7 @@ function Legend({ layers }: { layers: Record<LayerId, boolean> }) {
             </li>
           ))}
           <li className="flex items-center gap-2 pt-1">
-            <span className="inline-block size-4 rounded-full border-2 border-dashed border-ink bg-peach" /> Approximate area
+            <span className="inline-block size-4 rounded-full border-2 border-dashed border-ink bg-peach" /> Approximate area (exact spot unknown)
           </li>
           <li className="flex items-center gap-2">
             <span className="inline-block size-3 rounded-full border-2 border-white bg-danger-ink ring-1 ring-ink" /> Severity dot (red = critical)

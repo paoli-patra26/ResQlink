@@ -5,8 +5,8 @@
  */
 import { seed, type DemoDB } from './seed/index';
 
-const KEY = 'resqlink.demo.v2';
-const OLD_KEYS = ['resqlink.demo.v1'];
+const KEY = 'resqlink.demo.v3';
+const OLD_KEYS = ['resqlink.demo.v1', 'resqlink.demo.v2'];
 let db: DemoDB | null = null;
 const listeners = new Set<() => void>();
 
@@ -17,7 +17,7 @@ function load(): DemoDB {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DemoDB;
-      if (parsed.version === 2) return parsed;
+      if (parsed.version === 3) return parsed;
     }
   } catch {
     /* storage unavailable — fall back to the seed */

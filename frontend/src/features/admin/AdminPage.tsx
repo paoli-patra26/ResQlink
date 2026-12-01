@@ -1,6 +1,7 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import * as Tabs from '@radix-ui/react-tabs';
+import { MfaPanel } from './MfaPanel';
 import { Building2, Check, ChevronRight, ClipboardList, Heart, MessagesSquare, ShieldCheck, Unplug, UserCog, X } from 'lucide-react';
 import { useAdoptions, useApplications, useCommunityPosts, useFacilities, useSetPostStatus } from '@/services/queries';
 import { useAuth, DEMO_PERSONAS } from '@/services/auth';
@@ -48,6 +49,7 @@ export default function AdminPage() {
           </ButtonLink>
         }
       />
+      <MfaPanel onVerified={() => void apps.refetch()} />
       <SummaryStats onOpen={setTab} />
       <Tabs.Root value={tab} onValueChange={(v) => setTab(v as TabKey)} className="mt-8">
         <Tabs.List aria-label="Admin sections" className="-mx-4 flex gap-2 overflow-x-auto border-b border-line px-4 pb-3 sm:mx-0 sm:flex-wrap sm:px-0">

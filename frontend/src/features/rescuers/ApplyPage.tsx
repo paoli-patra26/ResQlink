@@ -12,6 +12,7 @@ import { Button, ButtonLink, IconButton } from '@/components/ui/Button';
 import { PageHeader, SectionLabel } from '@/components/ui/Card';
 import { Chip, RadioCards } from '@/components/ui/Controls';
 import { ErrorSummary, Field, Input, Textarea } from '@/components/ui/Field';
+import { authIsLiveUser } from '@/services/api/session';
 import { ErrorState, Skeleton } from '@/components/ui/States';
 import { PlaceSearch } from '@/components/search/PlaceSearch';
 import { cn } from '@/lib/cn';
@@ -239,6 +240,11 @@ function ApplicationForm({
         Fields marked <span className="font-bold text-danger-ink">*</span> are required.
       </p>
       <ErrorSummary errors={summary} focusKey={focusKey} />
+      {authIsLiveUser() && (
+        <p role="note" className="rounded-xl border-2 border-dashed border-ink/40 bg-butter/50 p-3 text-sm">
+          <strong>Heads-up:</strong> your name, phone, area, skills and availability are saved with your application. Experience, previous cases, training and documents can’t be stored by the server yet; an admin may ask you for them when reviewing.
+        </p>
+      )}
 
       <FormSection n={1} title="About you" lead="Only the ResQLink team sees your contact details.">
         <div className="grid gap-5 sm:grid-cols-2">

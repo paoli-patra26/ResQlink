@@ -27,7 +27,7 @@ export default function SignInPage() {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function LiveAuthForm() {
-  const { signIn, signUp, user } = useAuth();
+  const { signIn, signUp, resendConfirmation, user } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next')) ?? '/me';
@@ -46,6 +46,7 @@ function LiveAuthForm() {
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
 
   function validate() {
     const e: Partial<Record<FieldId, string>> = {};
@@ -71,9 +72,14 @@ function LiveAuthForm() {
       if (mode === 'signin') {
         await signIn(email.trim(), password);
       } else {
-        await signUp(email.trim(), password, name.trim());
+        const res = await signUp(email.trim(), password, name.trim());
         setPassword('');
-        setNotice('Account created. If we asked you to confirm your email, open the link in your inbox and then sign in.');
+        if (res.needsEmailConfirmation) {
+          setNotice('Account created. Check your inbox for the confirmation link, then sign in.');
+          setMode('signin');
+        } else {
+          setNotice('Account created. Signing you in…');
+        }
       }
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
@@ -110,6 +116,7 @@ function LiveAuthForm() {
             setMode(m);
             setErrors({});
             setServerError(null);
+            setNotice(null);
           }}
           options={[
             { value: 'signin', label: 'Sign in', icon: <LogIn className="size-4" aria-hidden /> },
@@ -120,7 +127,28 @@ function LiveAuthForm() {
           <ErrorSummary errors={summary} focusKey={focusKey} />
           {serverError && (
             <div role="alert" className="rounded-[var(--radius-input)] border-2 border-danger-ink bg-rose/40 p-4 text-sm font-semibold text-danger-ink">
-              {serverError}
+              <p>{serverError}</p>
+              {/not confirmed/i.test(serverError) && EMAIL_RE.test(email.trim()) && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={async () => {
+                    setResending(true);
+                    setServerError(null);
+                    try {
+                      await resendConfirmation(email.trim());
+                      setNotice('Confirmation email sent. Check your inbox.');
+                    } catch (err) {
+                      setServerError(err instanceof Error ? err.message : 'Could not resend confirmation email.');
+                    } finally {
+                      setResending(false);
+                    }
+                  }}
+                  className="mt-2 inline-block underline font-bold hover:opacity-80 disabled:opacity-50"
+                >
+                  {resending ? 'Sending…' : 'Resend confirmation email'}
+                </button>
+              )}
             </div>
           )}
           {notice && (

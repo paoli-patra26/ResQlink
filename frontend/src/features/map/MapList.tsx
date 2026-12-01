@@ -41,7 +41,7 @@ export function MapList({ items, loading, onSelect, selectedKey, source }: { ite
                     className={cn('flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-peach/60', i.key === selectedKey && 'bg-peach')}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">{i.layer === 'incidents' ? `${i.data.caseId} · ${i.data.animalType}` : i.title}</span>
+                      <span className="block truncate font-bold">{i.layer === 'incidents' ? `${i.data.displayId ?? i.data.caseId} · ${i.data.title ?? i.data.animalType}` : i.title}</span>
                       <span className="block truncate text-sm text-ink-muted">
                         {i.locality}
                         {i.approximate ? ' · approximate area' : ''}

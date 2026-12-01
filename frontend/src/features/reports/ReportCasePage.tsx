@@ -90,7 +90,7 @@ export default function ReportCasePage() {
       <header className="mt-3 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="label-caps text-ink-muted">Report · case management</p>
-          <h1 className="mt-1 font-mono text-3xl font-bold tracking-tight md:text-4xl">{i.caseId}</h1>
+          <h1 className="mt-1 font-mono text-3xl font-bold tracking-tight md:text-4xl">{i.displayId ?? i.caseId}</h1>
           <p className="mt-1 text-ink-muted">
             {INCIDENT_CATEGORY[i.category].label} · {animalLabel(i.animalType)}
             {i.animalCount > 1 ? ` × ${i.animalCount}` : ''} · {i.location.locality} · reported {timeAgo(i.reportedAt)}
@@ -409,7 +409,7 @@ function DuplicatesTab({ i }: { i: Incident }) {
           <Card key={c.incident.caseId} className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
               <p className="font-bold">
-                Possible match: <span className="font-mono">{c.incident.caseId}</span>
+                Possible match: <span className="font-mono">{c.incident.displayId ?? c.incident.caseId}</span>
               </p>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold">Similarity {Math.round(c.similarity * 100)}%</span>
@@ -423,7 +423,7 @@ function DuplicatesTab({ i }: { i: Incident }) {
                 <div key={x.caseId} className={cn('p-5', n === 0 && 'border-b border-line md:border-r md:border-b-0')}>
                   <p className="label-caps text-ink-muted">{n === 0 ? 'This case' : 'Other report'}</p>
                   <Photo photo={x.photos[0]} className="mt-2 aspect-[4/3] rounded-xl border-2 border-ink" sizes="360px" />
-                  <p className="mt-2 font-mono text-sm font-bold">{x.caseId}</p>
+                  <p className="mt-2 font-mono text-sm font-bold">{x.displayId ?? x.caseId}</p>
                   <p className="mt-1 text-sm">{x.description}</p>
                   <p className="mt-2 text-xs text-ink-muted">
                     {animalLabel(x.animalType)} · {INCIDENT_CATEGORY[x.category].label} · {x.location.locality} · {dateTime(x.reportedAt)}

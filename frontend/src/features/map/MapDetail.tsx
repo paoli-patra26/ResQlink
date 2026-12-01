@@ -4,7 +4,7 @@ import { animalLabel, COMMUNITY_CATEGORY, FACILITY_TYPE, INCIDENT_CATEGORY } fro
 import { LAYER_BY_ID } from '@/config/mapLayers';
 import { timeAgo, dateOnly } from '@/lib/format';
 import { Photo } from '@/components/ui/Photo';
-import { ApproxBadge, Badge, SeverityBadge, StatusBadge, VerifiedBadge } from '@/components/ui/Badge';
+import { ApproxBadge, Badge, SeverityBadge, StatusBadge, VerifiedBadge, OriginTag } from '@/components/ui/Badge';
 import { ButtonLink } from '@/components/ui/Button';
 import { markerSvg } from '@/components/map/markers';
 import type { MapItem } from './useMapItems';
@@ -56,7 +56,7 @@ function renderBody(item: MapItem, canSeeExact: boolean, isRescuer: boolean) {
           <h2 className="mt-3 font-sans text-xl font-extrabold">{INCIDENT_CATEGORY[i.category].label}</h2>
           <p className="text-sm text-ink-muted">
             {animalLabel(i.animalType)}
-            {i.animalCount > 1 ? ` × ${i.animalCount}` : ''} · <span className="font-bold text-ink">{i.caseId}</span>
+            {i.animalCount > 1 ? ` × ${i.animalCount}` : ''} · <span className="font-bold text-ink">{i.displayId ?? i.caseId}</span> <OriginTag origin={i.origin} className="align-middle" />
           </p>
           <p className="mt-3 text-[15px] leading-relaxed">{i.description}</p>
           <Loc locality={i.location.locality} approximate={i.location.approximate} landmark={canSeeExact ? i.location.landmark : undefined} blurred={!canSeeExact} />
@@ -196,7 +196,7 @@ function renderBody(item: MapItem, canSeeExact: boolean, isRescuer: boolean) {
         <>
           <Photo photo={l.photos[0]} className="aspect-[4/3] rounded-2xl" sizes="380px" />
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <Badge tone={l.kind === 'lost' ? 'danger' : 'ok'}>{l.kind === 'lost' ? 'Lost' : 'Found'}</Badge>
+            <Badge tone={l.kind === 'lost' ? 'danger' : l.kind === 'abandoned' ? 'warn' : 'ok'}>{l.kind === 'lost' ? 'Lost' : l.kind === 'abandoned' ? 'Abandoned' : 'Found'}</Badge>
             <Badge>{animalLabel(l.animalType)}</Badge>
           </div>
           <h2 className="mt-2 font-sans text-xl font-extrabold">{l.name ?? `${l.colour} ${l.animalType}`}</h2>

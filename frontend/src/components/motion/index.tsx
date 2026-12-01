@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react';
-import { Pause, Play } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { PawPrint } from '@/design/paws';
 
@@ -89,8 +88,8 @@ export function MagneticCard({ children, className, strength = 6 }: { children: 
 }
 
 /**
- * Seamless marquee strip. Pauses on hover/focus, has a visible pause button (WCAG 2.2.2),
- * and stops under reduced motion. Screen readers get one readable copy.
+ * Seamless marquee strip. Pauses on hover/focus and stops completely under reduced motion
+ * (WCAG 2.2.2 alternative: no visible pause button by product decision). Screen readers get one readable copy.
  */
 export function Marquee({
   words,
@@ -107,7 +106,6 @@ export function Marquee({
   size?: 'lg' | 'sm';
   className?: string;
 }) {
-  const [paused, setPaused] = useState(false);
   const reduce = useReducedMotion();
   const styles = {
     butter: 'bg-butter text-ink border-y-2 border-ink',
@@ -129,30 +127,16 @@ export function Marquee({
       ))}
     </div>
   );
-  const stopped = paused || reduce;
   return (
     <div className={cn('group relative overflow-hidden', styles, className)}>
       <p className="sr-only">{words.join(', ')}</p>
       <div
         className={cn('flex w-max', text, sizeCls, !reduce && (reverse ? 'animate-marquee-reverse' : 'animate-marquee'), 'group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused]')}
-        style={{ ['--marquee-duration' as string]: `${duration}s`, animationPlayState: stopped ? 'paused' : undefined }}
+        style={{ ['--marquee-duration' as string]: `${duration}s`, animationPlayState: reduce ? 'paused' : undefined }}
       >
         {run}
         {run}
       </div>
-      {!reduce && (
-        <button
-          type="button"
-          onClick={() => setPaused((p) => !p)}
-          aria-label={paused ? 'Play scrolling text' : 'Pause scrolling text'}
-          className={cn(
-            'absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full border-2 shadow-sm transition-opacity',
-            variant === 'ink' ? 'border-bg/60 bg-ink text-bg' : 'border-ink bg-surface text-ink',
-          )}
-        >
-          {paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
-        </button>
-      )}
     </div>
   );
 }

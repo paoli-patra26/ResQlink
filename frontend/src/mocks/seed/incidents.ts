@@ -22,6 +22,7 @@ const S: Seed[] = [
 ];
 
 const TITLES: Record<IncidentStatus, string> = {
+  unknown: 'Imported report',
   received: 'Report received',
   assessment_pending: 'Sent for AI-assisted assessment',
   reviewed: 'Priority reviewed by a rescuer',

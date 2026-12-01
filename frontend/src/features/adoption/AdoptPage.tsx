@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { MapPin } from 'lucide-react';
 import { useAdoptions } from '@/services/queries';
 import { ACTIVE_ANIMALS, animalLabel } from '@/config/status';
-import { DemoBadge } from '@/components/ui/Badge';
+import { DemoBadge, OriginTag } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Card';
 import { ClearChip, Segmented } from '@/components/ui/Controls';
@@ -157,6 +157,7 @@ function AdoptionCard({ listing: l }: { listing: AdoptionListing }) {
       </div>
       <div className="flex flex-1 flex-col border-t-2 border-ink p-5">
         <h2 className="text-3xl font-semibold">{displayName(l)}</h2>
+        <OriginTag origin={l.origin} />
         <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-muted">
           <span>{l.ageLabel}</span>
           <span aria-hidden>·</span>

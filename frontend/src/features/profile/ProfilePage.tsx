@@ -82,7 +82,7 @@ export default function ProfilePage() {
                 Open Reports
               </ButtonLink>
             </Card>
-          ) : user.role === 'rescuer' ? (
+          ) : user.role === 'rescuer' || user.verification ? (
             <MyApplication userId={user.id} />
           ) : (
             <BecomeRescuer />
@@ -196,7 +196,7 @@ function ReportRow({ incident: r }: { incident: Incident }) {
     >
       <Photo photo={r.photos[0]} className="size-20 shrink-0 rounded-xl border border-line sm:size-24" sizes="96px" />
       <div className="min-w-0 flex-1">
-        <p className="font-mono text-sm font-bold tracking-tight">{r.caseId}</p>
+        <p className="font-mono text-sm font-bold tracking-tight">{r.displayId ?? r.caseId}</p>
         <p className="mt-0.5 truncate font-bold">
           {INCIDENT_CATEGORY[r.category].label} · {r.animalCount > 1 ? `${r.animalCount} × ` : ''}
           {animalLabel(r.animalType)}

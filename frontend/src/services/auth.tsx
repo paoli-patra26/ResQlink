@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { supabase as sharedClient } from './api/supabase';
+import { me as fetchMe } from './api/live';
 import type { CurrentUser, Role } from '@/types/domain';
 import { env } from '@/config/env';
 import { setTokenGetter } from './http';
@@ -45,7 +47,8 @@ interface AuthState {
   loading: boolean;
   isDemo: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, name: string) => Promise<void>;
+  signUp: (email: string, password: string, name: string) => Promise<{ needsEmailConfirmation: boolean }>;
+  resendConfirmation: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Demo only. */
   switchPersona: (p: PersonaKey) => void;
@@ -57,11 +60,41 @@ interface AuthState {
   can: (role: Role | Role[]) => boolean;
 }
 
+/** Turn Supabase Auth errors into clear, actionable messages for users. */
+function formatAuthError(err: { message?: string; code?: string; status?: number }): Error {
+  const code = err.code ?? '';
+  const msg = err.message ?? '';
+  if (code === 'over_email_send_rate_limit' || err.status === 429 || /rate limit/i.test(msg)) {
+    return new Error(
+      'Too many confirmation emails were sent recently (Supabase email rate limit reached). Please wait a few minutes and try again, or ask an administrator to configure custom SMTP in Supabase Auth settings.',
+    );
+  }
+  if (code === 'user_already_exists' || /already registered/i.test(msg)) {
+    return new Error('An account with this email already exists. Try signing in instead.');
+  }
+  if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) {
+    return new Error('Incorrect email or password. Please check your credentials and try again.');
+  }
+  if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) {
+    return new Error('Please confirm your email address using the link sent to your inbox before signing in.');
+  }
+  if (code === 'weak_password') {
+    return new Error('Password is too weak. Use at least 8 characters.');
+  }
+  if (code === 'signup_disabled') {
+    return new Error('New account registration is currently disabled.');
+  }
+  return new Error(msg || 'Authentication failed. Please try again.');
+}
+
 const Ctx = createContext<AuthState | null>(null);
-let supabase: SupabaseClient | null = null;
-if (env.authIsLive) supabase = createClient(env.supabaseUrl, env.supabaseAnonKey);
+const supabase: SupabaseClient | null = sharedClient;
 
 const PERSONA_KEY = 'resqlink.demo.persona';
+
+/** Ask the provider to re-read the server's view of the user (role, verification) after a change. */
+const refreshListeners = new Set<() => void>();
+export const requestAuthRefresh = () => refreshListeners.forEach((l) => l());
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const isDemo = !supabase;
@@ -79,7 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => (isDemo ? onDemoChange(() => setDemoTick((t) => t + 1)) : undefined), [isDemo]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const user = useMemo(() => (isDemo ? withDemoVerification(DEMO_PERSONAS[persona]) : liveUser), [isDemo, persona, liveUser, demoTick]);
-  setDemoActor(isDemo ? user : null);
+  // Demo records stay workable for real users too (labelled as demo); real records are checked by the server.
+  setDemoActor(user);
 
   useEffect(() => {
     if (!supabase) return;
@@ -90,19 +124,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ? {
             id: s.user.id,
             email: s.user.email,
-            name: (s.user.user_metadata?.name as string) || s.user.email || 'Member',
-            role: ((s.user.app_metadata?.role as Role) || 'user') as Role,
-            // ASSUMED claim; the backend is the authority. Without it a rescuer is treated as unverified.
-            verification: s.user.app_metadata?.verification as CurrentUser['verification'],
-            rescuerId: s.user.app_metadata?.rescuer_id as string | undefined,
+            name: (s.user.user_metadata?.display_name as string) || (s.user.user_metadata?.name as string) || s.user.email || 'Member',
+            role: 'user' as Role, // replaced by GET /api/me
+
           }
         : null;
-    sb.auth.getSession().then(({ data }) => {
-      setUser(toUser(data.session));
+    // The server decides role and verification (GET /api/me); the session only says who is signed in.
+    const resolve = async (s: Parameters<typeof toUser>[0]) => {
+      const base = toUser(s);
+      if (!base || !env.apiBaseUrl) return base;
+      try {
+        const m = await fetchMe();
+        return { ...base, ...m, name: m.name || base.name, role: m.role ?? 'user' } as CurrentUser;
+      } catch {
+        return { ...base, role: 'user' as Role, verification: undefined }; // API down: least privilege
+      }
+    };
+    sb.auth.getSession().then(async ({ data }) => {
+      setUser(await resolve(data.session));
       setLoading(false);
     });
-    const { data } = sb.auth.onAuthStateChange((_e, s) => setUser(toUser(s)));
-    return () => data.subscription.unsubscribe();
+    const onRefresh = () => void sb.auth.getSession().then(async ({ data }) => setUser(await resolve(data.session)));
+    refreshListeners.add(onRefresh);
+    const { data } = sb.auth.onAuthStateChange((_e, s) => {
+      // Defer out of the auth callback (supabase-js recommendation), then resolve the role.
+      setTimeout(() => void resolve(s).then(setUser), 0);
+    });
+    return () => {
+      data.subscription.unsubscribe();
+      refreshListeners.delete(onRefresh);
+    };
   }, []);
 
   const value = useMemo<AuthState>(
@@ -113,12 +164,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async signIn(email, password) {
         if (!supabase) throw new Error('Sign-in is not configured. Use a demo persona.');
         const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        if (error) throw formatAuthError(error);
       },
       async signUp(email, password, name) {
         if (!supabase) throw new Error('Sign-up is not configured. Use a demo persona.');
-        const { error } = await supabase.auth.signUp({ email, password, options: { data: { name } } });
-        if (error) throw error;
+        const emailRedirectTo = typeof window !== 'undefined' ? `${window.location.origin}/signin` : undefined;
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { display_name: name, name },
+            emailRedirectTo,
+          },
+        });
+        if (error) throw formatAuthError(error);
+        // When email confirmation is enabled, Supabase returns a user with empty identities for duplicate emails.
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          throw new Error('An account with this email already exists. Try signing in instead.');
+        }
+        return { needsEmailConfirmation: !data.session };
+      },
+      async resendConfirmation(email) {
+        if (!supabase) throw new Error('Sign-up is not configured. Use a demo persona.');
+        const emailRedirectTo = typeof window !== 'undefined' ? `${window.location.origin}/signin` : undefined;
+        const { error } = await supabase.auth.resend({
+          type: 'signup',
+          email,
+          options: { emailRedirectTo },
+        });
+        if (error) throw formatAuthError(error);
       },
       async signOut() {
         if (supabase) await supabase.auth.signOut();

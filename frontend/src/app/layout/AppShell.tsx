@@ -6,9 +6,8 @@ import { Bell, ChevronDown, FlaskConical, HeartHandshake, Home, LayoutGrid, LogO
 import { cn } from '@/lib/cn';
 import { Logo, PawPrint } from '@/design/paws';
 import { useAuth, PERSONA_LABEL, type PersonaKey } from '@/services/auth';
-import { ThemeToggle } from '@/theme/ThemeToggle';
 import { DogLoader } from '@/components/dog/DogLoader';
-import { useDemoSync, useNotifications } from '@/services/queries';
+import { useDemoSync, useNotifications, useRealtimeNotifications } from '@/services/queries';
 import { env } from '@/config/env';
 import { resetDemo } from '@/mocks/store';
 import { allCredits } from '@/mocks/photos';
@@ -25,6 +24,8 @@ const NAV = [
 
 export function AppShell() {
   useDemoSync();
+  const { user, isDemo } = useAuth();
+  useRealtimeNotifications(isDemo ? undefined : user?.id);
   const { pathname } = useLocation();
   const fullBleed = pathname.startsWith('/map');
   return (
@@ -130,7 +131,6 @@ function TopNav() {
               <span className="sr-only hidden lg:inline xl:hidden">Report an animal</span>
             </ButtonLink>
           )}
-          <ThemeToggle className="hidden sm:inline-flex" />
           {user && <NotificationBell />}
           {user ? (
             <Dropdown.Root>
@@ -174,9 +174,6 @@ function TopNav() {
               </li>
             ))}
           </ul>
-          <div className="wrap flex items-center justify-between border-t border-line py-3 sm:hidden">
-            <ThemeToggle showLabel />
-          </div>
         </nav>
       )}
     </header>
@@ -253,7 +250,7 @@ function MobileTabBar() {
 function Footer() {
   const credits = allCredits();
   return (
-    <footer className="band-inverse mt-16 border-t-2 border-ink bg-ink text-bg">
+    <footer className="mt-16 border-t-2 border-ink bg-ink text-bg">
       <div className="wrap grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <Logo />
@@ -262,7 +259,7 @@ function Footer() {
             <PawPrint className="size-4 text-apricot" /> In an emergency, report first. Every minute counts.
           </p>
         </div>
-        <FooterCol title="Help now" links={[['/report', 'Report an animal'], ['/map', 'Rescue map'], ['/community', 'Community help'], ['/community?tab=lost-found', 'Lost & found']]} />
+        <FooterCol title="Help now" links={[['/report', 'Report an animal'], ['/map', 'Rescue map'], ['/community', 'Community help'], ['/community?tab=lost-found', 'Lost / Abandoned']]} />
         <FooterCol title="Get involved" links={[['/adopt', 'Adopt or foster'], ['/rescuers', 'Rescuers & volunteers'], ['/facilities', 'Vets & shelters'], ['/support', 'Support a campaign']]} />
       </div>
       {credits.length > 0 && (

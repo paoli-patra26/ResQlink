@@ -34,6 +34,14 @@ export const LOCALITIES: Locality[] = [
   { name: 'Kengeri', lat: 12.9081, lng: 77.4824 },
   { name: 'Bannerghatta Road', lat: 12.888, lng: 77.597 },
   { name: 'KR Puram', lat: 13.0076, lng: 77.695 },
+  // Areas named in imported reports (approximate centres; used only for dashed approximate areas)
+  { name: 'Ramamurthy Nagar', lat: 13.012, lng: 77.6778 },
+  { name: 'Kasavanahalli', lat: 12.8978, lng: 77.6745 },
+  { name: 'Kasturi Nagar', lat: 13.0015, lng: 77.6512 },
+  { name: 'Kalyan Nagar', lat: 13.028, lng: 77.64 },
+  { name: 'Dasarahalli', lat: 13.0433, lng: 77.5126 },
+  { name: 'Begur', lat: 12.8763, lng: 77.6247 },
+  { name: 'Hosakote', lat: 13.0707, lng: 77.7982 },
   { name: 'Banaswadi', lat: 13.0104, lng: 77.6482 },
   { name: 'Hennur', lat: 13.0358, lng: 77.6431 },
 ];

@@ -4,7 +4,7 @@ import { MapPin, MessageCircle, Plus } from 'lucide-react';
 import { useCommunityPosts } from '@/services/queries';
 import { COMMUNITY_CATEGORY } from '@/config/status';
 import { timeAgo } from '@/lib/format';
-import { DemoBadge } from '@/components/ui/Badge';
+import { DemoBadge, OriginTag } from '@/components/ui/Badge';
 import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/Button';
 import { ClearChip, Segmented } from '@/components/ui/Controls';
@@ -146,6 +146,7 @@ function PostCard({ post }: { post: CommunityPost }) {
         <PostStatusBadge status={post.status} />
       </div>
       <h3 className={cn('mt-5 text-[22px] leading-tight font-semibold decoration-apricot decoration-2 underline-offset-4 group-hover:underline', done && 'text-ink-muted')}>{post.title}</h3>
+      <OriginTag origin={post.origin} className="mt-1" />
       <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-ink-muted">{post.body}</p>
       <div className="mt-auto flex items-center gap-3 border-t border-dashed border-ink/20 pt-4 text-sm">
         <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-bg font-display text-xs font-semibold italic" aria-hidden>

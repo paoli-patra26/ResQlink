@@ -5,14 +5,21 @@ import { ANIMAL_TYPE, animalLabel } from '@/config/status';
 import { cn } from '@/lib/cn';
 import type { LostFoundListing } from '@/types/domain';
 
-/** Lost = rose fill, Found = pistachio fill. Always ink text. */
+/** One place for the three kinds, so they are never blurred into one status. */
+export const LF_KIND: Record<LostFoundListing['kind'], { label: string; fill: string; dateLabel: string; titleNoun: string; hint: string }> = {
+  lost: { label: 'Lost', fill: 'bg-rose', dateLabel: 'Missing since', titleNoun: 'Missing', hint: 'An owner is looking for their pet' },
+  found: { label: 'Found', fill: 'bg-pistachio', dateLabel: 'Found on', titleNoun: 'Found', hint: 'Someone found a pet that may have a home' },
+  abandoned: { label: 'Abandoned', fill: 'bg-butter', dateLabel: 'Seen abandoned on', titleNoun: 'Abandoned', hint: 'An animal left behind that needs a safe place' },
+};
+
+/** Lost = rose, Found = pistachio, Abandoned = butter. Always ink text, always a word (never colour alone). */
 export function KindBadge({ kind, className }: { kind: LostFoundListing['kind']; className?: string }) {
-  return (
-    <Badge className={cn('border-2 border-ink text-ink', kind === 'lost' ? 'bg-rose' : 'bg-pistachio', className)}>
-      {kind === 'lost' ? 'Lost' : 'Found'}
-    </Badge>
-  );
+  const k = LF_KIND[kind] ?? LF_KIND.found;
+  return <Badge className={cn('border-2 border-ink text-ink', k.fill, className)}>{k.label}</Badge>;
 }
+
+/** Which kinds a listing should be compared with when looking for matches. */
+export const matchKinds = (kind: LostFoundListing['kind']): LostFoundListing['kind'][] => (kind === 'lost' ? ['found', 'abandoned'] : ['lost']);
 
 export function ListingStatusBadge({ status, className }: { status: LostFoundListing['status']; className?: string }) {
   if (status === 'reunited')
@@ -33,7 +40,7 @@ export function animalNoun(t: string | undefined) {
 
 export function listingTitle(l: LostFoundListing) {
   if (l.name) return l.name;
-  return l.kind === 'found' ? `Found ${animalNoun(l.animalType)}` : `Missing ${animalNoun(l.animalType)}`;
+  return `${(LF_KIND[l.kind] ?? LF_KIND.found).titleNoun} ${animalNoun(l.animalType)}`;
 }
 
 const SHAPES = {
@@ -64,7 +71,7 @@ export function ListingFrame({
   const photo = l.photos[photoIndex] ?? l.photos[0];
   const [failed, setFailed] = useState<string | null>(null);
   const showPhoto = photo && failed !== photo.url;
-  const ground = l.kind === 'lost' ? 'bg-rose' : 'bg-pistachio';
+  const ground = (LF_KIND[l.kind] ?? LF_KIND.found).fill;
   const s = SHAPES[shape];
   return (
     <div className={cn('relative overflow-hidden border-2 border-ink', s, !showPhoto && ground, className)}>

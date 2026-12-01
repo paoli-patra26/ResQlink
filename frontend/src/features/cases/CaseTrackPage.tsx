@@ -65,7 +65,7 @@ export default function CaseTrackPage() {
         <div>
           <SectionLabel>Case tracking</SectionLabel>
           <h1 className="mt-2 text-4xl font-semibold md:text-5xl">
-            <span className="font-mono text-[0.8em] tracking-tight">{i.caseId}</span>
+            <span className="font-mono text-[0.8em] tracking-tight">{i.displayId ?? i.caseId}</span>
           </h1>
           <p className="mt-2 text-lg text-ink-muted">
             {INCIDENT_CATEGORY[i.category].label} · {animalLabel(i.animalType)}

@@ -18,6 +18,12 @@ interface Base {
   lat: number;
   lng: number;
   approximate: boolean;
+  /** No reliable map position: listed, never drawn. */
+  unlocated: boolean;
+  /** Uncertainty radius for approximate areas (metres). */
+  radiusM?: number;
+  /** Real Supabase record or retained demo record. */
+  origin?: 'supabase' | 'demo';
   title: string;
   subtitle: string;
   locality: string;
@@ -58,32 +64,35 @@ export function useMapItems(filters: MapFilters, viewer: { canSeeExact: boolean;
         lat: exact ? i.location.lat : blur(i.location.lat),
         lng: exact ? i.location.lng : blur(i.location.lng),
         approximate: i.location.approximate,
-        title: `${INCIDENT_STATUS[i.status].label} · ${i.animalType}`,
-        subtitle: i.caseId,
+        unlocated: i.location.precision === 'unavailable',
+        radiusM: i.location.radiusM,
+        origin: i.origin,
+        title: i.title ?? `${INCIDENT_STATUS[i.status].label} · ${i.animalType}`,
+        subtitle: i.displayId ?? i.caseId,
         locality: i.location.locality,
         severity: i.severity,
-        searchText: `${i.caseId} ${i.location.locality} ${i.animalType} ${i.category} ${i.description}`,
+        searchText: `${i.caseId} ${i.displayId ?? ''} ${i.title ?? ''} ${i.location.locality} ${i.animalType} ${i.category} ${i.description}`,
       });
     }
     for (const p of com.data?.data ?? []) {
       if (!p.location || p.status === 'closed') continue;
-      out.push({ key: `com:${p.id}`, layer: 'community', data: p, lat: p.location.lat, lng: p.location.lng, approximate: p.location.approximate, title: p.title, subtitle: p.status, locality: p.location.locality, searchText: `${p.title} ${p.location.locality}` });
+      out.push({ key: `com:${p.id}`, layer: 'community', data: p, lat: p.location.lat, lng: p.location.lng, approximate: p.location.approximate, unlocated: p.location.precision === 'unavailable', radiusM: p.location.radiusM, origin: p.origin, title: p.title, subtitle: p.status, locality: p.location.locality, searchText: `${p.title} ${p.location.locality}` });
     }
     for (const a of ado.data?.data ?? []) {
       if (!a.location || a.status === 'adopted') continue;
       if (filters.animals.length && !filters.animals.includes(a.animalType)) continue;
-      out.push({ key: `ado:${a.id}`, layer: 'adoption', data: a, lat: a.location.lat, lng: a.location.lng, approximate: true, title: a.name ?? 'Unnamed', subtitle: `${a.listingType} · ${a.ageLabel}`, locality: a.locality, searchText: `${a.name} ${a.locality} ${a.animalType}` });
+      out.push({ key: `ado:${a.id}`, layer: 'adoption', data: a, lat: a.location.lat, lng: a.location.lng, approximate: true, unlocated: a.location.precision === 'unavailable', radiusM: a.location.radiusM, origin: a.origin, title: a.name ?? 'Unnamed', subtitle: `${a.listingType} · ${a.ageLabel}`, locality: a.locality, searchText: `${a.name} ${a.locality} ${a.animalType}` });
     }
     for (const f of fac.data?.data ?? []) {
-      out.push({ key: `fac:${f.id}`, layer: 'facilities', data: f, lat: f.location.lat, lng: f.location.lng, approximate: false, title: f.name, subtitle: f.type, locality: f.locality, searchText: `${f.name} ${f.locality} ${f.services.join(' ')}` });
+      out.push({ key: `fac:${f.id}`, layer: 'facilities', data: f, lat: f.location.lat, lng: f.location.lng, approximate: f.location.approximate, unlocated: f.location.precision === 'unavailable', radiusM: f.location.radiusM, origin: f.origin, title: f.name, subtitle: f.type, locality: f.locality, searchText: `${f.name} ${f.locality} ${f.services.join(' ')}` });
     }
     for (const r of res.data?.data ?? []) {
-      out.push({ key: `res:${r.id}`, layer: 'rescuers', data: r, lat: r.area.lat, lng: r.area.lng, approximate: true, title: r.displayName, subtitle: r.availability, locality: r.locality, searchText: `${r.displayName} ${r.locality} ${r.skills.join(' ')}` });
+      out.push({ key: `res:${r.id}`, layer: 'rescuers', data: r, lat: r.area.lat, lng: r.area.lng, approximate: true, unlocated: r.area.precision === 'unavailable', radiusM: r.area.radiusM, origin: r.origin, title: r.displayName, subtitle: r.availability, locality: r.locality, searchText: `${r.displayName} ${r.locality} ${r.skills.join(' ')}` });
     }
     for (const l of lf.data?.data ?? []) {
       if (l.status !== 'active') continue;
       if (filters.animals.length && !filters.animals.includes(l.animalType)) continue;
-      out.push({ key: `lf:${l.id}`, layer: 'lostFound', data: l, lat: l.location.lat, lng: l.location.lng, approximate: true, title: `${l.kind === 'lost' ? 'Lost' : 'Found'}: ${l.name ?? l.colour}`, subtitle: l.animalType, locality: l.location.locality, searchText: `${l.name ?? ''} ${l.colour} ${l.location.locality} ${l.animalType}` });
+      out.push({ key: `lf:${l.id}`, layer: 'lostFound', data: l, lat: l.location.lat, lng: l.location.lng, approximate: true, unlocated: l.location.precision === 'unavailable', radiusM: l.location.radiusM, origin: l.origin, title: `${l.kind === 'abandoned' ? 'Abandoned' : l.kind === 'lost' ? 'Lost' : 'Found'}: ${l.name ?? l.colour}`, subtitle: l.animalType, locality: l.location.locality, searchText: `${l.name ?? ''} ${l.colour} ${l.location.locality} ${l.animalType}` });
     }
     const q = filters.q.trim().toLowerCase();
     return q ? out.filter((o) => o.searchText.toLowerCase().includes(q)) : out;
@@ -93,7 +102,7 @@ export function useMapItems(filters: MapFilters, viewer: { canSeeExact: boolean;
   const loading = Object.values(queries).some((q) => q.isLoading);
   const errors = (Object.entries(queries) as [LayerId, (typeof queries)[LayerId]][]).filter(([, q]) => q.isError).map(([k]) => k);
   const sources = Object.values(queries).map((q) => q.data?.source).filter(Boolean) as Source[];
-  const source: Source | undefined = sources.includes('mock') ? 'mock' : sources.length ? 'live' : undefined;
+  const source: Source | undefined = sources.includes('mixed') || (sources.includes('mock') && sources.includes('live')) ? 'mixed' : sources.includes('mock') ? 'mock' : sources.length ? 'live' : undefined;
   const refetchAll = () => Object.values(queries).forEach((q) => q.refetch());
   return { items, loading, errors, source, refetchAll };
 }

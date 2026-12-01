@@ -7,7 +7,7 @@ import { SectionLabel } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/States';
 import { useStats } from '@/services/queries';
 import { number } from '@/lib/format';
-import { DogHero } from '@/components/dog/DogHero';
+import { HeroArt } from './HeroArt';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
@@ -69,7 +69,7 @@ export function Hero() {
           </motion.div>
         </div>
         <motion.div className="relative" {...enter(0.08)}>
-          <DogHero />
+          <HeroArt />
         </motion.div>
       </div>
     </section>
