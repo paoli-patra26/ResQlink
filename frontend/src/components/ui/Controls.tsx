@@ -1,0 +1,168 @@
+import type { ReactNode } from 'react';
+import * as Switch from '@radix-ui/react-switch';
+import { motion } from 'motion/react';
+import { Check, X } from 'lucide-react';
+import { cn } from '@/lib/cn';
+
+/** Filter chip (toggle button). */
+export function Chip({
+  selected,
+  onClick,
+  children,
+  icon,
+  count,
+  className,
+}: {
+  selected?: boolean;
+  onClick?: () => void;
+  children: ReactNode;
+  icon?: ReactNode;
+  count?: number;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-bold transition-all duration-150',
+        selected ? 'border-ink bg-ink text-bg' : 'border-ink/25 bg-surface text-ink hover:border-ink',
+        className,
+      )}
+    >
+      {selected ? <Check className="size-3.5" aria-hidden /> : icon}
+      {children}
+      {count !== undefined && <span className={cn('rounded-full px-1.5 text-xs', selected ? 'bg-bg/20' : 'bg-ink/8')}>{count}</span>}
+    </button>
+  );
+}
+
+export function ClearChip({ onClick, children = 'Clear filters' }: { onClick: () => void; children?: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-bold text-ink-muted underline-offset-2 hover:text-ink hover:underline">
+      <X className="size-3.5" aria-hidden />
+      {children}
+    </button>
+  );
+}
+
+/** Segmented control with an animated thumb. */
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+  className,
+  size = 'md',
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: ReactNode; icon?: ReactNode }[];
+  label: string;
+  className?: string;
+  size?: 'sm' | 'md';
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex rounded-full border-2 border-ink bg-surface p-1', className)}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.value)}
+            className={cn('relative inline-flex items-center gap-1.5 rounded-full font-bold transition-colors', size === 'sm' ? 'h-9 px-3 text-xs' : 'h-10 px-4 text-sm', active ? 'text-bg' : 'text-ink hover:bg-ink/6')}
+          >
+            {active && <motion.span layoutId={`seg-${label}`} className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              {o.icon}
+              {o.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Accessible switch with clear on/off states (Radix). */
+export function Toggle({
+  checked,
+  onCheckedChange,
+  label,
+  description,
+  id,
+  swatch,
+}: {
+  checked: boolean;
+  onCheckedChange: (v: boolean) => void;
+  label: ReactNode;
+  description?: ReactNode;
+  id: string;
+  swatch?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <label htmlFor={id} className="flex min-w-0 cursor-pointer items-center gap-2.5">
+        {swatch}
+        <span className="min-w-0">
+          <span className="block text-sm font-bold">{label}</span>
+          {description && <span className="block text-xs text-ink-muted">{description}</span>}
+        </span>
+      </label>
+      <Switch.Root
+        id={id}
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+        className="relative h-7 w-12 shrink-0 rounded-full border-2 border-ink bg-surface transition-colors data-[state=checked]:bg-ink"
+      >
+        <Switch.Thumb className="block size-5 translate-x-0.5 rounded-full border-2 border-ink bg-apricot transition-transform duration-200 ease-[var(--ease-out-soft)] data-[state=checked]:translate-x-[22px] data-[state=checked]:border-bg" />
+      </Switch.Root>
+    </div>
+  );
+}
+
+/** Large selectable cards used for single-choice questions (report wizard). */
+export function RadioCards<T extends string>({
+  name,
+  value,
+  onChange,
+  options,
+  columns = 2,
+  labelledBy,
+}: {
+  name: string;
+  value: T | undefined;
+  onChange: (v: T) => void;
+  options: { value: T; label: ReactNode; hint?: ReactNode; icon?: ReactNode }[];
+  columns?: 2 | 3;
+  labelledBy?: string;
+}) {
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className={cn('grid grid-cols-1 gap-3', columns === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <label
+            key={o.value}
+            className={cn(
+              'group relative flex cursor-pointer items-start gap-3 rounded-[18px] border-2 p-4 transition-all duration-150 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink',
+              active ? 'border-ink bg-peach shadow-[var(--shadow-pop)]' : 'border-ink/20 bg-surface hover:-translate-y-0.5 hover:border-ink',
+            )}
+          >
+            <input type="radio" name={name} value={o.value} checked={active} onChange={() => onChange(o.value)} className="sr-only" />
+            {o.icon && <span className={cn('grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink transition-colors', active ? 'bg-apricot' : 'bg-bg group-hover:bg-butter')}>{o.icon}</span>}
+            <span className="min-w-0">
+              <span className="block font-bold">{o.label}</span>
+              {o.hint && <span className="mt-0.5 block text-sm text-ink-muted">{o.hint}</span>}
+            </span>
+            {active && <Check className="absolute top-3 right-3 size-4" aria-hidden />}
+          </label>
+        );
+      })}
+    </div>
+  );
+}

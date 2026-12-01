@@ -1,0 +1,602 @@
+import { lazy, Suspense, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import * as Tabs from '@radix-ui/react-tabs';
+import { ArrowLeft, Bot, Check, ChevronDown, Clock, ExternalLink, Info, Link2, MapPin, Send, ShieldCheck, Sparkles, Split, Stethoscope, UserPlus, X } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { ANIMAL_TYPE, INCIDENT_CATEGORY, INCIDENT_STATUS, SEVERITY } from '@/config/status';
+import { dateTime, distance, timeAgo } from '@/lib/format';
+import type { Incident, IncidentStatus, Severity } from '@/types/domain';
+import {
+  useAssessment,
+  useDecideDuplicate,
+  useDuplicates,
+  useIncident,
+  useInviteVolunteer,
+  useNearbyVets,
+  useRequestVet,
+  useReviewAssessment,
+  useSimulateVolunteerResponse,
+  useTimeline,
+  useUpdateStatus,
+  useVetRequests,
+  useVolunteerMatches,
+} from '@/services/queries';
+import { ApproxBadge, Badge, DemoBadge, SeverityBadge, StatusBadge, VerifiedBadge } from '@/components/ui/Badge';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Select, Textarea } from '@/components/ui/Field';
+import { Photo } from '@/components/ui/Photo';
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
+import { CaseTimeline, StatusStepper, nextStatuses } from '@/features/cases/CaseParts';
+
+const MiniMap = lazy(() => import('@/features/cases/MiniMap'));
+
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'assessment', label: 'AI assessment' },
+  { id: 'duplicates', label: 'Duplicates' },
+  { id: 'volunteers', label: 'Volunteers' },
+  { id: 'vet', label: 'Vet' },
+  { id: 'timeline', label: 'Timeline' },
+] as const;
+
+export default function ConsoleCasePage() {
+  const { caseId = '' } = useParams();
+  const inc = useIncident(caseId, true);
+  const [tab, setTab] = useState<string>('overview');
+  const i = inc.data?.data;
+
+  if (inc.isLoading)
+    return (
+      <div className="wrap py-10" role="status" aria-label="Loading case">
+        <Skeleton className="h-10 w-1/2" />
+        <Skeleton className="mt-6 h-80 w-full" />
+      </div>
+    );
+  if (inc.isError || !i)
+    return (
+      <div className="wrap max-w-3xl py-12">
+        <ErrorState error={inc.error ?? new Error('Case not found')} onRetry={() => inc.refetch()} />
+      </div>
+    );
+
+  return (
+    <div className="wrap pt-6 pb-12">
+      <Link to="/console" className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline">
+        <ArrowLeft className="size-4" aria-hidden /> Rescue queue
+      </Link>
+      <header className="mt-3 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p className="label-caps text-ink-muted">Case console</p>
+          <h1 className="mt-1 font-mono text-3xl font-bold tracking-tight md:text-4xl">{i.caseId}</h1>
+          <p className="mt-1 text-ink-muted">
+            {INCIDENT_CATEGORY[i.category].label} · {ANIMAL_TYPE[i.animalType]}
+            {i.animalCount > 1 ? ` × ${i.animalCount}` : ''} · {i.location.locality} · reported {timeAgo(i.reportedAt)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={i.status} />
+          <SeverityBadge severity={i.severity} />
+          <DemoBadge source={inc.data?.source} />
+        </div>
+      </header>
+
+      <Tabs.Root value={tab} onValueChange={setTab} className="mt-6">
+        <Tabs.List aria-label="Case sections" className="-mx-4 flex gap-1 overflow-x-auto border-b-2 border-ink/10 px-4 md:mx-0 md:px-0">
+          {TABS.map((t) => (
+            <Tabs.Trigger
+              key={t.id}
+              value={t.id}
+              className="relative h-11 shrink-0 rounded-t-xl px-4 text-sm font-bold text-ink-muted transition-colors hover:text-ink data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:after:absolute data-[state=active]:after:inset-x-3 data-[state=active]:after:-bottom-0.5 data-[state=active]:after:h-1 data-[state=active]:after:rounded-full data-[state=active]:after:bg-apricot"
+            >
+              {t.label}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
+          <div className="min-w-0">
+            <Tabs.Content value="overview">
+              <Overview i={i} />
+            </Tabs.Content>
+            <Tabs.Content value="assessment">
+              <AssessmentTab caseId={i.caseId} />
+            </Tabs.Content>
+            <Tabs.Content value="duplicates">
+              <DuplicatesTab i={i} />
+            </Tabs.Content>
+            <Tabs.Content value="volunteers">
+              <VolunteersTab i={i} />
+            </Tabs.Content>
+            <Tabs.Content value="vet">
+              <VetTab i={i} />
+            </Tabs.Content>
+            <Tabs.Content value="timeline">
+              <TimelineTab caseId={i.caseId} />
+            </Tabs.Content>
+          </div>
+          <aside className="space-y-4">
+            <StatusControl i={i} />
+            <Suspense fallback={<Skeleton className="h-56 w-full" />}>
+              <MiniMap lat={i.location.lat} lng={i.location.lng} approximate={i.location.approximate} severity={i.severity} />
+            </Suspense>
+            <ButtonLink to={`/cases/${i.caseId}`} variant="ghost" className="w-full">
+              Reporter’s tracking view
+            </ButtonLink>
+          </aside>
+        </div>
+      </Tabs.Root>
+    </div>
+  );
+}
+
+/* ---------------- Overview ---------------- */
+
+function Overview({ i }: { i: Incident }) {
+  return (
+    <div className="space-y-5">
+      <Card className="p-5">
+        <StatusStepper status={i.status} />
+      </Card>
+      <div className="grid gap-5 md:grid-cols-[1fr_1fr]">
+        <div className="grid grid-cols-2 gap-2">
+          {i.photos.length ? i.photos.slice(0, 4).map((p, n) => <Photo key={p.url} photo={p} className={cn('rounded-2xl border-2 border-ink', n === 0 ? 'col-span-2 aspect-[4/3]' : 'aspect-square')} sizes="400px" />) : <div className="col-span-2 grid aspect-[4/3] place-items-center rounded-2xl border-2 border-dashed border-ink/30 text-sm text-ink-muted">No photos attached</div>}
+        </div>
+        <Card className="space-y-3 p-5">
+          <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Report</h2>
+          <p className="text-[15px] leading-relaxed">{i.description}</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="font-bold text-ink-muted">Medical help</dt>
+            <dd className="capitalize">{i.needsMedical === 'unsure' ? 'Not sure' : i.needsMedical}</dd>
+            <dt className="font-bold text-ink-muted">Animals</dt>
+            <dd>{i.animalCount}</dd>
+            <dt className="font-bold text-ink-muted">Reported</dt>
+            <dd>{dateTime(i.reportedAt)}</dd>
+            {i.occurredAt && (
+              <>
+                <dt className="font-bold text-ink-muted">Seen</dt>
+                <dd>{dateTime(i.occurredAt)}</dd>
+              </>
+            )}
+            <dt className="font-bold text-ink-muted">Location</dt>
+            <dd className="flex items-start gap-1">
+              <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              {i.location.locality}
+              {i.location.landmark ? ` · ${i.location.landmark}` : ''}
+            </dd>
+          </dl>
+          <ApproxBadge approximate={i.location.approximate} />
+          {i.assignedRescuer && (
+            <p className="flex items-center gap-1.5 text-sm">
+              <ShieldCheck className="size-4 text-ok-ink" aria-hidden /> Assigned: <strong>{i.assignedRescuer.name}</strong>
+            </p>
+          )}
+          {i.linkedCaseIds?.length ? (
+            <p className="flex items-center gap-1.5 text-sm">
+              <Link2 className="size-4" aria-hidden /> Linked reports: {i.linkedCaseIds.join(', ')}
+            </p>
+          ) : null}
+          <a href={`https://www.openstreetmap.org/directions?to=${i.location.lat}%2C${i.location.lng}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-bold underline underline-offset-2">
+            Directions <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Status control ---------------- */
+
+function StatusControl({ i }: { i: Incident }) {
+  const options = nextStatuses(i.status);
+  const [next, setNext] = useState<IncidentStatus | ''>('');
+  const [note, setNote] = useState('');
+  const m = useUpdateStatus(i.caseId);
+  return (
+    <Card className="p-4">
+      <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Update status</h2>
+      <p className="mt-1 text-sm text-ink-muted">Now: {INCIDENT_STATUS[i.status].label}</p>
+      {options.length === 0 ? (
+        <p className="mt-3 text-sm">This case is finished.</p>
+      ) : (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!next) return;
+            m.mutate({ status: next, note: note || undefined }, { onSuccess: () => { setNext(''); setNote(''); } });
+          }}
+        >
+          <label htmlFor="next-status" className="sr-only">
+            New status
+          </label>
+          <Select id="next-status" value={next} onChange={(e) => setNext(e.target.value as IncidentStatus)}>
+            <option value="">Choose the next status…</option>
+            {options.map((s) => (
+              <option key={s} value={s}>
+                {INCIDENT_STATUS[s].label}
+              </option>
+            ))}
+          </Select>
+          <label htmlFor="status-note" className="sr-only">
+            Note for the timeline
+          </label>
+          <Textarea id="status-note" className="min-h-16 text-sm" placeholder="Note for the timeline (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <Button type="submit" className="w-full" disabled={!next} loading={m.isPending}>
+            Save update
+          </Button>
+          {m.isError && <p role="alert" className="text-sm font-semibold text-danger-ink">{(m.error as Error).message}</p>}
+          {m.isSuccess && <p role="status" className="text-sm font-semibold text-ok-ink">Status updated.</p>}
+        </form>
+      )}
+    </Card>
+  );
+}
+
+/* ---------------- Feature 2: AI assessment ---------------- */
+
+function AssessmentTab({ caseId }: { caseId: string }) {
+  const q = useAssessment(caseId);
+  const review = useReviewAssessment(caseId);
+  const [adjusting, setAdjusting] = useState(false);
+  const [sev, setSev] = useState<Severity>('high');
+  const [note, setNote] = useState('');
+  const [showWhy, setShowWhy] = useState(true);
+  const a = q.data?.data;
+
+  if (q.isLoading) return <Skeleton className="h-64 w-full" />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (!a) return <EmptyState title="No assessment yet" body="The AI assessment for this case hasn’t arrived. It will appear here once the backend has analysed the report." />;
+
+  const final = a.review.finalSeverity ?? a.suggested;
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start gap-3 rounded-2xl border-2 border-dashed border-ink/40 bg-powder/40 p-4 text-sm">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <p>
+          <strong>AI suggestion, not a veterinary diagnosis.</strong> It helps prioritise the queue. A verified rescuer must confirm or adjust it.
+        </p>
+      </div>
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-4">
+            <span className={cn('grid size-16 place-items-center rounded-2xl border-2 border-ink', { critical: 'bg-rose', high: 'bg-butter', moderate: 'bg-powder', low: 'bg-pistachio' }[a.suggested])}>
+              <Bot className="size-7" aria-hidden />
+            </span>
+            <div>
+              <p className="label-caps text-ink-muted">Suggested priority</p>
+              <p className="font-display text-4xl font-semibold">{SEVERITY[a.suggested].label}</p>
+              <p className="text-sm text-ink-muted">
+                {a.confidence !== undefined ? `Confidence ${Math.round(a.confidence * 100)}% · ` : ''}
+                {a.model ?? 'model'} · {timeAgo(a.createdAt)}
+              </p>
+            </div>
+          </div>
+          <div className="text-left md:text-right">
+            <p className="label-caps text-ink-muted">Human review</p>
+            {a.review.state === 'pending' ? (
+              <Badge tone="warn" className="mt-1">Awaiting rescuer review</Badge>
+            ) : (
+              <div className="mt-1 space-y-1">
+                <Badge tone="ok" icon={<Check className="size-3.5" aria-hidden />}>
+                  {a.review.state === 'confirmed' ? 'Confirmed' : 'Adjusted'} · {SEVERITY[final].label}
+                </Badge>
+                <p className="text-xs text-ink-muted">
+                  by {a.review.by} {a.review.at ? `· ${timeAgo(a.review.at)}` : ''}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+        <button type="button" onClick={() => setShowWhy((s) => !s)} aria-expanded={showWhy} className="flex w-full items-center justify-between border-t border-line px-5 py-3 text-sm font-bold hover:bg-bg">
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="size-4" aria-hidden /> Why this priority
+          </span>
+          <ChevronDown className={cn('size-4 transition-transform', showWhy && 'rotate-180')} aria-hidden />
+        </button>
+        {showWhy && (
+          <ul className="space-y-2 border-t border-line px-5 py-4 text-[15px]">
+            {a.reasons.map((r) => (
+              <li key={r} className="flex gap-2">
+                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
+                {r}
+              </li>
+            ))}
+          </ul>
+        )}
+        {a.review.note && <p className="border-t border-line px-5 py-3 text-sm">Reviewer note: {a.review.note}</p>}
+      </Card>
+
+      {a.review.state === 'pending' && (
+        <Card className="p-5">
+          <h2 className="font-sans text-lg font-extrabold">Your review</h2>
+          {!adjusting ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button loading={review.isPending} icon={<Check className="size-4" aria-hidden />} onClick={() => review.mutate({ action: 'confirm' })}>
+                Confirm {SEVERITY[a.suggested].label.toLowerCase()} priority
+              </Button>
+              <Button variant="ghost" onClick={() => { setSev(a.suggested); setAdjusting(true); }}>
+                Adjust priority
+              </Button>
+            </div>
+          ) : (
+            <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); review.mutate({ action: 'adjust', severity: sev, note: note || undefined }); }}>
+              <fieldset>
+                <legend className="mb-2 text-sm font-bold">Set priority</legend>
+                <div className="flex flex-wrap gap-2">
+                  {(Object.keys(SEVERITY) as Severity[]).map((s) => (
+                    <label key={s} className={cn('inline-flex h-10 cursor-pointer items-center rounded-full border-2 px-4 text-sm font-bold has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ink', sev === s ? 'border-ink bg-ink text-bg' : 'border-ink/25')}>
+                      <input type="radio" name="sev" className="sr-only" checked={sev === s} onChange={() => setSev(s)} />
+                      {SEVERITY[s].label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label htmlFor="adj-note" className="text-sm font-bold">
+                Reason <span className="font-medium text-ink-muted">(optional)</span>
+              </label>
+              <Textarea id="adj-note" className="min-h-20" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Photo shows heavy bleeding" />
+              <div className="flex gap-2">
+                <Button type="submit" loading={review.isPending}>
+                  Save priority
+                </Button>
+                <Button variant="quiet" onClick={() => setAdjusting(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+          {review.isError && <p role="alert" className="mt-2 text-sm font-semibold text-danger-ink">{(review.error as Error).message}</p>}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Feature 3: duplicates ---------------- */
+
+function DuplicatesTab({ i }: { i: Incident }) {
+  const q = useDuplicates(i.caseId);
+  const decide = useDecideDuplicate(i.caseId);
+  if (q.isLoading) return <Skeleton className="h-64 w-full" />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  const list = q.data?.data ?? [];
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start gap-3 rounded-2xl border-2 border-dashed border-ink/40 bg-butter/40 p-4 text-sm">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <p>
+          These reports <strong>may</strong> describe the same animal. Nothing is merged automatically. Compare them and decide.
+        </p>
+      </div>
+      {list.length === 0 ? (
+        <EmptyState title="No likely duplicates" body="No other reports nearby look similar to this one." />
+      ) : (
+        list.map((c) => (
+          <Card key={c.incident.caseId} className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
+              <p className="font-bold">
+                Possible match: <span className="font-mono">{c.incident.caseId}</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold">Similarity {Math.round(c.similarity * 100)}%</span>
+                <span className="h-2 w-24 overflow-hidden rounded-full border border-ink bg-surface" aria-hidden>
+                  <span className="block h-full bg-apricot" style={{ width: `${c.similarity * 100}%` }} />
+                </span>
+              </div>
+            </div>
+            <div className="grid gap-0 md:grid-cols-2">
+              {[i, c.incident].map((x, n) => (
+                <div key={x.caseId} className={cn('p-5', n === 0 && 'border-b border-line md:border-r md:border-b-0')}>
+                  <p className="label-caps text-ink-muted">{n === 0 ? 'This case' : 'Other report'}</p>
+                  <Photo photo={x.photos[0]} className="mt-2 aspect-[4/3] rounded-xl border-2 border-ink" sizes="360px" />
+                  <p className="mt-2 font-mono text-sm font-bold">{x.caseId}</p>
+                  <p className="mt-1 text-sm">{x.description}</p>
+                  <p className="mt-2 text-xs text-ink-muted">
+                    {ANIMAL_TYPE[x.animalType]} · {INCIDENT_CATEGORY[x.category].label} · {x.location.locality} · {dateTime(x.reportedAt)}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-line bg-bg px-5 py-4">
+              <p className="text-sm font-bold">Why it might match</p>
+              <ul className="mt-1 flex flex-wrap gap-2">
+                {c.reasons.map((r) => (
+                  <li key={r} className="rounded-full border border-ink/25 bg-surface px-2.5 py-1 text-xs font-bold">
+                    {r}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-ink-muted">
+                {distance(c.distanceM)} apart · {Math.round(c.minutesApart)} min between reports
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {c.decision ? (
+                  <Badge tone={c.decision === 'linked' ? 'ok' : 'neutral'} icon={c.decision === 'linked' ? <Link2 className="size-3.5" /> : <Split className="size-3.5" />}>
+                    {c.decision === 'linked' ? `Linked to ${i.caseId}` : 'Marked as a separate case'}
+                  </Badge>
+                ) : (
+                  <>
+                    <Button size="sm" icon={<Link2 className="size-4" aria-hidden />} loading={decide.isPending && decide.variables?.other === c.incident.caseId && decide.variables.decision === 'linked'} onClick={() => decide.mutate({ other: c.incident.caseId, decision: 'linked' })}>
+                      Same animal: link to this case
+                    </Button>
+                    <Button size="sm" variant="ghost" icon={<Split className="size-4" aria-hidden />} onClick={() => decide.mutate({ other: c.incident.caseId, decision: 'separate' })}>
+                      Different: keep separate
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </Card>
+        ))
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Feature 4: volunteers ---------------- */
+
+function VolunteersTab({ i }: { i: Incident }) {
+  const q = useVolunteerMatches(i.caseId);
+  const invite = useInviteVolunteer(i.caseId);
+  const sim = useSimulateVolunteerResponse(i.caseId);
+  if (q.isLoading) return <Skeleton className="h-64 w-full" />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  const list = q.data?.data ?? [];
+  const isMock = q.data?.source === 'mock';
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink-muted">Ranked by distance, availability, free capacity and relevant skills. A request is not an assignment until the volunteer accepts.</p>
+      {list.length === 0 && <EmptyState title="No volunteers available" body="No verified volunteers match this case right now." />}
+      <ul className="grid gap-3 md:grid-cols-2">
+        {list.map((m) => (
+          <li key={m.rescuer.id}>
+            <Card className="flex h-full flex-col p-4">
+              <div className="flex items-start gap-3">
+                <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-pistachio font-display text-xl font-semibold">{m.rescuer.displayName.slice(0, 1)}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold">{m.rescuer.displayName}</p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <VerifiedBadge verified={m.rescuer.verified} />
+                    <Badge tone={m.rescuer.availability === 'available' ? 'ok' : m.rescuer.availability === 'busy' ? 'warn' : 'neutral'} className="capitalize">
+                      {m.rescuer.availability}
+                    </Badge>
+                  </div>
+                </div>
+                <span className="text-right">
+                  <span className="block font-display text-2xl font-semibold">{Math.round(m.score * 100)}</span>
+                  <span className="text-[10px] font-bold tracking-wider text-ink-muted uppercase">Match</span>
+                </span>
+              </div>
+              <ul className="mt-3 space-y-1 text-sm">
+                {m.reasons.map((r) => (
+                  <li key={r} className="flex gap-2">
+                    <span className="mt-2 size-1 shrink-0 rounded-full bg-ink" aria-hidden />
+                    {r}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-auto pt-4">
+                {m.invite.state === 'none' && (
+                  <Button size="sm" className="w-full" icon={<UserPlus className="size-4" aria-hidden />} loading={invite.isPending && invite.variables === m.rescuer.id} onClick={() => invite.mutate(m.rescuer.id)}>
+                    Request help
+                  </Button>
+                )}
+                {m.invite.state === 'pending' && (
+                  <div className="space-y-2">
+                    <Badge tone="warn" icon={<Clock className="size-3.5" aria-hidden />}>
+                      Request sent · waiting for reply
+                    </Badge>
+                    {isMock && (
+                      <div className="rounded-xl border border-dashed border-ink/40 p-2 text-xs">
+                        <p className="font-bold">Demo only: simulate the volunteer’s reply</p>
+                        <div className="mt-1.5 flex gap-2">
+                          <Button size="sm" variant="secondary" onClick={() => sim.mutate({ rescuerId: m.rescuer.id, accept: true })}>
+                            Accepts
+                          </Button>
+                          <Button size="sm" variant="quiet" onClick={() => sim.mutate({ rescuerId: m.rescuer.id, accept: false })}>
+                            Declines
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {m.invite.state === 'accepted' && <Badge tone="ok" icon={<Check className="size-3.5" aria-hidden />}>Accepted · assigned</Badge>}
+                {m.invite.state === 'declined' && <Badge tone="neutral" icon={<X className="size-3.5" aria-hidden />}>Declined</Badge>}
+              </div>
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ---------------- Feature 6: vet coordination ---------------- */
+
+function VetTab({ i }: { i: Incident }) {
+  const vets = useNearbyVets(i.caseId);
+  const reqs = useVetRequests(i.caseId);
+  const request = useRequestVet(i.caseId);
+  const [only24, setOnly24] = useState(i.severity === 'critical');
+  if (vets.isLoading) return <Skeleton className="h-64 w-full" />;
+  if (vets.isError) return <ErrorState error={vets.error} onRetry={() => vets.refetch()} />;
+  const requests = reqs.data?.data ?? [];
+  const list = (vets.data?.data ?? []).filter((v) => !only24 || v.emergency24h);
+  return (
+    <div className="space-y-5">
+      {requests.length > 0 && (
+        <Card className="p-4">
+          <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Coordination status</h2>
+          <ul className="mt-2 space-y-2">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <Stethoscope className="size-4" aria-hidden /> {r.facility.name}
+                </span>
+                <span className="flex items-center gap-2">
+                  <Badge tone={r.state === 'accepted' ? 'ok' : r.state === 'declined' ? 'danger' : r.state === 'sent' ? 'warn' : 'neutral'}>
+                    {r.state === 'sent' ? 'Requested · awaiting clinic' : r.state === 'no_response' ? 'No response' : r.state === 'accepted' ? 'Clinic accepted' : 'Clinic declined'}
+                  </Badge>
+                  <span className="text-xs text-ink-muted">{timeAgo(r.at)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-ink-muted">Clinic responses are recorded by the backend; ResQLink never marks a clinic as confirmed on its behalf.</p>
+        </Card>
+      )}
+      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold">
+        <input type="checkbox" className="size-5 accent-[#35333C]" checked={only24} onChange={(e) => setOnly24(e.target.checked)} /> Only verified 24-hour emergency clinics
+      </label>
+      {list.length === 0 ? (
+        <EmptyState title="No clinics match" body="Try showing all clinics." />
+      ) : (
+        <ul className="space-y-3">
+          {list.map((v) => {
+            const already = requests.some((r) => r.facility.id === v.id);
+            return (
+              <li key={v.id}>
+                <Card className="flex flex-col gap-3 p-4 md:flex-row md:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">{v.name}</p>
+                    <p className="text-sm text-ink-muted">
+                      {v.locality} · {v.distanceKm.toFixed(1)} km · {v.hours ?? 'Hours not verified'}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {v.emergency24h ? <Badge tone="danger">24-hour emergency</Badge> : v.emergency24h === null ? <Badge>Emergency hours not verified</Badge> : null}
+                      {v.services.slice(0, 3).map((s) => (
+                        <Badge key={s} tone="info">
+                          {s}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <a className="inline-flex h-9 items-center gap-1 rounded-[var(--radius-btn)] border-2 border-ink px-3 text-sm font-bold hover:bg-peach" href={`https://www.openstreetmap.org/directions?to=${v.location.lat}%2C${v.location.lng}`} target="_blank" rel="noreferrer">
+                      Directions <ExternalLink className="size-3.5" aria-hidden />
+                    </a>
+                    <Button size="sm" disabled={already} loading={request.isPending && request.variables?.facilityId === v.id} icon={<Send className="size-4" aria-hidden />} onClick={() => request.mutate({ facilityId: v.id })}>
+                      {already ? 'Requested' : 'Request assistance'}
+                    </Button>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function TimelineTab({ caseId }: { caseId: string }) {
+  const tl = useTimeline(caseId, true);
+  if (tl.isLoading) return <Skeleton className="h-64 w-full" />;
+  if (tl.isError) return <ErrorState error={tl.error} onRetry={() => tl.refetch()} />;
+  return (
+    <Card className="p-5">
+      <CaseTimeline events={tl.data?.data ?? []} />
+    </Card>
+  );
+}

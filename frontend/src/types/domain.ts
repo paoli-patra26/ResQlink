@@ -1,0 +1,315 @@
+/**
+ * ResQLink domain types — the single source of truth for the frontend.
+ *
+ * ASSUMED: docs/API_CONTRACT.md does not exist yet. Every shape here is the
+ * frontend's assumption and must be aligned with the backend contract when it
+ * lands. Status/severity/category VALUES live in src/config/status.ts.
+ */
+
+export type Role = 'user' | 'rescuer' | 'admin';
+export type ISODate = string;
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** A location shown to the current viewer. `approximate` locations are drawn as an area, never a pin. */
+export interface GeoPoint extends LatLng {
+  approximate: boolean;
+  locality: string;
+  /** Free-text landmark — only returned when the viewer is allowed to see it. */
+  landmark?: string;
+}
+
+export interface Photo {
+  url: string;
+  alt: string;
+  credit?: { name: string; url: string };
+}
+
+export interface Person {
+  id: string;
+  name: string;
+}
+
+/* ---------------- Incidents (features 1, 2, 3, 5) ---------------- */
+
+export type IncidentCategory = 'injured' | 'danger' | 'abandoned' | 'trapped' | 'other';
+export type IncidentStatus =
+  | 'received'
+  | 'assessment_pending'
+  | 'reviewed'
+  | 'volunteer_requested'
+  | 'volunteer_assigned'
+  | 'in_progress'
+  | 'at_vet'
+  | 'resolved'
+  | 'closed';
+export type Severity = 'critical' | 'high' | 'moderate' | 'low';
+export type AnimalType = 'dog' | 'cat' | 'cow' | 'bird' | 'monkey' | 'other';
+export type TriState = 'yes' | 'no' | 'unsure';
+
+export interface Incident {
+  id: string;
+  /** Human-readable case id issued by the backend, e.g. RQ-24-0192 */
+  caseId: string;
+  category: IncidentCategory;
+  animalType: AnimalType;
+  animalCount: number;
+  description: string;
+  needsMedical: TriState;
+  photos: Photo[];
+  location: GeoPoint;
+  reportedAt: ISODate;
+  occurredAt?: ISODate;
+  updatedAt: ISODate;
+  status: IncidentStatus;
+  severity?: Severity;
+  reporterId?: string;
+  assignedRescuer?: Person;
+  /** Set when a reviewer linked this report to a master case. */
+  masterCaseId?: string;
+  linkedCaseIds?: string[];
+}
+
+export interface IncidentDraft {
+  category: IncidentCategory;
+  animalType: AnimalType;
+  animalCount: number;
+  description: string;
+  needsMedical: TriState;
+  photos: File[];
+  location: (LatLng & { approximate: boolean; locality: string; landmark?: string }) | null;
+  locationUnknown: boolean;
+  occurredAt?: string;
+  extraInfo?: string;
+  contactName?: string;
+  contactPhone?: string;
+}
+
+export interface TimelineEvent {
+  id: string;
+  caseId: string;
+  status: IncidentStatus;
+  at: ISODate;
+  title: string;
+  note?: string;
+  actor?: string;
+  photos?: Photo[];
+}
+
+export interface Assessment {
+  caseId: string;
+  suggested: Severity;
+  confidence?: number;
+  reasons: string[];
+  model?: string;
+  createdAt: ISODate;
+  review: {
+    state: 'pending' | 'confirmed' | 'adjusted';
+    by?: string;
+    at?: ISODate;
+    finalSeverity?: Severity;
+    note?: string;
+  };
+}
+
+export interface DuplicateCandidate {
+  incident: Incident;
+  distanceM: number;
+  minutesApart: number;
+  similarity: number;
+  reasons: string[];
+  decision: 'linked' | 'separate' | null;
+}
+
+/* ---------------- People & places (features 4, 6) ---------------- */
+
+export type Availability = 'available' | 'busy' | 'offline';
+
+export interface Rescuer {
+  id: string;
+  displayName: string;
+  kind: 'individual' | 'organisation';
+  skills: string[];
+  locality: string;
+  /** Always an approximate area centre — never a home location. */
+  area: GeoPoint;
+  availability: Availability;
+  capacity: number;
+  activeCases: number;
+  verified: boolean;
+  rescuesCompleted?: number;
+  photo?: Photo;
+  bio?: string;
+  publicContact?: string;
+}
+
+export interface VolunteerMatch {
+  rescuer: Rescuer;
+  distanceKm?: number;
+  score: number;
+  reasons: string[];
+  invite: { state: 'none' | 'pending' | 'accepted' | 'declined'; at?: ISODate };
+}
+
+export type FacilityType = 'vet' | 'shelter' | 'boarding' | 'ngo';
+
+export interface Facility {
+  id: string;
+  name: string;
+  type: FacilityType;
+  services: string[];
+  locality: string;
+  address?: string;
+  publicPhone?: string;
+  website?: string;
+  /** Only present when verified by the ResQLink team. */
+  hours?: string;
+  emergency24h?: boolean | null;
+  verified: boolean;
+  location: GeoPoint;
+  photo?: Photo;
+}
+
+export interface VetRequest {
+  id: string;
+  caseId: string;
+  facility: Pick<Facility, 'id' | 'name' | 'locality'>;
+  state: 'sent' | 'accepted' | 'declined' | 'no_response';
+  at: ISODate;
+  note?: string;
+}
+
+/* ---------------- Community & lost/found (feature 7) ---------------- */
+
+export type CommunityCategory =
+  | 'blood_donor'
+  | 'transport'
+  | 'feeding'
+  | 'guidance'
+  | 'volunteer'
+  | 'supplies'
+  | 'other';
+
+export interface CommunityReply {
+  id: string;
+  authorName: string;
+  body: string;
+  at: ISODate;
+}
+
+export interface CommunityPost {
+  id: string;
+  category: CommunityCategory;
+  title: string;
+  body: string;
+  status: 'open' | 'fulfilled' | 'closed';
+  authorName: string;
+  authorId?: string;
+  createdAt: ISODate;
+  location?: GeoPoint;
+  replies: CommunityReply[];
+}
+
+export interface LostFoundListing {
+  id: string;
+  kind: 'lost' | 'found';
+  animalType: AnimalType;
+  name?: string;
+  colour: string;
+  marks?: string;
+  breed?: string;
+  description: string;
+  photos: Photo[];
+  location: GeoPoint;
+  date: ISODate;
+  status: 'active' | 'reunited' | 'closed';
+  authorName: string;
+}
+
+export interface LostFoundMatch {
+  listing: LostFoundListing;
+  score: number;
+  reasons: string[];
+}
+
+/* ---------------- Adoption (feature 8) ---------------- */
+
+export interface AdoptionListing {
+  id: string;
+  name?: string;
+  animalType: AnimalType;
+  ageLabel: string;
+  ageMonths?: number;
+  gender: 'male' | 'female' | 'unknown';
+  breed?: string;
+  description: string;
+  vaccinated?: boolean | null;
+  sterilised?: boolean | null;
+  medicalNotes?: string;
+  photos: Photo[];
+  locality: string;
+  location?: GeoPoint;
+  listingType: 'adoption' | 'foster' | 'rehoming';
+  status: 'available' | 'reserved' | 'adopted';
+  temperament?: string[];
+}
+
+/* ---------------- Donations (feature 9) ---------------- */
+
+export interface Campaign {
+  id: string;
+  title: string;
+  cause: string;
+  description: string;
+  targetAmount: number;
+  raisedAmount: number;
+  currency: 'INR';
+  donorCount?: number;
+  org: { id: string; name: string; verified: boolean; about?: string };
+  photo: Photo;
+  updates: { at: ISODate; text: string }[];
+  endsAt?: ISODate;
+}
+
+/* ---------------- Platform ---------------- */
+
+export type NotificationCategory = 'rescue' | 'volunteer' | 'clinic' | 'community' | 'listing';
+
+export interface AppNotification {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  at: ISODate;
+  read: boolean;
+  link: string;
+}
+
+export interface ImpactStats {
+  animalsHelped: number;
+  activeCases: number;
+  completedRescues: number;
+  volunteers: number;
+  reunions: number;
+  activeCampaigns: number;
+}
+
+export interface ActivityItem {
+  id: string;
+  kind: 'report' | 'assignment' | 'update' | 'vet' | 'reunion' | 'community';
+  text: string;
+  at: ISODate;
+  link?: string;
+  locality?: string;
+}
+
+export interface CurrentUser {
+  id: string;
+  name: string;
+  email?: string;
+  role: Role;
+  verified?: boolean;
+}

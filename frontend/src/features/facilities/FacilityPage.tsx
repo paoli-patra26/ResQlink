@@ -1,0 +1,127 @@
+import { useParams } from 'react-router';
+import { Clock, ExternalLink, Globe, MapPin, Navigation, Phone, Siren } from 'lucide-react';
+import { useFacility } from '@/services/queries';
+import { FACILITY_TYPE } from '@/config/status';
+import { cn } from '@/lib/cn';
+import { Badge, DemoBadge, VerifiedBadge } from '@/components/ui/Badge';
+import { SectionLabel } from '@/components/ui/Card';
+import { ErrorState } from '@/components/ui/States';
+import { Photo } from '@/components/ui/Photo';
+import { BackLink, DetailSkeleton } from '@/features/community/kit';
+import type { Facility } from '@/types/domain';
+
+function emergencyText(v: Facility['emergency24h']) {
+  if (v === true) return { text: 'Open for emergencies 24 hours a day', known: true };
+  if (v === false) return { text: 'Not a 24-hour emergency facility. Call ahead outside opening hours.', known: true };
+  return { text: 'Emergency availability not verified', known: false };
+}
+
+const linkBtn =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-btn)] px-5 text-[15px] font-bold transition-[transform,box-shadow,background-color] duration-150';
+
+export default function FacilityPage() {
+  const { id } = useParams();
+  const q = useFacility(id);
+
+  if (q.isPending) return <DetailSkeleton />;
+  if (q.isError)
+    return (
+      <div className="wrap py-10">
+        <BackLink to="/facilities">Back to facilities</BackLink>
+        <ErrorState className="mt-4" error={q.error} onRetry={q.refetch} />
+      </div>
+    );
+
+  const f = q.data.data;
+  const { lat, lng } = f.location;
+  const osm = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+  const emergency = emergencyText(f.emergency24h);
+
+  return (
+    <div className="wrap pt-6 pb-16">
+      <BackLink to="/facilities">Back to facilities</BackLink>
+
+      <div className={cn('mt-4 grid gap-8', f.photo && 'lg:grid-cols-[1.1fr_1fr] lg:gap-12')}>
+        {f.photo && <Photo photo={f.photo} priority className="aspect-[4/3] rounded-[var(--radius-card)] border-2 border-ink" sizes="(min-width: 1024px) 55vw, 100vw" />}
+
+        <div className={cn(!f.photo && 'max-w-3xl')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="peach">{FACILITY_TYPE[f.type]}</Badge>
+            <VerifiedBadge verified={f.verified} />
+            <DemoBadge source={q.data.source} />
+          </div>
+          <h1 className="mt-3 text-4xl font-semibold md:text-5xl">{f.name}</h1>
+          <p className="mt-2 inline-flex items-center gap-1.5 text-ink-muted">
+            <MapPin className="size-4" aria-hidden />
+            {f.locality}, Bangalore
+          </p>
+          {!f.verified && <p className="mt-3 text-sm text-ink-muted">These details haven't been verified by the ResQLink team yet. Please confirm with the facility before visiting.</p>}
+
+          <div className="mt-6 flex flex-wrap gap-2">
+            <a href={osm} target="_blank" rel="noreferrer" className={cn(linkBtn, 'bg-ink text-bg shadow-[var(--shadow-pop)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop-lg)]')}>
+              <Navigation className="size-4" aria-hidden />
+              Get directions
+              <span className="sr-only">(opens OpenStreetMap in a new tab)</span>
+            </a>
+            {f.publicPhone && (
+              <a href={`tel:${f.publicPhone.replace(/\s+/g, '')}`} className={cn(linkBtn, 'border-2 border-ink bg-transparent text-ink hover:bg-peach')}>
+                <Phone className="size-4" aria-hidden />
+                Call {f.publicPhone}
+              </a>
+            )}
+            {f.website && (
+              <a href={f.website} target="_blank" rel="noreferrer" className={cn(linkBtn, 'border-2 border-ink bg-transparent text-ink hover:bg-peach')}>
+                <Globe className="size-4" aria-hidden />
+                Visit website
+                <ExternalLink className="size-3.5" aria-hidden />
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            )}
+          </div>
+
+          <dl className="mt-8 divide-y divide-line rounded-[var(--radius-card)] border border-line bg-surface">
+            <div className="flex gap-3 p-5">
+              <Siren className="mt-0.5 size-5 shrink-0" aria-hidden />
+              <div>
+                <dt className="label-caps text-ink-muted">Emergencies</dt>
+                <dd className={cn('mt-1 font-semibold', !emergency.known && 'font-medium text-ink-muted italic')}>{emergency.text}</dd>
+              </div>
+            </div>
+            <div className="flex gap-3 p-5">
+              <Clock className="mt-0.5 size-5 shrink-0" aria-hidden />
+              <div>
+                <dt className="label-caps text-ink-muted">Hours</dt>
+                <dd className={cn('mt-1 font-semibold', !f.hours && 'font-medium text-ink-muted italic')}>{f.hours ?? 'Hours not verified'}</dd>
+              </div>
+            </div>
+            <div className="flex gap-3 p-5">
+              <MapPin className="mt-0.5 size-5 shrink-0" aria-hidden />
+              <div>
+                <dt className="label-caps text-ink-muted">Address</dt>
+                <dd className="mt-1 font-semibold">{f.address ? `${f.address}, ${f.locality}` : f.locality}</dd>
+              </div>
+            </div>
+          </dl>
+
+          <section aria-labelledby="services-heading" className="mt-8">
+            <SectionLabel>What they offer</SectionLabel>
+            <h2 id="services-heading" className="mt-2 text-2xl font-semibold">
+              Services
+            </h2>
+            {f.services.length ? (
+              <ul className="mt-4 flex flex-wrap gap-2">
+                {f.services.map((s) => (
+                  <li key={s} className="rounded-full border-2 border-ink bg-butter px-3 py-1 text-sm font-bold">
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-ink-muted">Services haven't been listed yet.</p>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
