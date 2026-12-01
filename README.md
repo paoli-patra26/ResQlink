@@ -73,6 +73,7 @@ Automatically classifies staged changes into `whack`, `unbreak`, `polish`, `brai
 - [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)
 - [docs/DATASET_IMPORT.md](docs/DATASET_IMPORT.md)
 - [docs/REMAINING_SECURITY_RISKS.md](docs/REMAINING_SECURITY_RISKS.md)
+- [docs/REPORTED_TEXT_EVIDENCE_PROPOSAL.md](docs/REPORTED_TEXT_EVIDENCE_PROPOSAL.md)
 - [docs/ROLE_PERMISSION_MATRIX.md](docs/ROLE_PERMISSION_MATRIX.md)
 - [docs/SECURITY_ARCHITECTURE.md](docs/SECURITY_ARCHITECTURE.md)
 - [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md)
