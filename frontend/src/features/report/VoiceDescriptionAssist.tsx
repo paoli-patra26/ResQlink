@@ -40,6 +40,36 @@ export function VoiceDescriptionAssist({
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function processAudioBlob(blob: Blob) {
+    if (blob.size < 512) {
+      setState('error');
+      setError('Recording was empty. Please speak closer to the microphone or type manually.');
+      return;
+    }
+    if (blob.size > MAX_AUDIO_BYTES) {
+      setState('error');
+      setError('Recording exceeded 10 MB limit. Please record a shorter message.');
+      return;
+    }
+
+    setState('processing');
+    try {
+      const data = await transcribeVoiceReport(blob);
+      if (!data.transcript?.trim()) {
+        setState('error');
+        setError('No speech was detected in the recording. Please try again or type manually.');
+        return;
+      }
+      setResult(data);
+      setState('success');
+      onTranscript(data.transcript.trim());
+    } catch (err) {
+      setState('error');
+      setError(err instanceof Error ? err.message : 'Transcription failed. Your typed text is preserved.');
+    }
+  }
 
   function cleanupStream() {
     if (timerRef.current) {
@@ -58,7 +88,11 @@ export function VoiceDescriptionAssist({
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setState('error');
-      setError('Voice recording is not supported in this browser. You can type the description manually.');
+      setError(
+        window.isSecureContext
+          ? 'Live microphone recording is not supported in this browser. You can upload an audio file or type manually.'
+          : 'Microphone access requires HTTPS or localhost. Open https://localhost:5173/report, or use "Upload audio" instead.',
+      );
       return;
     }
 
@@ -78,32 +112,7 @@ export function VoiceDescriptionAssist({
       recorder.onstop = async () => {
         cleanupStream();
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        if (blob.size < 512) {
-          setState('error');
-          setError('Recording was empty. Please speak closer to the microphone or type manually.');
-          return;
-        }
-        if (blob.size > MAX_AUDIO_BYTES) {
-          setState('error');
-          setError('Recording exceeded 10 MB limit. Please record a shorter message.');
-          return;
-        }
-
-        setState('processing');
-        try {
-          const data = await transcribeVoiceReport(blob);
-          if (!data.transcript?.trim()) {
-            setState('error');
-            setError('No speech was detected in the recording. Please try again or type manually.');
-            return;
-          }
-          setResult(data);
-          setState('success');
-          onTranscript(data.transcript.trim());
-        } catch (err) {
-          setState('error');
-          setError(err instanceof Error ? err.message : 'Transcription failed. Your typed text is preserved.');
-        }
+        await processAudioBlob(blob);
       };
 
       recorder.start(250);
@@ -197,6 +206,31 @@ export function VoiceDescriptionAssist({
           >
             Stop recording ({mm}:{ss})
           </Button>
+        )}
+
+        {state !== 'recording' && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="audio/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void processAudioBlob(file);
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled || state === 'processing'}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Upload audio
+            </Button>
+          </>
         )}
 
         {state === 'recording' && (
