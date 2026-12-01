@@ -11,6 +11,7 @@ import * as community from '../services/community.js';
 import * as adoptions from '../services/adoptions.js';
 import * as notifications from '../services/notifications.js';
 import * as admin from '../services/admin.js';
+import * as fraud from '../services/fraud.js';
 import { uploadImage } from '../services/uploads.js';
 import { requestAgentRun, runIncidentAgent } from '../agent/workflow.js';
 import { mapLayers } from '../services/map.js';
@@ -82,8 +83,9 @@ export function apiRouter() {
   r.get('/incidents/map', h((req) => incidents.incidentsGeoJSON(req.actor, req.query)));
   r.post('/incidents', requireAuth, reportLimiter, c(async (req) => {
     const inc = await incidents.createIncident(req.actor, req.body);
-    // Fire-and-forget: the incident is already saved even if the AI fails.
+    // Fire-and-forget: the incident is already saved even if AI or fraud checks fail.
     runIncidentAgent(inc.id, req.actor).catch((e) => console.error('[agent] background run failed', e));
+    fraud.evaluateIncidentFraud(inc, req.actor).catch((e) => console.error('[fraud] background check failed', e));
     return { ...incidents.toPublicIncident(inc, req.actor), ai_assessment_status: 'pending' };
   }));
   r.get('/incidents/:id', h((req) => incidents.getIncident(req.actor, req.params.id)));
@@ -154,6 +156,9 @@ export function apiRouter() {
   a.post('/localities', c((req) => localities.createLocality(req.actor, req.body)));
   a.patch('/localities/:id', h((req) => localities.reviewLocality(req.actor, req.params.id, req.body)));
   a.get('/audit-logs', h((req) => admin.listAuditLogs(req.actor, req.query)));
+  a.get('/suspicious-activity', h((req) => fraud.listFlaggedIncidents(req.actor, req.query)));
+  a.get('/suspicious-activity/:incidentId', h((req) => fraud.getFraudDetail(req.actor, req.params.incidentId)));
+  a.patch('/suspicious-activity/:incidentId', h((req) => fraud.reviewFlaggedIncident(req.actor, req.params.incidentId, req.body)));
   a.post('/facilities', c((req) => facilities.createFacility(req.actor, req.body)));
   a.patch('/facilities/:id', h((req) => facilities.updateFacility(req.actor, req.params.id, req.body)));
   a.post('/adoptions', c((req) => adoptions.createListing(req.actor, req.body)));

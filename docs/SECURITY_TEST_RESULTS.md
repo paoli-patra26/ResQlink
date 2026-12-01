@@ -119,3 +119,14 @@ All of these pass:
 - Upload `purpose` path-traversal (`../../etc`) rejected (`400 VALIDATION_ERROR`).
 - Malformed JSON body returns structured `400` with no stack trace or internal paths.
 - Security headers (`x-powered-by` absent, `x-content-type-options: nosniff`) verified via HTTP.
+
+### Suspicious Incident & Fraud Detection (`test/fraud.test.js` — 9/9 PASS)
+- `hashIp` HMAC-SHA256 digest hides raw IP: **PASS**
+- Multiple rapid submissions from one IP -> flagged `Pending Review`: **PASS**
+- Normal submissions from different IPs -> `low` risk (`None`): **PASS**
+- Legitimate users sharing same public IP at normal intervals -> not flagged (no false positive): **PASS**
+- Repeated/similar descriptions detected across reports (`similar_incident_ids`): **PASS**
+- Combined risk scoring avoids double-counting similarity: **PASS**
+- AI content analysis degrades gracefully on timeout/error: **PASS**
+- Concurrent submissions from same IP accurately counted: **PASS**
+- Unauthorized users rejected from `/api/admin/suspicious-activity` (`401`/`403`): **PASS**

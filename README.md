@@ -63,7 +63,7 @@ sh scripts/install-hooks.sh
 Automatically classifies staged changes into `whack`, `unbreak`, `polish`, `brainwave`, `experiment`, `blueprint`, `scribble`, `tune`, or `checkpoint`.
 
 ## Database & Security
-- **Migrations (8):** `20261201000001_core_roles_and_extensions.sql`, `20261201000002_extend_modules.sql`, `20261201000003_rescue_workflow.sql`, `20261201000004_rls_policies.sql`, `20261201000005_mcp_keys_column_privileges.sql`, `20261201000006_private_role_helpers.sql`, `20261201000007_explicit_grants.sql`, `20261201000008_incident_categories_and_locations.sql`
+- **Migrations (9):** `20261201000001_core_roles_and_extensions.sql`, `20261201000002_extend_modules.sql`, `20261201000003_rescue_workflow.sql`, `20261201000004_rls_policies.sql`, `20261201000005_mcp_keys_column_privileges.sql`, `20261201000006_private_role_helpers.sql`, `20261201000007_explicit_grants.sql`, `20261201000008_incident_categories_and_locations.sql`, `20261201000009_suspicious_activity_detection.sql`
 - **Roles:** `user`, `rescuer` (admin-verified), `admin` (`aal2` MFA enforced for admin routes & MCP keys).
 - **Storage:** Private `resqlink-media` bucket with magic-byte validation and 1-hour signed URLs.
 

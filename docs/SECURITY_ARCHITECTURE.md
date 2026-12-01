@@ -33,6 +33,12 @@
 - Private bucket `resqlink-media` with signed URLs (`SIGNED_URL_SECONDS=3600`).
 - `uploadImage()` validates `purpose` allowlist (`incident`, `community`, `listing`), enforces `MAX_UPLOAD_BYTES` (5 MB), ignores client-supplied filenames and MIME types, verifies magic bytes via `file-type` (`image/jpeg`, `image/png`, `image/webp` only), and stores under server-generated UUID paths.
 
-## 6. External Infrastructure Dependencies
+## 6. Suspicious Incident & Fraud Detection
+- **Migration:** `supabase/migrations/20261201000009_suspicious_activity_detection.sql` adds server-only `public.incident_fraud_assessments` (no `anon`/`authenticated` privileges).
+- **IP-Based Detection (`backend/src/services/fraud.js`):** Hashes `req.ip` with HMAC-SHA256 (`FRAUD_IP_HASH_SECRET`) so raw IPs are never stored or exposed. Tracks rolling window frequency (`FRAUD_WINDOW_MINUTES`, `FRAUD_MAX_REPORTS_PER_WINDOW`), short-interval bursts (`FRAUD_SHORT_INTERVAL_SECONDS`), text similarity (`FRAUD_SIMILARITY_THRESHOLD`), and coordinated category/locality patterns.
+- **AI Content Detection:** Reuses `resolveAiProvider(config)` to score repetitive, contradictory, or potentially fabricated text (`0–100`), degrading gracefully to `skipped`/`failed` if the AI provider is unavailable.
+- **Combined Risk & Human Review:** Combines IP + AI signals without double-counting similarity, routes flagged reports (`>= FRAUD_MEDIUM_RISK_THRESHOLD`) to `Pending Review` without deleting or blocking genuine rescues, and exposes `/api/admin/suspicious-activity*` (protected by `requireAdminRoute` + `aal2` MFA) with full `audit_logs` & `incident_status_history` tracking.
+
+## 7. External Infrastructure Dependencies
 - **Edge DDoS / WAF:** Backend rate limits and concurrency guards do **not** replace edge L3/L4/L7 DDoS mitigation. Production requires Cloudflare (or equivalent WAF/CDN) in front of both the frontend and backend API, while Supabase API and Storage endpoints remain protected by Supabase's edge + RLS + signed URLs.
 - **Distributed Rate Limiting:** Current `express-rate-limit` and `toolLimiter` use in-memory stores (suitable for single-instance deployment; swap to Redis `rate-limit-redis` if horizontally scaled).

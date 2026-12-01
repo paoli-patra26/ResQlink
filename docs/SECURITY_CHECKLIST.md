@@ -56,3 +56,10 @@ Status legend:
 - [x] `.env` and `seed_data.sql` in `.gitignore`; `.env.example` contains placeholders only
 - [x] AI keys (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) are read only by the backend and never exposed in `incident-map/`
 - [!] Separate production secrets & CI dependency/secret scanning
+
+## Suspicious Incident & Fraud Detection
+- [x] Server-only `incident_fraud_assessments` table with HMAC-SHA256 hashed IPs (raw IPs never stored or exposed)
+- [x] Configurable IP rolling-window frequency, short-interval, similarity, and coordinated-pattern detection (`services/fraud.js`)
+- [x] AI suspicious content analysis with graceful fallback when AI is unavailable (`test/fraud.test.js`)
+- [x] Admin-only `/api/admin/suspicious-activity*` review workflow (`requireAdminRoute` + `aal2` MFA) with audit logging
+- [!] Apply migration `20261201000009_suspicious_activity_detection.sql` on Supabase project

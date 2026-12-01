@@ -44,6 +44,14 @@ export const config = {
   // Synthetic demo incidents at GET /api/demo/incidents (never stored, never dispatched).
   demoDataEnabled: bool(process.env.DEMO_DATA_ENABLED, false),
   mcpApiKey: process.env.MCP_API_KEY ?? '', // only used by the stdio entrypoint
+  // Suspicious incident & fraud detection thresholds
+  fraudIpHashSecret: process.env.FRAUD_IP_HASH_SECRET ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? 'resqlink-dev-ip-salt',
+  fraudWindowMinutes: Number(process.env.FRAUD_WINDOW_MINUTES ?? 15),
+  fraudMaxReportsPerWindow: Number(process.env.FRAUD_MAX_REPORTS_PER_WINDOW ?? 4),
+  fraudShortIntervalSeconds: Number(process.env.FRAUD_SHORT_INTERVAL_SECONDS ?? 45),
+  fraudSimilarityThreshold: Number(process.env.FRAUD_SIMILARITY_THRESHOLD ?? 0.72),
+  fraudMediumRiskThreshold: Number(process.env.FRAUD_MEDIUM_RISK_THRESHOLD ?? 35),
+  fraudHighRiskThreshold: Number(process.env.FRAUD_HIGH_RISK_THRESHOLD ?? 70),
 };
 
 /**
