@@ -6,6 +6,7 @@ import type { Map as LMap } from 'leaflet';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, Crosshair, Layers, List, Loader2, Map as MapIcon, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { geoMessage, getDevicePosition } from '@/lib/geo';
 import { MAP_LAYERS, LAYER_BY_ID, type LayerId } from '@/config/mapLayers';
 import { ACTIVE_ANIMALS, SEVERITY, animalLabel } from '@/config/status';
 import type { AnimalType, Severity } from '@/types/domain';
@@ -73,23 +74,19 @@ export default function MapPage() {
     [map, params, setParams],
   );
 
-  const locate = () => {
-    if (!('geolocation' in navigator)) return setLocError('Location is not available in this browser.');
+  const locate = async () => {
     setLocating(true);
     setLocError(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setLocating(false);
-        const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
-        setMe(pos);
-        map?.flyTo([pos.lat, pos.lng], 14, { duration: 0.6 });
-      },
-      (e) => {
-        setLocating(false);
-        setLocError(e.code === e.PERMISSION_DENIED ? 'Location permission was denied. You can still search for a locality.' : 'We could not get your location.');
-      },
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
+    try {
+      const p = await getDevicePosition();
+      const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+      setMe(pos);
+      map?.flyTo([pos.lat, pos.lng], 14, { duration: 0.6 });
+    } catch (e) {
+      setLocError(geoMessage(e).replace('Drop the pin on the map instead', 'You can still search for a place'));
+    } finally {
+      setLocating(false);
+    }
   };
 
   const activeFilterCount = filters.severities.length + filters.animals.length + (filters.incidentStatus !== 'active' ? 1 : 0);
@@ -197,7 +194,7 @@ export default function MapPage() {
           )}
           <button
             type="button"
-            onClick={locate}
+            onClick={() => void locate()}
             className="pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full border-2 border-ink bg-surface px-4 text-sm font-bold shadow-[var(--shadow-soft)] hover:bg-peach"
           >
             {locating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Crosshair className="size-4" aria-hidden />}

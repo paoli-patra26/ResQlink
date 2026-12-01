@@ -67,6 +67,17 @@ VITE_USE_MOCKS=donations               # payments are not built
 
 With the backend down the site still works on demo records (marked "Demo example").
 
+### Other laptops and phones on the same Wi-Fi
+
+The backend listens on `127.0.0.1` only (`HOST`, default `127.0.0.1`); other devices reach it through the frontend's `/api` proxy, so port 4000 is never exposed.
+
+```powershell
+npm run preview:lan    # production build over https on https://<host-LAN-IP>:4173 (recommended for phones and slower laptops)
+npm run dev:lan        # dev server over https on https://<host-LAN-IP>:5173
+```
+
+Phones only share GPS with secure (https) pages, so use one of the `:lan` scripts. The certificate is self-signed: accept the browser warning once on each device. Allow ports 4173/5173 for private networks in Windows Firewall if devices cannot connect. Run the backend with `npm run dev` (auto-restarts on code changes) so new routes are never missing.
+
 ## 3. Accounts and roles
 
 - Sign up in the app (`/signin` → create account). Role `user` (reporter) is automatic.

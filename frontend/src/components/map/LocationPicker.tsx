@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Marker, useMapEvents } from 'react-leaflet';
 import type { Map as LMap, Marker as LMarker } from 'leaflet';
-import { Crosshair, Loader2 } from 'lucide-react';
+import { Crosshair, Loader2, MapPin } from 'lucide-react';
+import { geoMessage, getDevicePosition } from '@/lib/geo';
 import { nearestLocality } from '@/data/localities';
 import { reverseLocality } from '@/services/geocoder';
 import { PlaceSearch } from '@/components/search/PlaceSearch';
@@ -37,28 +38,32 @@ export default function LocationPicker({ value, onChange }: { value: PickedLocat
     }
   };
 
-  const useDevice = () => {
-    if (!('geolocation' in navigator)) return setMsg('Location is not available in this browser. Tap the map instead.');
+  const locateDevice = async () => {
     setLocating(true);
     setMsg(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setLocating(false);
-        setPoint(p.coords.latitude, p.coords.longitude, { approximate: p.coords.accuracy > 150 });
-        map?.flyTo([p.coords.latitude, p.coords.longitude], 17, { duration: 0.5 });
-        setMsg(p.coords.accuracy > 150 ? `Location found within about ${Math.round(p.coords.accuracy)} m. Drag the pin if you can be more precise.` : 'Location found. Drag the pin to adjust.');
-      },
-      (e) => {
-        setLocating(false);
-        setMsg(e.code === e.PERMISSION_DENIED ? 'Location permission was denied. Search for a locality or tap the map instead.' : 'We could not get your location. Search or tap the map instead.');
-      },
-      { enableHighAccuracy: true, timeout: 12000 },
-    );
+    try {
+      const p = await getDevicePosition();
+      const rough = p.coords.accuracy > 150;
+      setPoint(p.coords.latitude, p.coords.longitude, { approximate: rough });
+      map?.flyTo([p.coords.latitude, p.coords.longitude], 17, { duration: 0.5 });
+      setMsg(rough ? `Location found within about ${Math.round(p.coords.accuracy)} m. Drag the pin if you can be more precise.` : 'Location found. Drag the pin to adjust.');
+    } catch (e) {
+      setMsg(geoMessage(e));
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const dropAtCentre = () => {
+    if (!map) return;
+    const c = map.getCenter();
+    setPoint(c.lat, c.lng, { approximate: true });
+    setMsg('Pin dropped in the middle of the map. Drag it, or tap the map, to the exact spot.');
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 lg:flex-row">
         <PlaceSearch
           className="flex-1"
           label="Search for the place: area, road, landmark or address"
@@ -69,9 +74,13 @@ export default function LocationPicker({ value, onChange }: { value: PickedLocat
             setMsg(`Pin placed at ${p.name}. Drag it to the exact spot if you know it.`);
           }}
         />
-        <button type="button" onClick={useDevice} className="inline-flex h-12 items-center justify-center gap-2 rounded-[var(--radius-btn)] border-2 border-ink bg-butter px-4 font-bold hover:-translate-y-0.5 transition-transform">
+        <button type="button" onClick={() => void locateDevice()} disabled={locating} className="inline-flex h-12 items-center justify-center gap-2 rounded-[var(--radius-btn)] border-2 border-ink bg-butter px-4 font-bold hover:-translate-y-0.5 transition-transform">
           {locating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Crosshair className="size-4" aria-hidden />}
           Use my current location
+        </button>
+        <button type="button" onClick={dropAtCentre} disabled={!map} className="inline-flex h-12 items-center justify-center gap-2 rounded-[var(--radius-btn)] border-2 border-ink/40 bg-surface px-4 font-bold hover:border-ink disabled:opacity-50">
+          <MapPin className="size-4" aria-hidden />
+          Drop pin here
         </button>
       </div>
       {msg && (

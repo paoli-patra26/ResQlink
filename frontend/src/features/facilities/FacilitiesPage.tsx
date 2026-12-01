@@ -5,6 +5,7 @@ import { useFacilities } from '@/services/queries';
 import { FACILITY_TYPE } from '@/config/status';
 import { distance as fmtDistance, haversineM } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { geoMessage, getDevicePosition } from '@/lib/geo';
 import { DemoBadge, VerifiedBadge, OriginTag } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Card';
@@ -96,27 +97,14 @@ export default function FacilitiesPage() {
 
   function locateMe() {
     setGeoError(null);
-    if (!('geolocation' in navigator)) {
-      setGeoError("This browser can't share your location. Search for a place instead.");
-      return;
-    }
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
+    getDevicePosition()
+      .then((pos) => {
         setPlaceKey((k) => k + 1);
         setOrigin({ name: 'you', lat: pos.coords.latitude, lng: pos.coords.longitude, device: true });
-      },
-      (err) => {
-        setLocating(false);
-        setGeoError(
-          err.code === err.PERMISSION_DENIED
-            ? 'Location access is blocked for this site. Allow it in your browser settings, or search for a place instead.'
-            : "We couldn't find your location just now. Try again, or search for a place instead.",
-        );
-      },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
-    );
+      })
+      .catch((e) => setGeoError(geoMessage(e).replace('Drop the pin on the map instead', 'Search for a place instead')))
+      .finally(() => setLocating(false));
   }
 
   const originLabel = origin ? (origin.device ? 'you' : origin.name) : '';

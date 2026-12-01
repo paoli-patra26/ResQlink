@@ -9,7 +9,8 @@ const HeroScene = lazy(() => import('@/components/three/HeroScene'));
 function hasWebGL() {
   try {
     const c = document.createElement('canvas');
-    const ctx = c.getContext('webgl2') || c.getContext('webgl');
+    const opts = { failIfMajorPerformanceCaveat: true };
+    const ctx = c.getContext('webgl2', opts) || c.getContext('webgl', opts);
     // Release the probe context right away so the scene stays the only one on the page.
     (ctx as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
     return Boolean(ctx);
