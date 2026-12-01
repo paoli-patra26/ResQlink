@@ -16,8 +16,11 @@ export const ALLOWED_IMAGE_TYPES = new Map([
  * Stores an image in the PRIVATE bucket. The declared MIME type is ignored:
  * the real type is detected from the file's magic bytes.
  */
+const ALLOWED_PURPOSES = new Set(['incident', 'community', 'listing']);
+
 export async function uploadImage(actor, file, { purpose = 'incident' } = {}) {
   requireUser(actor);
+  if (!ALLOWED_PURPOSES.has(purpose)) throw badRequest('Invalid upload purpose');
   if (!file?.buffer?.length) throw badRequest('No file uploaded (field name must be "file")');
   if (file.buffer.length > config.maxUploadBytes) throw badRequest(`File too large (max ${config.maxUploadBytes} bytes)`);
   const detected = await fileTypeFromBuffer(file.buffer);

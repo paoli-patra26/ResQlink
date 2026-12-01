@@ -11,6 +11,7 @@ import * as community from '../services/community.js';
 import * as adoptions from '../services/adoptions.js';
 import * as notifications from '../services/notifications.js';
 import * as admin from '../services/admin.js';
+import * as fraud from '../services/fraud.js';
 import { uploadImage } from '../services/uploads.js';
 import { getAiUsage, queueAssessment, requestAgentRun } from '../agent/workflow.js';
 import * as triage from '../services/triage.js';
@@ -98,6 +99,8 @@ export function apiRouter() {
     try { ai = await queueAssessment(inc.id, req.actor); } catch (e) { console.error('[agent] could not queue assessment:', e.message); }
     // Alert every eligible rescuer even if the AI is slow or fails (no-op if already alerted).
     scheduleAlertFallback(inc.id);
+    // Fraud / suspicious-activity check runs in the background; the incident is already saved.
+    fraud.evaluateIncidentFraud(inc, req.actor).catch((e) => console.error('[fraud] background check failed', e));
     return { ...incidents.toPublicIncident(inc, req.actor), ai_assessment_status: ai.status, ai_assessment_id: ai.assessment_id ?? null };
   }));
   r.get('/incidents/:id', h((req) => incidents.getIncident(req.actor, req.params.id)));
@@ -179,6 +182,9 @@ export function apiRouter() {
   // Admin-confirmed priority (any direction, with a reason; recorded in the priority history).
   a.post('/incidents/:id/priority', h((req) => triage.adminSetPriority(req.actor, req.params.id, req.body)));
   a.get('/audit-logs', h((req) => admin.listAuditLogs(req.actor, req.query)));
+  a.get('/suspicious-activity', h((req) => fraud.listFlaggedIncidents(req.actor, req.query)));
+  a.get('/suspicious-activity/:incidentId', h((req) => fraud.getFraudDetail(req.actor, req.params.incidentId)));
+  a.patch('/suspicious-activity/:incidentId', h((req) => fraud.reviewFlaggedIncident(req.actor, req.params.incidentId, req.body)));
   a.post('/facilities', c((req) => facilities.createFacility(req.actor, req.body)));
   a.patch('/facilities/:id', h((req) => facilities.updateFacility(req.actor, req.params.id, req.body)));
   a.post('/adoptions', c((req) => adoptions.createListing(req.actor, req.body)));

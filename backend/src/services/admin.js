@@ -64,9 +64,14 @@ export async function listAuditLogs(actor, query) {
 // ---------------------------------------------------------------------------
 export const hashKey = (k) => createHash('sha256').update(k).digest('hex');
 
+import { config } from '../config.js';
+
 export async function createMcpKey(actor, input) {
   requireUser(actor);
   if (actor.role !== 'admin' && !actor.isVerifiedRescuer) throw forbidden('Only verified rescuers and administrators can create MCP keys');
+  if (actor.role === 'admin' && config.requireAdminMfa && actor.aal !== 'aal2') {
+    throw forbidden('Administrator MCP key creation requires multi-factor authentication (aal2 session)');
+  }
   const v = parse(z.object({ label: text(60).pipe(z.string().min(1)) }), input);
   const key = `rql_${randomBytes(24).toString('base64url')}`;
   const row = must(await db().from('mcp_api_keys').insert({

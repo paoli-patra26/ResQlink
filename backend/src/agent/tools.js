@@ -4,7 +4,14 @@ import { AGENT_TOOLS } from '../mcp/server.js';
 /** Call one MCP tool and record it in the audit log of this run. */
 export async function callTool(mcp, name, args, log) {
   const started = Date.now();
-  const res = await mcp.callTool({ name, arguments: args });
+  const timeoutMs = 15_000;
+  let timer;
+  const res = await Promise.race([
+    mcp.callTool({ name, arguments: args }),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`MCP tool "${name}" timed out after ${timeoutMs}ms`)), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
   const payload = res.structuredContent ?? JSON.parse(res.content?.[0]?.text ?? '{}');
   log.push({ tool: name, arguments: args, is_error: !!res.isError, ms: Date.now() - started, result: summarise(payload) });
   return { payload, isError: !!res.isError };

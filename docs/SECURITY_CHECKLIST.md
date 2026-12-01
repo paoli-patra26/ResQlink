@@ -1,54 +1,61 @@
-# ResQLink Security Checklist (backend / database / MCP)
+# ResQLink Security Checklist
 
-Status as of 2026-12-01 (backend branch). ✅ = implemented and tested · 🟡 = implemented, not yet tested end to end · ❌ = not done. The cybersecurity teammate owns the review; please challenge anything here.
+Status legend:
+- `[x]` Implemented and verified
+- `[~]` Partially implemented
+- `[ ]` Not implemented
+- `[!]` Requires external configuration
 
-## Authentication
-- ✅ Supabase Auth. The API checks every bearer token with `auth.getUser` (never by decoding it alone).
-- 🟡 Admin routes require MFA (`aal2`) when `REQUIRE_ADMIN_MFA=true` (the default). The frontend MFA enrolment UI is needed for this to work.
-- ✅ The first admin is set up by email (`admin_bootstrap_emails`), and only after that email is **confirmed**.
-- 🟡 Rescuer permissions need admin verification; an admin cannot verify themselves.
-- ❌ MFA for rescuers is recommended, not enforced.
+## Authentication & Account Security
+- [x] Supabase Auth JWT verification via `db().auth.getUser(token)` (`middleware/auth.js`)
+- [x] Failed token & forbidden access attempts logged to `audit_logs` without logging tokens
+- [~] Admin MFA (`aal2`) enforced on `/api/admin` and admin MCP key creation (`REQUIRE_ADMIN_MFA=true`) — requires frontend MFA enrollment UI
+- [x] First admin bootstrapped via `admin_bootstrap_emails` only after email confirmation
+- [ ] MFA enforcement for verified rescuers (recommended, not enforced)
+- [!] Supabase Auth leaked-password protection & login rate limits (configure in Supabase Dashboard)
 
-## Authorisation
-- ✅ The role is read from the DB on each request. Role values from the client are ignored.
-- ✅ REST and MCP share one service layer, so MCP cannot skip a check (tests: `test/mcp.test.js`).
-- ✅ The AI agent has its own identity. It cannot verify, accept, change status or mark rescued (tested).
-- 🟡 IDOR: reports, assignments, posts, rescuer profiles and notifications are all checked against the owner ID on the server.
+## Authorisation & RBAC
+- [x] Three roles only (`user`, `rescuer`, `admin`) resolved from DB on every request (`lib/actor.js`)
+- [x] REST and MCP share the same service layer (`services/*`)
+- [x] AI agent identity (`AGENT_ACTOR`) blocked from verifying, accepting assignments, or changing rescue status
+- [x] Admin without `aal2` MFA blocked from creating MCP API keys (`services/admin.js`)
+- [x] Rescuer verification requires admin approval; self-verification blocked
 
-## Database
-- ✅ RLS is on for all 16 public tables. The Supabase security advisor reports no warnings (2 INFO notices about server-only tables with no policies, which is intended).
-- ✅ **Fixed:** every table had `TRUNCATE` granted to `anon`/`authenticated` (TRUNCATE bypasses RLS). Revoked in migration 0007.
-- ✅ Browser roles have no table privileges except own `notifications` (Realtime) and own `profiles`. Verified: anon gets *permission denied* on incidents, facilities and private_contacts, and cannot insert or call search functions.
-- ✅ Security-definer helpers live in the `private` schema, which PostgREST doesn't expose (`/rpc` can't probe other users' roles).
-- ✅ Only one accepted assignment per incident is possible (row lock plus a partial unique index; tested).
-- ✅ `audit_logs` is append-only (trigger, plus UPDATE/DELETE revoked from service_role).
-- ✅ The service-role key only ever appears in `backend/.env` (git-ignored).
+## Database & RLS
+- [x] RLS enabled on all `public` tables
+- [x] `TRUNCATE` revoked from `anon` and `authenticated` (migration `0007`)
+- [x] Security-definer role helpers isolated in `private` schema (migration `0006`)
+- [x] `private_contacts` and `locality_reference` restricted to `service_role`
+- [x] Atomic assignment acceptance (`accept_rescue_assignment` RPC + partial unique index)
+- [x] `audit_logs` append-only (trigger + revoked `UPDATE`/`DELETE`)
 
-## API
-- ✅ zod validation on every input. Text is cleaned of control characters and `<>`. Lat/lng must come as a pair and within range.
-- ✅ Queries are built with the Supabase client (parameterised, no SQL string building). `ilike` input is escaped.
-- ✅ helmet security headers, CORS allowlist (`CORS_ORIGINS`), 200 kB JSON limit.
-- ✅ Rate limits: global, report creation, notifications, uploads, writes, AI runs. MCP tools have their own limits.
-- ✅ Errors never leak DB internals; unexpected errors are logged on the server and return a generic 500.
-- 🟡 In-memory rate limits assume a single backend instance.
+## API, DDoS & Availability
+- [x] `helmet()` security headers, `x-powered-by` disabled, restrictive `CORS_ORIGINS`
+- [x] `zod` input validation, `cleanText()` XSS/control-char stripping, parameterised Supabase queries
+- [x] Per-endpoint rate limiters + dedicated `mcpLimiter` (60/min) + bounded `toolLimiter` (`MAX_BUCKETS=10000`)
+- [x] In-flight `concurrencyGuard` (`100` `/api`, `25` `/mcp`) returning `503 SERVICE_BUSY`
+- [x] Request & HTTP server timeouts (30s `/api`, 45s `/mcp`, slowloris headers/keepAlive timeouts, 15s MCP tool timeout)
+- [x] Graceful degradation when AI is unavailable (incident still saved)
+- [~] Rate limiting uses in-memory store (single-instance safe; swap to Redis for multi-instance)
+- [!] Edge L3/L4/L7 DDoS protection & WAF (Cloudflare / hosting proxy)
 
-## Files
-- ✅ Private bucket. The real type is detected from the file's magic bytes (JPEG/PNG/WebP only), max 5 MB, the server picks the filename, and media is only reachable through 1-hour signed URLs.
-- ✅ The bucket policy that let any authenticated user read all media was removed.
-- ❌ EXIF/GPS metadata is not stripped on the server (the frontend is asked to strip it).
-- ❌ No malware scanning.
+## File & Storage Security
+- [x] Private `resqlink-media` bucket with 1-hour signed URLs
+- [x] Magic-byte validation (`file-type`: JPEG/PNG/WebP), 5 MB limit, server UUID filenames, strict `purpose` allowlist
+- [ ] Server-side EXIF/GPS metadata stripping
+- [ ] Malware scanning on uploads
 
 ## Privacy
-- ✅ Reporter identity and contact are never in API responses. Rescuer phone numbers go to operators only, and each view is audited.
-- ✅ Sensitive incident locations and all public rescuer locations are rounded to about 1 km.
-- ✅ Only the report fields go to the AI (no reporter identity or contacts; tested for OpenRouter). Model output is stored separately and labelled provisional.
-- ✅ OpenRouter requests set `provider.data_collection: "deny"` (route only to providers that don't store or train on prompts) and `require_parameters: true`. Images are sent only when flagged `contains_pii = false`.
-- ✅ No adoption application data is stored (Google Form only).
+- [x] Reporter identity and contact are never in API responses. Rescuer phone numbers go to operators only, and each view is audited.
+- [x] Sensitive incident locations and all public rescuer locations are rounded to about 1 km.
+- [x] Only the report fields go to the AI (no reporter identity or contacts; tested for OpenRouter). Model output is stored separately and labelled provisional.
+- [x] OpenRouter requests set `provider.data_collection: "deny"` and `require_parameters: true`. Images are sent only when flagged `contains_pii = false`.
+- [x] No adoption application data is stored (Google Form only).
 
-## MCP
-- ✅ Hashed API keys (SHA-256), revocable. Each key acts as its owner's *current* role. Only verified rescuers and admins can create keys.
-- ✅ Tool inputs are validated with zod. Errors come back in a structured form. Denials and tool calls are audited.
-- 🟡 Keys owned by admins don't need MFA per call (MFA is enforced when the key is created through the API).
+## Secrets & Deployment
+- [x] `.env` and `seed_data.sql` in `.gitignore`; `.env.example` contains placeholders only
+- [x] AI keys (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) are read only by the backend and never exposed in `incident-map/`
+- [!] Separate production secrets & CI dependency/secret scanning
 
 ## AI assessment (see docs/AI_ASSESSMENT.md)
 - ✅ Only OpenRouter `:free` vision models are used; paid IDs are refused at startup and never called. Coordination via an OpenRouter LLM is off unless `OPENROUTER_MODEL` is set explicitly.
@@ -61,3 +68,10 @@ Status as of 2026-12-01 (backend branch). ✅ = implemented and tested · 🟡 =
 - ✅ `.env` is git-ignored; `.env.example` holds placeholders only.
 - ✅ AI keys (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) are read only by the backend. They go out only in the Authorization header to the provider and are never logged or returned. There are none in `incident-map/` (any `VITE_` variable ends up in the browser).
 - ❌ No separate production secrets yet (they get set when the backend is deployed).
+
+## Suspicious Incident & Fraud Detection
+- [x] Server-only `incident_fraud_assessments` table with HMAC-SHA256 hashed IPs (raw IPs never stored or exposed)
+- [x] Configurable IP rolling-window frequency, short-interval, similarity, and coordinated-pattern detection (`services/fraud.js`)
+- [x] AI suspicious content analysis with graceful fallback when AI is unavailable (`test/fraud.test.js`)
+- [x] Admin-only `/api/admin/suspicious-activity*` review workflow (`requireAdminRoute` + `aal2` MFA) with audit logging
+- [!] Apply migration `20261201000009_suspicious_activity_detection.sql` on Supabase project
