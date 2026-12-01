@@ -29,7 +29,7 @@ export const FLAG_MAP = {
 export const SYMPTOM_MAP = {
   'Deep laceration': ['visible_wounds'], 'Visible bleeding': ['visible_bleeding'], 'Heavy arterial/continuous bleeding': ['visible_bleeding'],
   'Suspected limb fracture': ['possible_fracture'], 'Difficulty walking / limping': ['difficulty_walking'],
-  'Entrapment in drain/fencing': ['trapped'], 'Thermal or chemical burns': ['visible_wounds'], 'Severe dehydration': ['unusual_weakness'],
+  'Entrapment in drain/fencing': ['trapped'], 'Thermal or chemical burns': ['visible_wounds'], 'Severe dehydration': ['drinking_normally=no', 'unusual_weakness'],
   'Generalized weakness': ['unusual_weakness'], 'Laboured breathing / respiratory distress': ['difficulty_breathing'],
   'Collapsed / unresponsive appearance': ['unresponsive'], 'Active traffic / highway danger': ['environmental_danger'],
   'Bleeding + suspected fracture + shock': ['visible_bleeding', 'possible_fracture'], 'Superficial wound': ['visible_wounds'],
@@ -42,7 +42,7 @@ function toInputs(r) {
   const flags = Object.fromEntries(VISUAL_FLAG_KEYS.map((k) => [k, 'not_visible']));
   for (const f of r.visual_red_flags) if (FLAG_MAP[f]) flags[FLAG_MAP[f]] = 'present';
   const symptoms = {};
-  for (const s of r.reported_symptoms) for (const k of SYMPTOM_MAP[s] ?? []) symptoms[k] = 'yes';
+  for (const s of r.reported_symptoms) for (const k of SYMPTOM_MAP[s] ?? []) { const [key, val = 'yes'] = k.split('='); symptoms[key] = val; }
   const inc = {
     id: r.synthetic_incident_id, category: r.incident_category, incident_subtype: r.incident_subtype, species: 'Dog', animal_count: 1,
     description: `SYNTHETIC ${r.synthetic_incident_id}`, medical_attention_required: 'Unsure', reported_symptoms: symptoms,
@@ -91,7 +91,9 @@ test('SCENARIO 1 — pilot review policy: every high / critical / unclear case r
       if (!r.requires_human_review) datasetSaidNoReview += 1;
     }
   }
-  assert.equal(datasetSaidNoReview, 55, 'known disagreement: 55 synthetic high/critical rows are labelled "no review"; our policy reviews them');
+  // 55 synthetic high/critical rows are labelled "no review", plus 13 "severe dehydration" rows that our rules now rate
+  // high (reduced drinking + weakness); our pilot policy reviews all of them.
+  assert.equal(datasetSaidNoReview, 68, 'known disagreement with the synthetic "no review" labels');
 });
 
 test('SCENARIO 1 — poor / limited photos can never end as LOW or ROUTINE', () => {
@@ -142,17 +144,21 @@ test('KNOWN GAPS (documented, not silently accepted): presentations our code rul
   assert.deepEqual([...gaps].sort(), [], 'gap list changed — review the rules and update this list deliberately');
 });
 
-test('GAP FIXES: weakness/dehydration ≥ medium/urgent + review; no-symptom report → unclear/uncertain + review', () => {
-  for (const r of ROWS.filter((x) => /weakness|dehydration/i.test(x.reported_symptoms.join(' ')))) {
+test('WEAKNESS / DEHYDRATION (redesign): weakness alone is not auto-escalated; reduced drinking + weakness → high; no-symptom → unclear', () => {
+  for (const r of ROWS.filter((x) => x.reported_symptoms.includes('Generalized weakness'))) {
     const f = run(r, 'low', 'routine', 0.95);
-    assert.ok(atLeast(f.severity, 'medium'), r.synthetic_incident_id);
-    assert.equal(f.urgency_level, 'urgent', r.synthetic_incident_id);
+    assert.ok(!['high', 'critical'].includes(f.severity), `${r.synthetic_incident_id}: weakness alone is never auto high/critical`);
+    assert.notEqual(f.severity, 'low', `${r.synthetic_incident_id}: but it cannot silently be low`);
     assert.equal(f.requires_human_review, true, r.synthetic_incident_id);
+    assert.deepEqual(f.follow_up_questions, ['standing_walking_normally', 'condition_worsening'], r.synthetic_incident_id);
+  }
+  for (const r of ROWS.filter((x) => x.reported_symptoms.includes('Severe dehydration'))) {
+    const f = run(r, 'low', 'routine', 0.95);
+    assert.deepEqual([f.severity, f.urgency_level, f.requires_human_review], ['high', 'urgent', true], `${r.synthetic_incident_id}: reduced drinking + weakness`);
   }
   for (const r of ROWS.filter((x) => x.reported_symptoms.length === 0)) {
     const f = run(r, 'low', 'routine', 0.95);
     assert.deepEqual([f.severity, f.urgency_level, f.requires_human_review], ['unclear', 'uncertain', true], r.synthetic_incident_id);
-    assert.ok(f.safety_adjustments.some((s) => /no condition information in the report/.test(s)) || QUALITY_MAP[r.image_quality] !== 'good');
   }
 });
 

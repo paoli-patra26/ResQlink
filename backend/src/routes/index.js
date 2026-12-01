@@ -16,7 +16,8 @@ import { uploadImage } from '../services/uploads.js';
 import { getAiUsage, queueAssessment, requestAgentRun } from '../agent/workflow.js';
 import * as triage from '../services/triage.js';
 import { scheduleAlertFallback } from '../services/alerts.js';
-import { SYMPTOM_KEYS, SYMPTOM_LABELS } from '../lib/symptoms.js';
+import * as reporterQuestions from '../services/reporterQuestions.js';
+import { ANSWER_OPTIONS, MEDICAL_QUESTIONS, OTHER_SYMPTOMS_QUESTION, SITUATION_QUESTION, SYMPTOM_KEYS, SYMPTOM_LABELS, WELFARE_STATUSES } from '../lib/symptoms.js';
 
 export const AI_PHOTO_DISCLOSURE = 'To help rescuers prioritise, your photos and description (without your name or contact details) are sent to an external AI service (OpenRouter, using free AI models) for an automated, provisional assessment. Free AI providers may store or use this data to improve their models. Do not include people, faces, number plates or addresses in photos. You can choose not to share photos with the AI; your report will still be saved and seen by rescuers.';
 import { mapLayers } from '../services/map.js';
@@ -52,6 +53,11 @@ export function apiRouter() {
     reported_symptom_keys: SYMPTOM_KEYS,
     reported_symptom_labels: SYMPTOM_LABELS,
     reported_symptom_values: ['yes', 'no', 'unsure'],
+    // Two-stage reporter assessment (see API_CONTRACT §3c)
+    welfare_statuses: WELFARE_STATUSES,
+    situation_question: SITUATION_QUESTION,
+    medical_questions: MEDICAL_QUESTIONS.map(({ key, text, polarity }) => ({ key, text, polarity, options: ANSWER_OPTIONS })),
+    other_symptoms_question: OTHER_SYMPTOMS_QUESTION,
     ai_photo_consent_mode: config.aiPhotoConsentMode,
     ai_photo_disclosure: AI_PHOTO_DISCLOSURE,
     reporter_safety_note: 'Please do not approach, touch or move an injured animal to answer these questions. "Unsure" is always fine.',
@@ -113,6 +119,9 @@ export function apiRouter() {
   // Human-in-the-loop: rescuer second opinions + operational priority (verified rescuers / admins).
   r.post('/incidents/:id/reviews', requireAuth, writeLimiter, c((req) => triage.submitReview(req.actor, req.params.id, req.body)));
   r.get('/incidents/:id/reviews', requireAuth, h((req) => triage.listReviews(req.actor, req.params.id)));
+  // Two-stage reporter assessment: next questions + submit answers (re-evaluates rules without a new AI call).
+  r.get('/incidents/:id/questions', requireAuth, h((req) => reporterQuestions.getNextQuestions(req.actor, req.params.id)));
+  r.post('/incidents/:id/answers', requireAuth, writeLimiter, h((req) => reporterQuestions.submitAnswers(req.actor, req.params.id, req.body)));
   r.get('/incidents/:id/priority', requireAuth, h((req) => triage.getPriority(req.actor, req.params.id)));
   r.post('/incidents/:id/notify-rescuers', requireAuth, notifyLimiter, h((req) =>
     assignments.notifyEligibleRescuers(req.actor, { ...req.body, incident_id: req.params.id })));

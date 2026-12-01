@@ -176,6 +176,8 @@ export const createIncidentSchema = z
     approximate_age: optText(60),
     reported_condition: optText(500),
     reported_symptoms: ReportedSymptomsSchema.default({}),
+    // Stage-1 situation answer; stored inside reported_symptoms (jsonb). Never a medical input.
+    welfare_status: z.enum(['abandoned', 'lost', 'community_animal', 'unknown']).optional(),
     someone_helping: z.enum(['yes', 'no', 'unsure']).optional().nullable(),
     // Reporter's answer to the AI photo disclosure (GET /api/meta → ai_photo_disclosure).
     ai_photo_consent: z.boolean().optional().nullable(),
@@ -218,7 +220,7 @@ export async function createIncident(actor, input) {
     additional_information: v.additional_information ?? null,
     age_group: v.approximate_age ?? null,
     injury_or_condition: v.reported_condition ?? null,
-    reported_symptoms: v.reported_symptoms,
+    reported_symptoms: v.welfare_status ? { ...v.reported_symptoms, welfare_status: v.welfare_status } : v.reported_symptoms,
     someone_helping: v.someone_helping ?? null,
     ai_photo_consent: v.ai_photo_consent ?? null,
     rescue_status: 'Reported',

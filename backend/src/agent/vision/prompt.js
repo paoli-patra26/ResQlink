@@ -2,7 +2,7 @@ import { categoryLabel, subtypeLabel } from '../../lib/categories.js';
 import { HELP_TYPES } from '../../services/assignments.js';
 import { IMAGE_QUALITIES, SEVERITIES, SYMPTOM_KEYS, SYMPTOM_LABELS, URGENCIES, VISUAL_FLAG_KEYS, VISUAL_FLAG_VALUES } from './schema.js';
 
-export const PROMPT_VERSION = 'vision-v3';
+export const PROMPT_VERSION = 'vision-v4';
 
 /**
  * Report fields for the model. No reporter identity, contact details or exact address
@@ -46,6 +46,8 @@ EVIDENCE RULES
 6. Never claim the animal is healthy because no injury is visible. Never invent symptoms, animal details, locations or history.
 7. Blurry, dark, distant or irrelevant photos lead to an "unclear" severity and/or "uncertain" urgency, lower confidence, and requires_human_review = true.
 8. Low confidence must never be expressed as low severity. If unsure, use "unclear" / "uncertain".
+9. Severity is MEDICAL only. Being abandoned, lost, a street animal, outdoors or alone is not a medical sign and must not raise severity. A healthy-looking abandoned animal can be "low" (the backend handles the rescue need separately).
+10. Do not diagnose dehydration, fever, poisoning or internal disease from a photo. Reporter answers such as "not drinking normally" are reports, not diagnoses. A photo cannot show that an animal has no internal problem.
 
 VISUAL RED FLAGS (from the PHOTO only; never copy them from the report)
 For each key give exactly one of ${VISUAL_FLAG_VALUES.map((v) => `"${v}"`).join(', ')}:

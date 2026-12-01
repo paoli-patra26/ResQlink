@@ -43,11 +43,23 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
       medical_attention_required: inc.medical_attention_required ?? null,
       reported_symptoms: Object.fromEntries(SYMPTOM_KEYS.map((k) => [k, inc.reported_symptoms?.[k] ?? null])),
       someone_helping: inc.someone_helping ?? null,
+      welfare_status: inc.reported_symptoms?.welfare_status ?? null,
+      other_symptoms: inc.reported_symptoms?.other_symptoms ?? null,
     },
     ai_image_observations: o.image_observations ?? [],
     // Structured photo signs (AI-observed): present | not_visible | cannot_determine | no_image. Drive code-level floors.
     ai_visual_red_flags: o.visual_red_flags ?? null,
     image_quality: o.image_quality ?? null,
+    // Welfare vs medical (independent). medical_severity === severity.
+    welfare_status: o.welfare_status ?? null,
+    welfare_source: o.welfare_source ?? null,
+    rescue_requirement: o.rescue_requirement ?? null,
+    medical_severity: o.medical_severity ?? row.severity ?? null,
+    medical_emergency: o.medical_emergency ?? null,
+    environmental_danger: o.environmental_danger ?? null,
+    assessment_metrics: o.assessment_metrics ?? null,
+    follow_up_questions: o.follow_up_questions ?? [],
+    derived_from_assessment_id: o.derived_from_assessment_id ?? null,
     ai_conclusions: {
       animal_type: o.animal_type ?? null,
       animal_count: o.animal_count ?? null,

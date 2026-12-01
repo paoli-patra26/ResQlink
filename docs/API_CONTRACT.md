@@ -308,6 +308,60 @@ It can't submit reviews, set priority, verify, accept, mark rescued or close. Pr
 
 ---
 
+## 3c. Two-stage reporter assessment, welfare vs medical (no migration)
+
+### Reporter answers
+Send them with `POST /api/incidents` (`reported_symptoms`, optional top-level `welfare_status`) or later with `POST /api/incidents/:id/answers`. They're stored in `reported_symptoms` (jsonb).
+
+| Key | Answers | Question |
+|---|---|---|
+| `welfare_status` | abandoned · lost · community_animal · unknown | What is the situation with this animal? |
+| `eating_normally` | yes · no · unsure | Is the animal eating normally? |
+| `drinking_normally` | yes · no · unsure | Is it drinking water normally? |
+| `standing_walking_normally` | yes · no · unsure | Can it stand and walk normally? |
+| `able_to_stand` | yes · no · unsure | Can it stand up at all? *(only if the previous answer is no)* |
+| `weak_or_lethargic` | yes · no · unsure | Does it appear unusually weak or lethargic? |
+| `condition_worsening` | yes · no · unsure | Is its condition getting worse? *(only if there's a concern)* |
+| `vomiting_or_diarrhoea` | yes · no · unsure | Have you noticed vomiting or diarrhoea? |
+| `coughing_or_breathing_difficulty` | yes · no · unsure | Have you noticed coughing or difficulty breathing? |
+| `wounds_bleeding_swelling_discharge` | yes · no · unsure | Are there wounds, bleeding, swelling or unusual discharge? |
+| `seizures` | yes · no · unsure | Has the animal had seizures? |
+| `examined_by_vet` | yes · no · unsure | Has a veterinarian examined it? |
+| `other_symptoms` | text, ≤ 500 characters | Are there any other symptoms? |
+
+- **Display:** show "unsure" as **"Not sure / unable to observe"**. Never require an answer.
+- **Original keys:** the 10 original keys (`visible_bleeding` … `environmental_danger`) are still accepted.
+- **Where the text lives:** `GET /api/meta` returns `situation_question`, `medical_questions`, `other_symptoms_question` and `welfare_statuses`.
+
+### `GET /api/incidents/:id/questions` (reporter of the incident, verified rescuer or admin)
+```json
+{ "incident_id": "uuid", "stage": "situation | medical | complete", "appears_healthy": true, "ai_status": "pending | available | unavailable",
+  "questions": [ { "key": "welfare_status", "text": "What is the situation with this animal?", "type": "single_choice",
+                   "options": [ { "value": "abandoned", "label": "The animal appears abandoned." }, { "value": "lost", "label": "…" },
+                                { "value": "community_animal", "label": "…" }, { "value": "unknown", "label": "I am not sure." } ] } ],
+  "remaining_stages": ["medical"], "answers": { }, "note": "Never ask the reporter to approach, touch or move an injured animal…" }
+```
+- **Order:** if the photo shows no warning signs, `situation` comes first; otherwise `medical` comes first.
+- **No repeats:** answered keys aren't returned again.
+- **Follow-ups:** `able_to_stand` and `condition_worsening` appear only when they're relevant.
+
+### `POST /api/incidents/:id/answers` (reporter of the incident, verified rescuer or admin; never the AI)
+Body `{ "answers": { "eating_normally": "yes", "weak_or_lethargic": "unsure", "welfare_status": "abandoned" } }`, returning:
+```json
+{ "incident_id": "uuid", "saved": ["eating_normally", "weak_or_lethargic", "welfare_status"], "changed": ["…"],
+  "reevaluation": { "mode": "rules_only", "assessment_id": "uuid", "derived_from_assessment_id": "uuid", "severity": "low", "welfare_status": "abandoned", "ai_calls": 0 },
+  "next": { "stage": "medical", "questions": [ … ] } }
+```
+- **`rules_only`:** the deterministic rules ran again on the stored AI result (**no AI call**) and saved a new assessment row. The original AI assessment isn't changed.
+- **`ai_queued`:** no AI result existed yet, so the normal assessment was queued.
+
+### New fields in `ai_assessment` (additive; no existing field changed)
+`welfare_status`, `welfare_source` (reporter | report_category | none), `rescue_requirement` (yes | assess | community_support), `medical_severity` (same as `severity`), `medical_emergency`, `environmental_danger`, `assessment_metrics` (12 metrics), `follow_up_questions` (keys to ask next), `derived_from_assessment_id`, and `reporter_provided.welfare_status` / `reporter_provided.other_symptoms`.
+
+**Show welfare and medical severity separately.** "Abandoned" isn't a medical state, and "low" medical severity doesn't mean no rescue is needed.
+
+---
+
 ## 4. Rescue assignments
 
 ### `GET /api/rescue-assignments` (auth) — rescuers see their own; admins see all

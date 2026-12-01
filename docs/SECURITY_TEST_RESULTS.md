@@ -269,3 +269,36 @@ All of these pass:
 - **LOW is blocked when the report has no condition information.** That means no symptom answered, no stated condition, and the reporter didn't say "no medical help needed". It's also blocked when the report is marked incomplete. Those cases become **unclear/uncertain** with human review.
 - **No over-blocking:** a healthy found dog (the reporter says no medical help needed, or describes the condition, and the photo is clear) can still be LOW.
 - `npm test`: **155/155**. The pinned known-gap list in `synthetic-rules.test.js` is now **empty**.
+
+## 2026-12-01: Welfare vs medical redesign, two-stage questions (offline; no AI or DB)
+`npm test` passes **180/180**: the 155 previous tests plus 25 new ones in `test/welfare.test.js`. The synthetic suite was updated (expectations come from the documented rules, not the synthetic labels).
+- **Welfare (1–4):**
+  - healthy abandoned → welfare abandoned, medical **low**, rescue yes, no emergency, no urgent review;
+  - healthy lost → low;
+  - healthy community → low, community support;
+  - unknown welfare stays unknown: never assumed from "outdoors" or "alone", and welfare never changes medical severity.
+- **Medical rules (5–15):**
+  - "not sure" everywhere → **unclear** + review;
+  - reduced drinking alone → **medium** (never high/critical);
+  - weakness alone → not high/critical/low, with follow-up questions and review; weakness confirmed mild → medium;
+  - weakness + unable to stand, worsening, or reduced drinking → **high**;
+  - dehydration + collapse → **critical/immediate**;
+  - heavy bleeding in the photo → critical even when the model says low at 0.99;
+  - superficial wound → medium when reported, low when nothing is reported or seen;
+  - no image → all flags no_image, and reported collapse still critical;
+  - incomplete report → never low;
+  - environmental danger → rescue yes, high, stated in the summary;
+  - conflicts → review.
+- **Also tested:** the 12 metrics with allowed statuses; seizures and coughing rules; input validation (new keys, welfare enum, unknown keys rejected, original keys accepted).
+- **Question flow:**
+  - healthy photo → situation first;
+  - warning sign → medical first;
+  - answered questions aren't repeated;
+  - conditional follow-ups;
+  - answers re-evaluate the rules with **0 AI calls** and leave the original assessment unchanged;
+  - with no AI output, the assessment is queued;
+  - only the reporter, operators or admins may answer; the AI agent is refused.
+- **API compatibility:** every existing `ai_assessment` field is still present; the new fields are additive.
+- **Synthetic suite:** weakness alone is no longer forced to medium/urgent (it's unclear + follow-up + review). "Severe dehydration" (reduced drinking + weakness) → high. Review-disagreement count 55 → 68.
+
+**Not verified:** real-model behaviour with prompt v4, and the live API (no live run in this change). There's no claim of veterinary accuracy.

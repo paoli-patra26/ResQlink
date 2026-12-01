@@ -78,8 +78,7 @@ The server then adds `reporter_reported_symptoms` and `reported_description` (ta
 
 | Rule | Trigger | Effect |
 |---|---|---|
-| Reporter critical flags | reporter "yes" to unresponsive or difficulty breathing | at least **high / urgent** |
-| Reporter serious flags | reporter "yes" to bleeding, possible fracture, trapped, environmental danger, difficulty walking or **unusual weakness** | at least **medium / urgent** |
+| Reporter answers (medical) | see "Medical severity criteria" below (`reporterMedicalFloors`) | critical / high / medium floors; weakness alone → follow-up questions, not a floor |
 | Visual critical | photo `present`: heavy_bleeding or unresponsive_appearance | at least **critical / immediate** |
 | Visual high | photo `present`: entrapment, exposed_bone_or_open_fracture, abnormal_limb_position, unable_to_stand or immediate_environmental_hazard | at least **high / urgent** |
 | Visual medium | photo `present`: visible_bleeding or open_wound | at least **medium / urgent** |
@@ -250,6 +249,60 @@ Keep `confidence_score` as the model's own number, and add a separate, code-calc
   - the working priority (`incidents.operational_priority`).
 
 See API_CONTRACT §3b.
+
+## Welfare status vs medical severity (redesign, 2026-12-01)
+Two **independent** outputs, which never derive from each other:
+
+| Output | Values | Meaning | Source |
+|---|---|---|---|
+| `welfare_status` | abandoned · lost · community_animal · unknown | **Why** the animal needs help | The reporter's stage-1 answer. Otherwise the report category (`abandonment` → abandoned, `lost`/`found` → lost). Otherwise **unknown**. **Never guessed** from "outdoors" or "alone", and **never a medical input**. |
+| `severity` (= `medical_severity`) | low · medium · high · critical · unclear | The **medical** condition | AI plus deterministic rules |
+| `rescue_requirement` | yes · assess · community_support | Whether a rescue/welfare response is needed | yes = abandoned, lost, environmental danger, or medium+ severity · assess = unknown welfare or unclear severity · community_support = e.g. a healthy community animal |
+| `medical_emergency` | true/false | true for high or critical | derived |
+| `environmental_danger` | true/false | reported danger or trapped, or a photo hazard or entrapment | reporter and image |
+
+**Example:** a healthy abandoned dog gets welfare **abandoned**, medical **low**, rescue requirement **yes** and medical emergency **no**. A documented, healthy low case does **not** enter the urgent review queue.
+
+### Two-stage reporter assessment
+- **Stage 1, situation:** "What is the situation with this animal?" The answers are abandoned / lost or separated from its owner / community or street animal / I am not sure. This is asked **first** when the photo shows no visible warning sign; otherwise it's asked after the medical questions.
+- **Stage 2, medical:** each question is answered Yes / No / **Not sure, unable to observe**:
+  - eating normally;
+  - drinking normally;
+  - standing and walking normally (*if no → "Can it stand up at all?"*);
+  - unusually weak or lethargic;
+  - vomiting or diarrhoea;
+  - coughing or difficulty breathing;
+  - wounds, bleeding, swelling or discharge;
+  - seizures;
+  - examined by a vet;
+  - *if any concern → "Is its condition getting worse?"*;
+  - other symptoms (optional text).
+- **Already-answered questions are never asked again**, and "not sure" counts as answered: the uncertainty is kept, never assumed to be healthy.
+- **Storage:** `incidents.reported_symptoms` (jsonb), so **no migration is needed**. The 10 original keys are still accepted.
+- **Submitting answers re-evaluates the rules** on the stored, validated AI output (`model_raw`) **with no new AI call**. This creates a new `ai_assessments` row (`provider: rules`, `derived_from_assessment_id`); the original AI row is never changed. If no AI output exists yet, the normal AI assessment is queued.
+
+### Medical severity criteria (`finalize.js`, `reporterMedicalFloors` + visual flags)
+Signs are **reported or observed, never diagnosed**: dehydration is "reduced drinking (reported)", and fever or poisoning must be reporter-reported or vet-confirmed. A photo can't show that an animal has no internal disease.
+
+| Level | Triggers (code) |
+|---|---|
+| **Critical** | Reporter: collapsed or unresponsive (now critical; was high). Photo: heavy bleeding, unresponsive appearance. *Severe poisoning, ongoing seizures without recovery and shock have no reliable reporter or photo signal yet: the AI may still call them critical, and humans review them.* |
+| **High** | Unable to stand · weakness with worsening, inability to stand or vomiting/diarrhoea · reduced drinking plus another concerning sign (suspected significant dehydration) · vomiting/diarrhoea with worsening · difficulty breathing (original question) · coughing/breathing difficulty with weakness or worsening · seizures · suspected fracture · trapped · environmental danger (reporter; **was medium**) · Photo: entrapment, open fracture, abnormal limb position, unable to stand, environmental hazard |
+| **Medium** | Floors with urgent urgency: bleeding; limping/not walking normally. **Mild concerns** (no floor; a model "low" becomes medium): reduced appetite, reduced drinking (mild suspected dehydration), vomiting/diarrhoea, coughing, small wounds or discharge, unusual tiredness without collapse (walking normally, not worsening). Photo: visible bleeding, open wound. |
+| **Low** | Only with positive evidence: a good photo, no visual flags or undetermined signs, **no reported concerns**, no conflicts, the reporter isn't asking for medical help, confidence ≥ 0.7, **condition information present** (a definite answer, a stated condition, or the reporter saying no medical help is needed), and the report isn't marked incomplete. |
+| **Unclear** | Otherwise: unknown symptoms ("not sure" everywhere), poor photo, conflicts, incomplete report, or **weakness reported with unknown mobility/progression** (follow-up questions are returned). Unclear never silently becomes low, and isn't turned into an emergency; it requires human review. |
+
+**Removed:** the blanket rule "weakness / dehydration ⇒ at least medium/urgent" (added in `74c35ee`). Weakness alone now triggers follow-up questions and review.
+
+**Confidence** stays separate. A confident "low" never overrides a critical or high floor.
+
+**Human review** is required for high, critical and unclear severity, uncertain urgency, conflicts, any safety adjustment (including serious symptoms with insufficient information), poor or limited photos and confidence < 0.6. It **isn't** required for a well-documented healthy low case or a mild medium case.
+
+### Assessment metrics (12, independent; `assessment_metrics`)
+The metrics are `visible_injury`, `mobility`, `responsiveness`, `hydration_concern` (reporter only), `eating_drinking`, `vomiting_diarrhoea`, `respiratory`, `other_symptoms`, `environmental_danger`, `image_quality`, `information_completeness` and `contradictions`.
+- **Status:** each has a `status` of present · not_reported · not_visible · cannot_determine · not_applicable.
+- **Raw evidence:** where relevant, each also keeps `image` (the photo status) and `reporter` (`present` / `not_present_reported` / `cannot_determine` / `not_reported`), so a reporter's "no" is kept but never treated as proof of absence.
+- **Not a score:** the metrics are explanations. **There's no points-based score.**
 
 ## Synthetic dataset (`synthetic_test_incidents`)
 - **Contents:** 200 rows, **0 images** (only placeholder text), all dogs, generated from one seed. Every label is a fixed lookup of 15 symptom phrases.
