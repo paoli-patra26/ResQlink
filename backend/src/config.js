@@ -10,6 +10,7 @@ function bool(v, fallback) {
 
 export const config = {
   port: Number(process.env.PORT ?? 4000),
+  host: process.env.HOST || '127.0.0.1',
   nodeEnv: process.env.NODE_ENV ?? 'development',
   supabaseUrl: process.env.SUPABASE_URL ?? '',
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? '',

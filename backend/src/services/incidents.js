@@ -184,6 +184,8 @@ export const createIncidentSchema = z
     // Reporter's answer to the AI photo disclosure (GET /api/meta → ai_photo_disclosure).
     ai_photo_consent: z.boolean().optional().nullable(),
     media_ids: z.array(uuid).max(5).default([]),
+    reporter_name: optText(120),
+    reporter_phone: z.string().regex(/^\+?[0-9 ()-]{7,20}$/).optional().nullable(),
   })
   .superRefine(coordsRefinement);
 
@@ -230,6 +232,15 @@ export async function createIncident(actor, input) {
     source_name: actor.channel === 'mcp' ? 'ResQLink MCP' : 'ResQLink app',
   };
   Object.assign(row, assessCompleteness(row));
+
+  const reporterName = v.reporter_name || actor.displayName || null;
+  if (reporterName || v.reporter_phone) {
+    const c = must(await db().from('private_contacts').insert({
+      display_label: reporterName, full_name: reporterName, phone: v.reporter_phone ?? null, email: actor.email ?? null,
+      source_platform: 'ResQLink app', consent_to_publish: false,
+    }).select('id').single(), 'Could not save reporter contact');
+    row.reporter_contact_id = c.id;
+  }
 
   const incident = must(await db().from('incidents').insert(row).select(COLS).single(), 'Could not save incident');
 
@@ -318,9 +329,20 @@ export async function listIncidents(actor, query) {
   if (q.has_coordinates === false) req = req.is('latitude', null);
   const { data, error, count } = await req.range(from, to);
   if (error) throw must({ error }, 'Could not list incidents');
-  const [localities, photos] = await Promise.all([verifiedLocalityIndex(), photoCounts(data.map((i) => i.id))]);
+  const [localities, photos, myAssignments] = await Promise.all([
+    verifiedLocalityIndex(),
+    photoCounts(data.map((i) => i.id)),
+    actor?.isVerifiedRescuer && actor.rescuer?.id && data.length
+      ? db().from('rescue_assignments').select('incident_id, status').eq('rescuer_id', actor.rescuer.id).in('incident_id', data.map((i) => i.id))
+      : Promise.resolve({ data: null }),
+  ]);
+  const assignmentByIncident = new Map((myAssignments?.data ?? []).map((a) => [a.incident_id, a.status]));
   return {
-    data: data.map((i) => ({ ...toPublicIncident(i, actor, localities), photo_count: photos.get(i.id) ?? 0 })),
+    data: data.map((i) => ({
+      ...toPublicIncident(i, actor, localities),
+      photo_count: photos.get(i.id) ?? 0,
+      ...(actor?.isVerifiedRescuer ? { my_assignment_status: assignmentByIncident.get(i.id) ?? null } : {}),
+    })),
     page: q.page, page_size: q.page_size, total: count,
   };
 }
@@ -351,14 +373,40 @@ export async function getIncident(actor, id) {
     out.ai_assessment = presentAssessment(ai?.[0], row, { operatorView: isOperator(actor) });
     out.media = await signedUrlsForMedia(media ?? []);
   }
+  const assignedToMe = Boolean(actor?.rescuer?.id && actor.isVerifiedRescuer && row.assigned_rescuer_id === actor.rescuer.id);
+  if (own || isAdmin(actor) || assignedToMe) {
+    out.reporter = await reporterContact(id, row.reporter_id);
+    if (!own && out.reporter) await audit(actor, 'incident.reporter_contact_view', 'incident', id).catch(() => {});
+  }
   if (isOperator(actor)) {
     const { data: assignments } = await db()
       .from('rescue_assignments')
       .select('id, rescuer_id, status, distance_km, offered_at, responded_at, rescuers(name)')
       .eq('incident_id', id);
     out.assignments = (assignments ?? []).map((a) => ({ ...a, rescuer_name: a.rescuers?.name, rescuers: undefined }));
+    if (actor.rescuer?.id) {
+      out.my_assignment_status = out.assignments.find((a) => a.rescuer_id === actor.rescuer.id)?.status ?? null;
+    }
   }
   return out;
+}
+
+async function reporterContact(incidentId, reporterId) {
+  const { data } = await db().from('incidents')
+    .select('private_contacts(full_name, phone, whatsapp_number, email)').eq('id', incidentId).maybeSingle();
+  const c = data?.private_contacts ?? null;
+  let name = c?.full_name ?? null;
+  let email = c?.email ?? null;
+  if (reporterId && (!name || !email)) {
+    const { data: profile } = await db().from('profiles').select('display_name').eq('id', reporterId).maybeSingle();
+    name = name ?? profile?.display_name ?? null;
+    if (!email) {
+      const { data: u } = await db().auth.admin.getUserById(reporterId);
+      email = u?.user?.email ?? null;
+    }
+  }
+  const out = Object.fromEntries(Object.entries({ name, phone: c?.phone ?? null, whatsapp: c?.whatsapp_number ?? null, email }).filter(([, v]) => v));
+  return Object.keys(out).length ? out : null;
 }
 
 /** Assessment history (operators): newest first. Never triggers a new assessment. */
