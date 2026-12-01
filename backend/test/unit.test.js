@@ -13,11 +13,14 @@ const { skillsForHelpTypes } = await import('../src/services/assignments.js');
 const { applicationUrl } = await import('../src/services/adoptions.js');
 const { ruleBasedHelpTypes, AssessmentSchema } = await import('../src/agent/assessment.js');
 const { cleanText } = await import('../src/lib/validate.js');
+const { CATEGORIES, normalizeCategory, resolveCategory } = await import('../src/lib/categories.js');
+const { demoIncidents } = await import('../src/demo/demoIncidents.js');
 
 test('importer: valid row, nothing invented', () => {
   const { row, errors } = validateImportRow({ external_key: 'inc_100', category: 'abandonment', description: 'Puppy left near gate', area_locality: 'Begur' });
   assert.deepEqual(errors, []);
-  assert.equal(row.category, 'Abandonment');
+  assert.equal(row.category, 'abandonment_lost_found');
+  assert.equal(row.incident_subtype, 'abandonment');
   assert.equal(row.latitude, null);
   assert.equal(row.location_precision, 'Approximate');
   assert.equal(row.medical_attention_required, 'Unsure');
@@ -70,6 +73,45 @@ test('help types map to skills; rule fallback keeps category and medical separat
 
 test('adoption link uses the configured form and never invents prefill fields', () => {
   assert.equal(applicationUrl({ id: 'x', listing_type: 'Adoption' }), 'https://forms.gle/7ccnLe7uiRXcmzhTA');
+});
+
+test('categories: three codes; legacy labels map; subtype only for abandonment_lost_found', () => {
+  assert.deepEqual(CATEGORIES, ['medical_attention', 'suspected_cruelty', 'abandonment_lost_found']);
+  assert.deepEqual(normalizeCategory('Lost and found'), { category: 'abandonment_lost_found', subtype: null });
+  assert.deepEqual(normalizeCategory('Abandonment'), { category: 'abandonment_lost_found', subtype: 'abandonment' });
+  assert.deepEqual(normalizeCategory('Medical attention'), { category: 'medical_attention', subtype: null });
+  assert.equal(normalizeCategory('rescue'), null);
+  assert.ok(resolveCategory({ category: 'medical_attention', subtype: null }, 'lost').error);
+  assert.deepEqual(resolveCategory({ category: 'abandonment_lost_found', subtype: null }, 'found'), { category: 'abandonment_lost_found', incident_subtype: 'found' });
+  assert.ok(validateImportRow({ external_key: 'c', category: 'cruelty', incident_subtype: 'lost', description: 'd' }).errors.some((e) => e.includes('subtype')));
+  assert.equal(createIncidentSchema.safeParse({ category: 'adoption', description: 'hello there' }).success, false);
+  const lostHelp = ruleBasedHelpTypes({ category: 'abandonment_lost_found', incident_subtype: 'lost', medical_attention_required: 'No' });
+  assert.ok(lostHelp.includes('lost_and_found') && !lostHelp.includes('shelter'));
+});
+
+test('map position: exact, approximate (own coords / verified locality) and unlocated — never invented', () => {
+  const base = { id: 'i', reporter_id: 'u', category: 'medical_attention', rescue_status: 'Reported', location_is_sensitive: false };
+  const exact = toPublicIncident({ ...base, latitude: 12.93, longitude: 77.62, location_precision: 'Exact' }, null);
+  assert.equal(exact.location_display, 'exact');
+  const approx = toPublicIncident({ ...base, latitude: 12.93, longitude: 77.62, location_precision: 'Approximate', location_uncertainty_m: 800 }, null);
+  assert.deepEqual([approx.location_display, approx.map_position.radius_m], ['approximate', 800]);
+  const idx = new Map([['begur', { name: 'Begur', latitude: 12.87, longitude: 77.62, radius_m: 1500, source: 'test' }]]);
+  const loc = toPublicIncident({ ...base, latitude: null, longitude: null, area_locality: ' Begur ', location_precision: 'Approximate' }, null, idx);
+  assert.deepEqual([loc.location_display, loc.map_position.source, loc.latitude], ['approximate', 'verified_locality_centre', null]);
+  const none = toPublicIncident({ ...base, latitude: null, longitude: null, area_locality: 'Nowhere', location_precision: 'Approximate' }, null, idx);
+  assert.equal(none.location_display, 'unlocated');
+  assert.equal(none.map_position, null);
+  const sens = toPublicIncident({ ...base, latitude: 12.971234, longitude: 77.594567, location_precision: 'Exact', location_is_sensitive: true }, null);
+  assert.deepEqual([sens.location_display, sens.map_position.radius_m], ['approximate', 1000]);
+});
+
+test('demo data is clearly labelled and separate', () => {
+  const d = demoIncidents();
+  assert.ok(d.length >= 15);
+  assert.ok(d.every((x) => x.is_demo && x.id.startsWith('demo-') && x.title.startsWith('[DEMO]')));
+  for (const c of CATEGORIES) assert.ok(d.some((x) => x.category === c));
+  assert.ok(d.some((x) => x.location_display === 'exact') && d.some((x) => x.location_display === 'approximate') && d.some((x) => x.location_display === 'unlocated'));
+  assert.ok(d.some((x) => x.rescue_status === 'Rescued' && !x.is_active));
 });
 
 test('assessment schema rejects invalid urgency', () => {

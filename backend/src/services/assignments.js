@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { categoryLabel } from '../lib/categories.js';
 import { db } from '../supabase.js';
 import { config } from '../config.js';
 import { audit } from '../lib/audit.js';
@@ -96,7 +97,7 @@ export async function notifyEligibleRescuers(actor, input) {
   const byRescuer = new Map(offers.map((o) => [o.rescuer_id, o.id]));
   const notes = must(await db().from('notifications').insert(targets.map((t) => ({
     recipient_id: t.user_id, type: 'rescue_request', incident_id: inc.id, assignment_id: byRescuer.get(t.rescuer_id),
-    title: `Rescue request: ${inc.category}${inc.species ? ` (${inc.species})` : ''} — ${t.distance_km} km away`,
+    title: `Rescue request: ${categoryLabel(inc.category)}${inc.species ? ` (${inc.species})` : ''} — ${t.distance_km} km away`,
     body: [v.message, inc.area_locality ? `Near ${inc.area_locality}.` : null,
       inc.medical_attention_required === 'Yes' ? 'Medical attention reported.' : null,
       'Open ResQLink to accept or decline.'].filter(Boolean).join(' '),
@@ -195,7 +196,7 @@ export async function offerToRescuer(actor, input) {
   }).select('id').single(), 'Could not create offer');
   await db().from('notifications').insert({
     recipient_id: r.user_id, type: 'rescue_request', incident_id: inc.id, assignment_id: offer.id,
-    title: `Rescue request: ${inc.category}`, body: v.message ?? 'An administrator asked you to take this case.',
+    title: `Rescue request: ${categoryLabel(inc.category)}`, body: v.message ?? 'An administrator asked you to take this case.',
   });
   await audit(actor, 'assignment.offer_manual', 'rescue_assignment', offer.id, { incident_id: inc.id, rescuer_id: r.id });
   return { assignment_id: offer.id, notified: 1 };

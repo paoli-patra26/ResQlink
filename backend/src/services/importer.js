@@ -1,21 +1,16 @@
 import { assessCompleteness, CATEGORIES, RESCUE_STATUSES, VERIFICATION_STATUSES } from './incidents.js';
+import { categoryLabel, normalizeCategory, SUBTYPES } from '../lib/categories.js';
 import { cleanText } from '../lib/validate.js';
 
 export const REQUIRED_COLUMNS = ['external_key', 'category', 'description'];
 export const IMPORT_COLUMNS = [
-  'external_key', 'category', 'description', 'title', 'sub_category', 'animal_type', 'animal_count',
+  'external_key', 'category', 'incident_subtype', 'description', 'title', 'sub_category', 'animal_type', 'animal_count',
   'breed_or_appearance', 'injury_or_condition', 'medical_attention_required', 'location_text', 'area_locality',
-  'city', 'latitude', 'longitude', 'location_precision', 'incident_date', 'incident_time', 'reported_at',
+  'city', 'latitude', 'longitude', 'location_precision', 'location_uncertainty_m', 'incident_date', 'incident_time', 'reported_at',
   'rescue_status', 'verification_status', 'additional_information', 'missing_information', 'source_name',
   'source_message_refs', 'image_reference',
 ];
 
-const CATEGORY_ALIASES = {
-  'suspected cruelty': 'Suspected cruelty', cruelty: 'Suspected cruelty',
-  'medical attention': 'Medical attention', medical: 'Medical attention',
-  abandonment: 'Abandonment', abandoned: 'Abandonment',
-  'lost and found': 'Lost and found', 'lost & found': 'Lost and found', lost: 'Lost and found', found: 'Lost and found',
-};
 const NULLISH = new Set(['', 'na', 'n/a', 'null', 'none', 'unknown', '-', 'nil']);
 const blank = (v) => v === undefined || v === null || NULLISH.has(String(v).trim().toLowerCase());
 const val = (v, max = 5000) => (blank(v) ? null : cleanText(String(v)).slice(0, max));
@@ -30,14 +25,19 @@ export function validateImportRow(raw) {
   if (!r.external_key) errors.push('external_key is required');
   else if (!/^[A-Za-z0-9_.:\-/]+$/.test(r.external_key)) errors.push('external_key may only contain letters, digits, _ . : - /');
 
-  const cat = CATEGORY_ALIASES[String(raw.category ?? '').trim().toLowerCase()];
+  // Codes or legacy labels (cruelty, medical, abandoned, lost & found …)
+  const cat = normalizeCategory(raw.category);
   if (!cat) errors.push(`category "${raw.category ?? ''}" must be one of: ${CATEGORIES.join(', ')}`);
-  r.category = cat;
+  r.category = cat?.category;
+  const sub = blank(raw.incident_subtype) ? cat?.subtype ?? null : String(raw.incident_subtype).trim().toLowerCase();
+  if (sub && !SUBTYPES.includes(sub)) errors.push(`incident_subtype "${raw.incident_subtype}" must be one of: ${SUBTYPES.join(', ')}`);
+  else if (sub && cat && cat.category !== 'abandonment_lost_found') errors.push('incident_subtype is only allowed for abandonment_lost_found');
+  r.incident_subtype = sub ?? null;
 
   r.description = val(raw.description);
   if (!r.description) errors.push('description is required');
 
-  r.title = val(raw.title, 200) ?? (r.category ? `${r.category}${raw.area_locality && !blank(raw.area_locality) ? `, ${val(raw.area_locality, 120)}` : ''}` : null);
+  r.title = val(raw.title, 200) ?? (r.category ? `${categoryLabel(r.category)}${raw.area_locality && !blank(raw.area_locality) ? `, ${val(raw.area_locality, 120)}` : ''}` : null);
   r.sub_category = val(raw.sub_category, 120);
   r.species = val(raw.animal_type, 60);
   r.breed_or_appearance = val(raw.breed_or_appearance, 200);
@@ -75,6 +75,13 @@ export function validateImportRow(raw) {
       // Bangalore sanity check (warn only — the platform may grow beyond it)
       if (la < 12.6 || la > 13.4 || lo < 77.2 || lo > 78.0) warnings.push('coordinates are outside the Bengaluru area — check lat/long are not swapped');
     }
+  }
+  r.location_uncertainty_m = null;
+  if (!blank(raw.location_uncertainty_m)) {
+    const m = Number(raw.location_uncertainty_m);
+    if (!Number.isInteger(m) || m < 1 || m > 100000) errors.push(`location_uncertainty_m "${raw.location_uncertainty_m}" must be whole metres 1–100000`);
+    else if (r.latitude == null) warnings.push('location_uncertainty_m ignored: no coordinates');
+    else r.location_uncertainty_m = m;
   }
   const prec = String(raw.location_precision ?? '').trim().toLowerCase();
   const declared = { exact: 'Exact', approximate: 'Approximate', approx: 'Approximate', unknown: 'Unknown' }[prec];

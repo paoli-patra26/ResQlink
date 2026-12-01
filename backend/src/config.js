@@ -32,6 +32,8 @@ export const config = {
   aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 60000),
   agentMaxToolCalls: Number(process.env.AGENT_MAX_TOOL_CALLS ?? 8),
   agentAutoNotify: bool(process.env.AGENT_AUTO_NOTIFY, true),
+  // Synthetic demo incidents at GET /api/demo/incidents (never stored, never dispatched).
+  demoDataEnabled: bool(process.env.DEMO_DATA_ENABLED, false),
   mcpApiKey: process.env.MCP_API_KEY ?? '', // only used by the stdio entrypoint
 };
 

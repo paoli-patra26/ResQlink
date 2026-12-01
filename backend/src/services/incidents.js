@@ -5,15 +5,19 @@ import { badRequest, conflict, forbidden, must, notFound } from '../lib/errors.j
 import { isAdmin, isAgent, isOperator, requireOperator, requireUser } from '../lib/actor.js';
 import { coordsRefinement, lat, lng, optText, pageQuery, parse, precision, range, text, uuid } from '../lib/validate.js';
 import { signedUrlsForMedia } from './uploads.js';
+import { localityKey, verifiedLocalityIndex } from './localities.js';
+import {
+  CATEGORIES, CATEGORY_LABELS, SUBTYPES, SUBTYPE_LABELS, categoryInput, categoryLabel, resolveCategory, subtypeLabel,
+} from '../lib/categories.js';
 
-export const CATEGORIES = ['Suspected cruelty', 'Medical attention', 'Abandonment', 'Lost and found'];
+export { CATEGORIES, CATEGORY_LABELS, SUBTYPES, SUBTYPE_LABELS };
 export const RESCUE_STATUSES = ['Reported', 'Under review', 'Verified', 'Assigned', 'Attending', 'In progress', 'Rescued', 'Closed', 'Unknown'];
 export const ACTIVE_STATUSES = ['Reported', 'Under review', 'Verified', 'Assigned', 'Attending', 'In progress', 'Unknown'];
 export const VERIFICATION_STATUSES = ['Unverified', 'Reviewed', 'Verified', 'Flagged', 'Rejected'];
 
-const COLS = `id, external_key, title, category, sub_category, description, species, breed_or_appearance,
+const COLS = `id, external_key, title, category, incident_subtype, sub_category, description, species, breed_or_appearance,
   animal_count, age_group, injury_or_condition, location_text, area_locality, city, latitude, longitude,
-  location_precision, location_is_sensitive, incident_occurred_at, incident_date, incident_time,
+  location_precision, location_uncertainty_m, location_is_sensitive, incident_occurred_at, incident_date, incident_time,
   incident_date_precision, reported_at, reporter_id, reporter_type, medical_attention_required,
   additional_information, rescue_status, completeness_status, missing_information, verification_status,
   verified_at, assigned_rescuer_id, assigned_facility_id, potential_duplicate_of, flag_for_review,
@@ -31,7 +35,37 @@ function round(n, dp) {
  * Public view: no reporter link, no internal review notes; sensitive locations
  * are coarsened to ~1 km and labelled Approximate.
  */
-export function toPublicIncident(i, viewer) {
+/**
+ * Where (if anywhere) the incident can be drawn on a map. Computed at read time;
+ * never stored on the incident.
+ *  - exact:        the record's own coordinates, precision Exact
+ *  - approximate:  the record's own coordinates with Approximate precision (or rounded
+ *                  for privacy), or, with no coordinates, a VERIFIED locality centre
+ *  - null:         unlocated: no marker; still listed
+ */
+export function mapPosition(p, raw, localities) {
+  if (p.latitude != null && p.longitude != null) {
+    if (p.location_precision === 'Exact' && !p.location_coarsened) {
+      return { kind: 'exact', latitude: p.latitude, longitude: p.longitude, radius_m: raw.location_uncertainty_m ?? null, source: 'reported_coordinates' };
+    }
+    const r = raw.location_uncertainty_m ?? null;
+    return {
+      kind: 'approximate', latitude: p.latitude, longitude: p.longitude,
+      radius_m: p.location_coarsened ? Math.max(1000, r ?? 0) : r,
+      source: p.location_coarsened ? 'reported_coordinates_rounded_for_privacy' : 'reported_coordinates',
+    };
+  }
+  const loc = localities?.get(localityKey(p.area_locality));
+  if (loc) {
+    return {
+      kind: 'approximate', latitude: loc.latitude, longitude: loc.longitude, radius_m: loc.radius_m,
+      source: 'verified_locality_centre', source_detail: `Centre of ${loc.name} (${loc.source})`,
+    };
+  }
+  return null;
+}
+
+export function toPublicIncident(i, viewer, localities = null) {
   const own = viewer?.userId && i.reporter_id === viewer.userId;
   const operator = isOperator(viewer);
   const coarsen = i.location_is_sensitive && !operator && !own && i.latitude != null;
@@ -39,6 +73,9 @@ export function toPublicIncident(i, viewer) {
     id: i.id,
     title: i.title,
     category: i.category,
+    category_label: categoryLabel(i.category),
+    incident_subtype: i.incident_subtype ?? null,
+    incident_subtype_label: subtypeLabel(i.incident_subtype),
     sub_category: i.sub_category,
     description: i.description,
     animal_type: i.species,
@@ -52,6 +89,7 @@ export function toPublicIncident(i, viewer) {
     latitude: i.latitude == null ? null : coarsen ? round(i.latitude, 2) : i.latitude,
     longitude: i.longitude == null ? null : coarsen ? round(i.longitude, 2) : i.longitude,
     location_precision: coarsen ? 'Approximate' : i.location_precision,
+    location_uncertainty_m: coarsen ? null : i.location_uncertainty_m ?? null,
     location_coarsened: coarsen,
     incident_date: i.incident_date,
     incident_time: i.incident_time,
@@ -80,6 +118,8 @@ export function toPublicIncident(i, viewer) {
       verified_at: i.verified_at,
     });
   }
+  out.map_position = mapPosition(out, i, localities);
+  out.location_display = out.map_position?.kind ?? 'unlocated';
   return out;
 }
 
@@ -107,7 +147,8 @@ export function assessCompleteness(i) {
 // ---------------------------------------------------------------------------
 export const createIncidentSchema = z
   .object({
-    category: z.enum(CATEGORIES),
+    category: categoryInput,
+    incident_subtype: z.enum(SUBTYPES).optional().nullable(),
     title: optText(140),
     description: text(5000).pipe(z.string().min(5, 'Please describe what you saw')),
     animal_type: optText(60),
@@ -118,6 +159,7 @@ export const createIncidentSchema = z
     latitude: lat.optional().nullable(),
     longitude: lng.optional().nullable(),
     location_precision: precision.optional(),
+    location_uncertainty_m: z.number().int().min(1).max(100000).optional().nullable(),
     location_is_sensitive: z.boolean().default(false),
     incident_date: z.iso.date().optional().nullable(),
     incident_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional().nullable(),
@@ -130,14 +172,17 @@ export const createIncidentSchema = z
 export async function createIncident(actor, input) {
   requireUser(actor);
   const v = parse(createIncidentSchema, input);
+  const cat = resolveCategory(v.category, v.incident_subtype);
+  if (cat.error) throw badRequest(cat.error);
   const hasCoords = v.latitude != null && v.longitude != null;
   // Precision is honest: without coordinates it can never be Exact.
   let locPrecision = v.location_precision ?? (hasCoords ? 'Exact' : v.location_text || v.area_locality ? 'Approximate' : 'Unknown');
   if (!hasCoords && locPrecision === 'Exact') locPrecision = v.location_text || v.area_locality ? 'Approximate' : 'Unknown';
 
   const row = {
-    title: v.title || `${v.category}${v.animal_type ? ` – ${v.animal_type}` : ''}${v.area_locality ? `, ${v.area_locality}` : ''}`,
-    category: v.category,
+    title: v.title || `${categoryLabel(cat.category)}${cat.incident_subtype ? ` (${subtypeLabel(cat.incident_subtype)})` : ''}${v.animal_type ? ` – ${v.animal_type}` : ''}${v.area_locality ? `, ${v.area_locality}` : ''}`,
+    category: cat.category,
+    incident_subtype: cat.incident_subtype,
     description: v.description,
     species: v.animal_type ?? null,
     animal_count: v.animal_count ?? null,
@@ -147,6 +192,8 @@ export async function createIncident(actor, input) {
     latitude: hasCoords ? v.latitude : null,
     longitude: hasCoords ? v.longitude : null,
     location_precision: locPrecision,
+    // An uncertainty radius only makes sense around real coordinates.
+    location_uncertainty_m: hasCoords ? v.location_uncertainty_m ?? null : null,
     location_is_sensitive: v.location_is_sensitive,
     incident_date: v.incident_date ?? null,
     incident_time: v.incident_time ?? null,
@@ -180,23 +227,59 @@ export async function createIncident(actor, input) {
     incident_id: incident.id, field: 'rescue_status', from_value: null, to_value: 'Reported',
     actor_id: actor.userId, channel: actor.channel,
   });
-  await audit(actor, 'incident.create', 'incident', incident.id, { category: v.category, has_coords: hasCoords });
+  await audit(actor, 'incident.create', 'incident', incident.id, { category: cat.category, has_coords: hasCoords });
   return incident;
 }
 
 // ---------------------------------------------------------------------------
 // Read
 // ---------------------------------------------------------------------------
+/** "true"/"false" query flags (z.coerce.boolean() would turn "false" into true). */
+const boolParam = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
+/** One status or a comma-separated list. */
+const statusList = z.string().max(300).transform((v, ctx) => {
+  const list = [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))];
+  const bad = list.filter((s) => !RESCUE_STATUSES.includes(s));
+  if (bad.length || !list.length) {
+    ctx.addIssue({ code: 'custom', message: `rescue_status must be one or more of: ${RESCUE_STATUSES.join(', ')}` });
+    return z.NEVER;
+  }
+  return list;
+});
+
 export const listQuerySchema = pageQuery.extend({
-  category: z.enum(CATEGORIES).optional(),
-  rescue_status: z.enum(RESCUE_STATUSES).optional(),
+  category: categoryInput.optional(),
+  incident_subtype: z.enum(SUBTYPES).optional(),
+  rescue_status: statusList.optional(),
   verification_status: z.enum(VERIFICATION_STATUSES).optional(),
   medical_attention_required: z.enum(['Yes', 'No', 'Unsure']).optional(),
   scope: z.enum(['active', 'history', 'all']).default('active'),
-  mine: z.coerce.boolean().optional(),
+  mine: boolParam.optional(),
   locality: z.string().max(80).optional(),
-  has_coordinates: z.coerce.boolean().optional(),
+  has_coordinates: boolParam.optional(),
 });
+
+/** Photo counts per incident (counts only; images stay behind signed URLs). */
+async function photoCounts(ids) {
+  if (!ids.length) return new Map();
+  const { data } = await db().from('incident_media').select('incident_id').in('incident_id', ids);
+  const m = new Map();
+  for (const r of data ?? []) m.set(r.incident_id, (m.get(r.incident_id) ?? 0) + 1);
+  return m;
+}
+
+/** Apply the shared category / subtype / status filters to a query. */
+function applyFilters(req, q) {
+  if (q.scope === 'active') req = req.in('rescue_status', ACTIVE_STATUSES);
+  if (q.scope === 'history') req = req.in('rescue_status', ['Rescued', 'Closed']);
+  if (q.category) {
+    req = req.eq('category', q.category.category);
+    const sub = q.incident_subtype ?? q.category.subtype;
+    if (sub) req = req.eq('incident_subtype', sub);
+  } else if (q.incident_subtype) req = req.eq('incident_subtype', q.incident_subtype);
+  if (q.rescue_status) req = req.in('rescue_status', q.rescue_status);
+  return req;
+}
 
 export async function listIncidents(actor, query) {
   const q = parse(listQuerySchema, query);
@@ -204,10 +287,7 @@ export async function listIncidents(actor, query) {
   const [from, to] = range(q);
   let req = db().from('incidents').select(COLS, { count: 'exact' }).order('reported_at', { ascending: false, nullsFirst: false });
   if (q.mine) req = req.eq('reporter_id', actor.userId);
-  if (q.scope === 'active') req = req.in('rescue_status', ACTIVE_STATUSES);
-  if (q.scope === 'history') req = req.in('rescue_status', ['Rescued', 'Closed']);
-  if (q.category) req = req.eq('category', q.category);
-  if (q.rescue_status) req = req.eq('rescue_status', q.rescue_status);
+  req = applyFilters(req, q);
   if (q.verification_status) req = req.eq('verification_status', q.verification_status);
   if (q.medical_attention_required) req = req.eq('medical_attention_required', q.medical_attention_required);
   if (q.locality) req = req.ilike('area_locality', `%${q.locality.replace(/[%_,()]/g, '')}%`);
@@ -215,7 +295,11 @@ export async function listIncidents(actor, query) {
   if (q.has_coordinates === false) req = req.is('latitude', null);
   const { data, error, count } = await req.range(from, to);
   if (error) throw must({ error }, 'Could not list incidents');
-  return { data: data.map((i) => toPublicIncident(i, actor)), page: q.page, page_size: q.page_size, total: count };
+  const [localities, photos] = await Promise.all([verifiedLocalityIndex(), photoCounts(data.map((i) => i.id))]);
+  return {
+    data: data.map((i) => ({ ...toPublicIncident(i, actor, localities), photo_count: photos.get(i.id) ?? 0 })),
+    page: q.page, page_size: q.page_size, total: count,
+  };
 }
 
 export async function getIncidentRow(id) {
@@ -227,7 +311,9 @@ export async function getIncidentRow(id) {
 
 export async function getIncident(actor, id) {
   const row = await getIncidentRow(id);
-  const out = toPublicIncident(row, actor);
+  const [localities, photos] = await Promise.all([verifiedLocalityIndex(), photoCounts([id])]);
+  const out = toPublicIncident(row, actor, localities);
+  out.photo_count = photos.get(id) ?? 0;
   const own = actor?.userId && row.reporter_id === actor.userId;
   if (own || isOperator(actor)) {
     const [{ data: history }, { data: ai }, { data: media }] = await Promise.all([
@@ -252,46 +338,60 @@ export async function getIncident(actor, id) {
   return out;
 }
 
-/** GeoJSON for the map. Only records with real coordinates become features. */
+/**
+ * GeoJSON for the map. Features: incidents with their own coordinates (exact or
+ * approximate) and incidents whose locality has a VERIFIED reference centre
+ * (approximate, with radius_m). Unlocated incidents are counted in meta and
+ * remain available from GET /api/incidents.
+ */
 export async function incidentsGeoJSON(actor, query) {
   const q = parse(
     z.object({
       scope: z.enum(['active', 'history', 'all']).default('active'),
-      category: z.enum(CATEGORIES).optional(),
-      bbox: z.string().regex(/^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}$/).optional(),
+      category: categoryInput.optional(),
+      incident_subtype: z.enum(SUBTYPES).optional(),
+      rescue_status: statusList.optional(),
+      bbox: z.string().regex(/^-?d+(.d+)?(,-?d+(.d+)?){3}$/).optional(),
     }),
     query,
   );
-  let req = db().from('incidents').select(COLS).not('latitude', 'is', null).limit(2000);
-  if (q.scope === 'active') req = req.in('rescue_status', ACTIVE_STATUSES);
-  if (q.scope === 'history') req = req.in('rescue_status', ['Rescued', 'Closed']);
-  if (q.category) req = req.eq('category', q.category);
-  if (q.bbox) {
-    const [minLng, minLat, maxLng, maxLat] = q.bbox.split(',').map(Number);
-    req = req.gte('longitude', minLng).lte('longitude', maxLng).gte('latitude', minLat).lte('latitude', maxLat);
+  const req = applyFilters(db().from('incidents').select(COLS), q).order('reported_at', { ascending: false, nullsFirst: false }).limit(2000);
+  const [rows, localities] = await Promise.all([must(await req, 'Could not load map data'), verifiedLocalityIndex()]);
+  const bbox = q.bbox?.split(',').map(Number);
+  const inBox = (p) => !bbox || (p.longitude >= bbox[0] && p.longitude <= bbox[2] && p.latitude >= bbox[1] && p.latitude <= bbox[3]);
+  const counts = { exact: 0, approximate: 0, unlocated: 0 };
+  const features = [];
+  for (const r of rows) {
+    const p = toPublicIncident(r, actor, localities);
+    counts[p.location_display] += 1;
+    if (!p.map_position || !inBox(p.map_position)) continue;
+    const pos = p.map_position;
+    features.push({
+      type: 'Feature',
+      id: p.id,
+      geometry: { type: 'Point', coordinates: [pos.longitude, pos.latitude] },
+      properties: {
+        layer: 'incidents',
+        id: p.id, title: p.title, category: p.category, category_label: p.category_label,
+        incident_subtype: p.incident_subtype, animal_type: p.animal_type,
+        rescue_status: p.rescue_status, verification_status: p.verification_status,
+        medical_attention_required: p.medical_attention_required,
+        location_precision: p.location_precision, area_locality: p.area_locality,
+        position_kind: pos.kind, radius_m: pos.radius_m, position_source: pos.source,
+        reported_at: p.reported_at,
+      },
+    });
   }
-  const rows = must(await req, 'Could not load map data');
-  const { count: withoutCoords } = await db().from('incidents').select('id', { count: 'exact', head: true })
-    .is('latitude', null).in('rescue_status', q.scope === 'history' ? ['Rescued', 'Closed'] : q.scope === 'all' ? RESCUE_STATUSES : ACTIVE_STATUSES);
   return {
     type: 'FeatureCollection',
-    features: rows.map((r) => {
-      const p = toPublicIncident(r, actor);
-      return {
-        type: 'Feature',
-        id: p.id,
-        geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] },
-        properties: {
-          layer: 'incidents',
-          id: p.id, title: p.title, category: p.category, animal_type: p.animal_type,
-          rescue_status: p.rescue_status, verification_status: p.verification_status,
-          medical_attention_required: p.medical_attention_required,
-          location_precision: p.location_precision, area_locality: p.area_locality,
-          reported_at: p.reported_at,
-        },
-      };
-    }),
-    meta: { records_without_coordinates: withoutCoords ?? 0 },
+    features,
+    meta: {
+      records_without_coordinates: rows.filter((r) => r.latitude == null).length,
+      exact: counts.exact,
+      approximate: counts.approximate,
+      unlocated: counts.unlocated,
+      truncated: rows.length === 2000,
+    },
   };
 }
 

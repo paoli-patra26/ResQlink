@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CATEGORIES, categoryLabel, normalizeCategory, subtypeLabel } from '../lib/categories.js';
 
 /**
  * Structured AI incident understanding. Validated before use; never written over
@@ -6,7 +7,8 @@ import { z } from 'zod';
  */
 export const AssessmentSchema = z.object({
   incident_summary: z.string().describe('One or two neutral sentences.'),
-  incident_category: z.enum(['Suspected cruelty', 'Medical attention', 'Abandonment', 'Lost and found']),
+  incident_category: z.enum(CATEGORIES).describe('medical_attention | suspected_cruelty | abandonment_lost_found'),
+  incident_subtype: z.enum(['abandonment', 'lost', 'found']).nullable().describe('Only for abandonment_lost_found; null if not stated.'),
   animal_type: z.string().describe('"Unknown" if not stated or visible.'),
   animal_count: z.number().int().nullable().describe('null if unknown.'),
   observed_conditions: z.array(z.object({
@@ -44,6 +46,8 @@ Rules:
 export function reportForModel(inc) {
   return {
     category_selected_by_reporter: inc.category,
+    category_label: categoryLabel(inc.category),
+    subtype: subtypeLabel(inc.incident_subtype),
     description: inc.description,
     animal_type: inc.species,
     animal_count: inc.animal_count,
@@ -65,12 +69,17 @@ export function reportForModel(inc) {
  */
 export function ruleBasedHelpTypes(inc) {
   const h = new Set();
-  if (inc.medical_attention_required === 'Yes' || inc.category === 'Medical attention') {
+  // Accepts current codes and legacy labels.
+  const n = normalizeCategory(inc.category) ?? { category: inc.category, subtype: null };
+  const sub = inc.incident_subtype ?? n.subtype;
+  if (inc.medical_attention_required === 'Yes' || n.category === 'medical_attention') {
     h.add('medical_rescuer'); h.add('veterinary_clinic'); h.add('transport');
   }
-  if (inc.category === 'Suspected cruelty') h.add('cruelty_response');
-  if (inc.category === 'Abandonment') { h.add('animal_rescuer'); h.add('shelter'); }
-  if (inc.category === 'Lost and found') { h.add('lost_and_found'); h.add('community_support'); }
+  if (n.category === 'suspected_cruelty') h.add('cruelty_response');
+  if (n.category === 'abandonment_lost_found') {
+    if (sub !== 'lost' && sub !== 'found') { h.add('animal_rescuer'); h.add('shelter'); }
+    if (sub !== 'abandonment') { h.add('lost_and_found'); h.add('community_support'); }
+  }
   if (!h.size) h.add('animal_rescuer');
   return [...h];
 }

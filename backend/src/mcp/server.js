@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { audit } from '../lib/audit.js';
 import { checkLimit } from '../lib/toolLimiter.js';
+import { LEGACY_CATEGORY_LABELS, SUBTYPES } from '../lib/categories.js';
 import { CATEGORIES, RESCUE_STATUSES, createIncident, getIncident, getIncidentRow, updateIncidentStatus, verifyIncident } from '../services/incidents.js';
 import { SKILLS, findEligibleRescuers } from '../services/rescuers.js';
 import { findNearbyFacilities } from '../services/facilities.js';
@@ -71,7 +72,9 @@ export function createMcpServer(actor) {
   tool('create_incident', {
     description: 'Report an animal incident. Saved to the ResQLink database as Reported/Unverified. Never invent coordinates: omit latitude/longitude if unknown.',
     input: {
-      category: z.enum(CATEGORIES),
+      // Codes are preferred; the old labels are still accepted so existing clients keep working.
+      category: z.enum([...CATEGORIES, ...LEGACY_CATEGORY_LABELS]),
+      incident_subtype: z.enum(SUBTYPES).optional().describe('Only for abandonment_lost_found: abandonment | lost | found'),
       description: z.string().min(5).max(5000),
       animal_type: z.string().max(60).optional(),
       animal_count: z.number().int().min(1).max(500).optional(),
@@ -85,7 +88,7 @@ export function createMcpServer(actor) {
     limit: [10, 3600_000],
   }, async (a) => {
     const inc = await createIncident(actor, a);
-    return { incident_id: inc.id, rescue_status: inc.rescue_status, verification_status: inc.verification_status, location_precision: inc.location_precision, missing_information: inc.missing_information };
+    return { incident_id: inc.id, category: inc.category, incident_subtype: inc.incident_subtype, rescue_status: inc.rescue_status, verification_status: inc.verification_status, location_precision: inc.location_precision, missing_information: inc.missing_information };
   });
 
   tool('get_incident', {

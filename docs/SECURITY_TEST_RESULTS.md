@@ -36,3 +36,50 @@
 - HTTP end-to-end tests against the running API, which need the service-role key in `backend/.env`.
 - The admin MFA flow (needs the frontend).
 - Load and concurrency over HTTP (the DB-level race is covered above).
+
+## 2026-12-01: Layer 1, animal incidents (categories, locations, map)
+
+### Migration 0008 (live): checked after applying
+- All 13 incident rows kept. 4 → `medical_attention`, 1 → `suspected_cruelty`, 8 → `abandonment_lost_found` (1 abandonment, 6 lost, 1 found). The subtype came from `sub_category` and was never guessed.
+- `locality_reference`: RLS on, no browser-role privileges (only `service_role` can select, insert, update or delete). The advisor shows only the expected INFO notice for server-only tables.
+
+### Automated (`npm test`): 16/16 pass
+New tests:
+- old category labels map to the codes;
+- a subtype is rejected outside abandonment_lost_found;
+- exact, approximate and unlocated positions, where a locality centre is used only when verified and the incident's lat/lng stays null;
+- a sensitive location is drawn as approximate with a radius of at least 1 km;
+- demo records are all `is_demo` with `demo-` ids and `[DEMO]` titles.
+
+### Live HTTP (backend running against the live DB, anonymous)
+| Test | Result |
+|---|---|
+| `GET /incidents` default hides Rescued/Closed | 12 of 13 ✅ |
+| `scope=all` | 13 ✅ |
+| `category=abandonment_lost_found` / legacy `Lost and found` | 8 / 8 ✅ |
+| `incident_subtype=found` | 1 (the Golden Retriever record) ✅ |
+| `rescue_status=Rescued,Unknown` (multi) | 3 ✅ |
+| invalid `rescue_status` | 400 VALIDATION_ERROR ✅ |
+| `has_coordinates=false` | 13 ✅ (before this change, `"false"` was read as true: **fixed**) |
+| Public list has no `reporter_id`, `review_notes`, `source_name` or `external_key` | ✅ |
+| `/incidents/map` with no coordinates and no verified localities | 0 features, meta unlocated 12 ✅ |
+| `/demo/incidents` | 18 records, all labelled DEMO ✅ |
+
+### UI (incident-map, browser)
+All of these pass:
+- Markers appear only for records with a position.
+- 3 distinct shapes: circle, diamond, square.
+- Approximate positions get a dashed outline plus a radius circle (7 of 7).
+- The exact filter shows 6 records, none dashed.
+- Rescued/Closed are hidden by default; turning them on shows 31, with finished markers dimmed.
+- Category and subtype filters work.
+- The "Not on map" filter lists unlocated records.
+- The marker and list click opens the detail panel.
+- Photos stay private: the public sees only "N photos on file".
+- Loading, empty and error states, including Try again after a backend outage.
+- 375 px mobile: tabs, bottom-sheet detail, no horizontal scroll.
+- Light and dark themes.
+
+### Open items found
+- **PII in source data:** at least one imported description names the person who posted it (from a Facebook group), and descriptions are public. This needs a dataset decision: redact names at import.
+- Locality proposals from OpenStreetMap need human review. 2 of 9 look like wrong matches (Hosakote, Bharatiya City), so nothing is auto-verified.

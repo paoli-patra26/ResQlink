@@ -17,11 +17,12 @@ The eight base tables were created directly by the dataset teammate before migra
 | Column | Notes |
 |---|---|
 | id uuid PK, external_key text unique | `external_key` = source reference from the dataset (duplicate guard) |
-| title, category, sub_category, description | category ∈ Suspected cruelty / Medical attention / Abandonment / Lost and found |
+| title, category, incident_subtype, sub_category, description | category ∈ `medical_attention` / `suspected_cruelty` / `abandonment_lost_found` (migration 0008 mapped the old labels). `incident_subtype` ∈ abandonment / lost / found, only for abandonment_lost_found, NULL when unknown. `sub_category` stays free text from the source |
 | species (API: `animal_type`), breed_or_appearance, animal_count, age_group, injury_or_condition | |
 | medical_attention_required | Yes / No / Unsure, kept separate from category |
 | location_text, area_locality, city, latitude, longitude | lat and lng are both null or both set; range is checked |
 | location_precision | Exact / Approximate / Unknown. Never Exact without coordinates |
+| location_uncertainty_m | optional radius (m) around approximate coordinates; NULL = unknown |
 | location_is_sensitive | if true, the public sees the location rounded to about 1 km |
 | incident_occurred_at, incident_date, incident_time, incident_date_precision | when the incident happened… |
 | reported_at | …which is kept separate from when it was reported |
@@ -62,6 +63,7 @@ There are **no application tables**. Applications go to the Google Form.
 ### Users, security
 **`profiles`**: id → auth.users, display_name, role (user / rescuer / admin), is_suspended. Created by a trigger on sign-up.
 **`admin_bootstrap_emails`**: an address listed here becomes admin once its email is **confirmed**. Server only.
+**`locality_reference`**: reference centre points for localities (name, name_key unique, region, latitude, longitude, radius_m, source, source_ref, verification_status Unverified / Verified / Rejected, verified_by/at, notes). Server only. The API uses **Verified** rows only, to draw approximate circles for incidents that have a locality but no coordinates. Never copied into `incidents`, never used for dispatch.
 **`audit_logs`**: append-only (a trigger blocks UPDATE and DELETE). Columns: actor_id, actor_role, channel (api / mcp / agent / system / import), action, entity_type, entity_id, details, ip.
 **`mcp_api_keys`**: user_id, label, key_prefix, key_hash (SHA-256), last_used_at, revoked_at.
 

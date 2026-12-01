@@ -7,7 +7,8 @@ The source dataset stays in Google Drive. **The importer never changes your CSV.
 | Column | Required | Format / allowed values |
 |---|:-:|---|
 | `external_key` | ✅ | Your stable source ID, e.g. `inc_014`. Letters, digits and `_ . : - /`. Used for duplicate protection. |
-| `category` | ✅ | `Suspected cruelty`, `Medical attention`, `Abandonment`, `Lost and found` (also accepts `cruelty`, `medical`, `abandoned`, `lost & found`) |
+| `category` | ✅ | `medical_attention`, `suspected_cruelty`, `abandonment_lost_found`. Also accepts the old labels and short forms: `Medical attention`/`medical`, `Suspected cruelty`/`cruelty`, `Abandonment`/`abandoned` (sets subtype abandonment), `Lost and found`/`lost & found`, `lost`, `found` |
+| `incident_subtype` | | Only for abandonment_lost_found: `abandonment`, `lost`, `found`. Leave empty if the source doesn't say |
 | `description` | ✅ | Free text |
 | `title` | | Generated from category + locality if empty |
 | `sub_category` | | Free text (e.g. `Hit and run`) |
@@ -17,6 +18,7 @@ The source dataset stays in Google Drive. **The importer never changes your CSV.
 | `medical_attention_required` | | `Yes` / `No` / `Unsure` (empty means Unsure) |
 | `location_text`, `area_locality`, `city` | | `city` defaults to Bengaluru |
 | `latitude`, `longitude` | | Decimal degrees. **Both or neither.** Leave blank if unknown. Never geocode a locality name into a point. |
+| `location_uncertainty_m` | | Whole metres around the given coordinates, when they're approximate (e.g. `800`). Ignored without coordinates |
 | `location_precision` | | `Exact` / `Approximate` / `Unknown`. Without coordinates this becomes Approximate (if there's a locality) or Unknown. |
 | `incident_date` | | `YYYY-MM-DD` (when it happened) |
 | `incident_time` | | `HH:MM` 24h, IST |

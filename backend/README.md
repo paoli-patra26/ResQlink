@@ -64,6 +64,20 @@ npm run demo:workflow -- --reporter user@x.com --rescuer r1@x.com --rescuer2 r2@
 Tools: `create_incident, get_incident, find_nearby_rescuers, find_available_volunteers, find_nearby_vets, notify_eligible_rescuers, accept_rescue_assignment, update_incident_status, verify_incident, find_adoption_listings, find_community_support`.
 Each tool runs as the key's owner, with that owner's current role.
 
+## Incident locations (Layer 1)
+- Categories: `medical_attention`, `suspected_cruelty`, `abandonment_lost_found` (+ optional `incident_subtype` abandonment/lost/found). Old labels are still accepted as input.
+- The API returns `map_position` / `location_display` (exact / approximate / unlocated) for every incident. Nothing is ever written back to the incident.
+- Localities without coordinates are placed only via **Verified** `locality_reference` entries:
+  ```powershell
+  npm run localities                     # dry run: OpenStreetMap proposals for localities used by incidents
+  npm run localities -- --commit         # save them as Unverified
+  npm run localities -- --list
+  npm run localities -- --verify "Yelahanka" "KR Puram" --by justtanvijain@gmail.com   # after checking each on a map
+  npm run localities -- --reject "Hosakote" --by justtanvijain@gmail.com
+  ```
+- `DEMO_DATA_ENABLED=true` serves 18 synthetic DEMO incidents at `GET /api/demo/incidents` (never stored, never dispatched).
+- UI: `../incident-map` (React + Leaflet).
+
 ## Dataset import
 See `docs/DATASET_IMPORT.md`. Run `npm run import:csv -- file.csv` for a dry run, then add `--commit` to write.
 

@@ -45,7 +45,7 @@ rescuers.forEach((r, i) => { if (!r.isVerifiedRescuer) console.warn(`  ! ${rescu
 
 step(1, 'Reporter submits incident');
 const inc = await createIncident(reporter, {
-  category: 'Medical attention',
+  category: 'medical_attention',
   description: 'An injured stray dog has been found near a road in Bangalore. It seems unable to walk.',
   animal_type: 'Dog', animal_count: 1, medical_attention_required: 'Yes',
   latitude: lat, longitude: lng, location_text: 'Demo location (provided by tester)',

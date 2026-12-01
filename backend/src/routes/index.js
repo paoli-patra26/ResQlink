@@ -14,7 +14,9 @@ import * as admin from '../services/admin.js';
 import { uploadImage } from '../services/uploads.js';
 import { requestAgentRun, runIncidentAgent } from '../agent/workflow.js';
 import { mapLayers } from '../services/map.js';
-import { badRequest } from '../lib/errors.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import * as localities from '../services/localities.js';
+import { demoIncidents } from '../demo/demoIncidents.js';
 
 const wrap = (status) => (fn) => async (req, res, next) => {
   try {
@@ -36,6 +38,11 @@ export function apiRouter() {
   r.get('/health', h(async () => ({ status: 'ok', time: new Date().toISOString() })));
   r.get('/meta', h(async () => ({
     incident_categories: incidents.CATEGORIES,
+    incident_category_labels: incidents.CATEGORY_LABELS,
+    incident_subtypes: incidents.SUBTYPES,
+    incident_subtype_labels: incidents.SUBTYPE_LABELS,
+    active_rescue_statuses: incidents.ACTIVE_STATUSES,
+    demo_data_enabled: config.demoDataEnabled,
     rescue_statuses: incidents.RESCUE_STATUSES,
     verification_statuses: incidents.VERIFICATION_STATUSES,
     rescuer_types: rescuers.RESCUER_TYPES,
@@ -63,6 +70,12 @@ export function apiRouter() {
 
   // ---- map ----
   r.get('/map/layers', h((req) => mapLayers(req.actor, req.query)));
+
+  // ---- DEMO DATA (synthetic, read-only, never stored or dispatched) ----
+  r.get('/demo/incidents', h(async () => {
+    if (!config.demoDataEnabled) throw notFound('Demo data is disabled');
+    return { is_demo: true, label: 'DEMO DATA — synthetic records with invented locations. Not real incidents.', data: demoIncidents() };
+  }));
 
   // ---- incidents ----
   r.get('/incidents', h((req) => incidents.listIncidents(req.actor, req.query)));
@@ -137,6 +150,9 @@ export function apiRouter() {
   a.patch('/users/:id', h((req) => admin.setUserRole(req.actor, req.params.id, req.body)));
   a.get('/rescuers', h((req) => rescuers.listRescuers(req.actor, req.query)));
   a.patch('/rescuers/:id/verification', h((req) => rescuers.verifyRescuer(req.actor, req.params.id, req.body)));
+  a.get('/localities', h((req) => localities.listLocalities(req.actor, req.query)));
+  a.post('/localities', c((req) => localities.createLocality(req.actor, req.body)));
+  a.patch('/localities/:id', h((req) => localities.reviewLocality(req.actor, req.params.id, req.body)));
   a.get('/audit-logs', h((req) => admin.listAuditLogs(req.actor, req.query)));
   a.post('/facilities', c((req) => facilities.createFacility(req.actor, req.body)));
   a.patch('/facilities/:id', h((req) => facilities.updateFacility(req.actor, req.params.id, req.body)));

@@ -60,13 +60,15 @@ Frontend env (public, safe): `VITE_SUPABASE_URL=https://mfevwxeccikotpvitdpd.sup
 `role`: `user` | `rescuer` | `admin`. `rescuer_profile` is the caller's own rescuer record (see §6) or null.
 
 ### `GET /api/meta` (public)
-Enumerations for forms/filters: incident categories, statuses, rescuer types, skills, facility types, community post types (value → label), listing types/statuses, help types, `adoption_form_configured`, `search_radii_km`.
+Enumerations for forms/filters: incident categories (`incident_categories` codes + `incident_category_labels`), `incident_subtypes` + `incident_subtype_labels`, `active_rescue_statuses`, `demo_data_enabled`, statuses, rescuer types, skills, facility types, community post types (value → label), listing types/statuses, help types, `adoption_form_configured`, `search_radii_km`.
 
 ---
 
 ## 3. Incidents
 
-Categories: `Suspected cruelty` · `Medical attention` · `Abandonment` · `Lost and found`
+Categories (one shared `incidents` table): `medical_attention` · `suspected_cruelty` · `abandonment_lost_found`. Labels: *Medical attention*, *Suspected cruelty*, *Abandonment / Lost & found*.
+`incident_subtype` (only for `abandonment_lost_found`, optional): `abandonment` · `lost` · `found`, or `null` when the source doesn't say.
+Older labels are still **accepted as input** (`Medical attention`, `Suspected cruelty`, `Abandonment` → abandonment_lost_found + `abandonment`, `Lost and found` → abandonment_lost_found), but responses always use the codes.
 `medical_attention_required`: `Yes` · `No` · `Unsure` (separate field, not a category)
 `rescue_status`: `Reported` · `Under review` · `Verified` · `Assigned` · `Attending` · `In progress` · `Rescued` · `Closed` · `Unknown` (legacy imported records whose outcome is not known)
 `verification_status`: `Unverified` · `Reviewed` · `Verified` · `Flagged` · `Rejected` (human verification — independent of rescue status and AI urgency)
@@ -75,37 +77,56 @@ Active = everything except `Rescued`/`Closed`.
 ### Incident object (public view)
 ```json
 {
-  "id": "uuid", "title": "Medical attention – Dog, Begur", "category": "Medical attention", "sub_category": null,
+  "id": "uuid", "title": "Medical attention – Dog, Begur", "category": "medical_attention", "category_label": "Medical attention",
+  "incident_subtype": null, "incident_subtype_label": null, "sub_category": null,
   "description": "Injured stray dog near the road, unable to walk.", "animal_type": "Dog", "breed_or_appearance": null,
   "animal_count": 1, "injury_or_condition": null, "medical_attention_required": "Yes",
   "location_text": "Near Begur lake gate", "area_locality": "Begur", "city": "Bengaluru",
-  "latitude": 12.8806, "longitude": 77.6271, "location_precision": "Exact", "location_coarsened": false,
+  "latitude": 12.8806, "longitude": 77.6271, "location_precision": "Exact", "location_uncertainty_m": null, "location_coarsened": false,
   "incident_date": "2026-12-01", "incident_time": "09:10:00", "reported_at": "2026-12-01T03:45:00Z",
   "reporter_type": "Community member", "additional_information": null,
   "rescue_status": "Reported", "verification_status": "Unverified",
   "completeness_status": "Sufficient", "missing_information": ["incident_date"],
-  "is_active": true, "is_own_report": false, "created_at": "…", "updated_at": "…"
+  "is_active": true, "is_own_report": false, "photo_count": 1,
+  "map_position": { "kind": "exact", "latitude": 12.8806, "longitude": 77.6271, "radius_m": null, "source": "reported_coordinates" },
+  "location_display": "exact",
+  "created_at": "…", "updated_at": "…"
 }
 ```
+**Where to draw an incident** (computed by the API at read time; nothing is ever written back to the incident):
+| `location_display` | `map_position` | Draw |
+|---|---|---|
+| `exact` | the record's own coordinates, precision Exact | a marker |
+| `approximate` | the record's own coordinates with Approximate precision (`radius_m` = `location_uncertainty_m`, may be null), coordinates rounded for privacy (`source: reported_coordinates_rounded_for_privacy`, radius ≥ 1000), or no coordinates but a **Verified** locality reference point (`source: verified_locality_centre`, `source_detail`, `radius_m`) | a marker plus a circle of `radius_m` when it's present |
+| `unlocated` | `null` | **no marker**; show it in the list |
+
+`latitude`/`longitude` stay `null` for incidents placed by a locality centre: always draw from `map_position`, not from `latitude`/`longitude`.
+`photo_count` is a count only. The photos themselves (signed URLs) go only to the reporter and operators, in `GET /api/incidents/:id` → `media`.
 Operators (verified rescuers/admins) additionally get: `external_key, source_name, source_message_refs, assigned_rescuer_id, assigned_facility_id, potential_duplicate_of, flag_for_review, review_notes, verified_at`.
 Reporter identity/contact is **never** returned.
 
 ### `GET /api/incidents` (public)
-Query: `page, page_size, scope=active|history|all` (default `active`), `category, rescue_status, verification_status, medical_attention_required, locality, has_coordinates=true|false, mine=true` (auth; own reports).
+Query: `page, page_size` (max 100), `scope=active|history|all` (default `active`, which hides Rescued/Closed), `category` (code or legacy label), `incident_subtype`, `rescue_status` (one value or a comma-separated list, e.g. `Reported,Under review`), `verification_status, medical_attention_required, locality, has_coordinates=true|false, mine=true` (auth; own reports).
 History view = `scope=history` (Rescued/Closed).
 
 ### `GET /api/incidents/map` (public) — incident layer GeoJSON
-Query: `scope` (default `active`), `category`, `bbox=minLng,minLat,maxLng,maxLat`.
+Query: `scope` (default `active`), `category`, `incident_subtype`, `rescue_status` (comma list), `bbox=minLng,minLat,maxLng,maxLat`.
+Features = every incident with a `map_position` (exact and approximate). Unlocated incidents are only counted.
 ```json
 { "type": "FeatureCollection",
   "features": [ { "type": "Feature", "id": "uuid",
       "geometry": { "type": "Point", "coordinates": [77.6271, 12.8806] },
-      "properties": { "layer": "incidents", "id": "uuid", "title": "…", "category": "Medical attention", "animal_type": "Dog",
+      "properties": { "layer": "incidents", "id": "uuid", "title": "…", "category": "medical_attention", "category_label": "Medical attention",
+        "incident_subtype": null, "animal_type": "Dog", "position_kind": "exact", "radius_m": null, "position_source": "reported_coordinates",
         "rescue_status": "Reported", "verification_status": "Unverified", "medical_attention_required": "Yes",
         "location_precision": "Exact", "area_locality": "Begur", "reported_at": "…" } } ],
-  "meta": { "records_without_coordinates": 13 } }
+  "meta": { "records_without_coordinates": 12, "exact": 0, "approximate": 0, "unlocated": 12, "truncated": false } }
 ```
 GeoJSON coordinates are **[longitude, latitude]** (Leaflet `L.geoJSON` handles this; for `L.marker` use `[lat, lng]`).
+
+### `GET /api/demo/incidents` (public, **DEMO DATA**, only when `DEMO_DATA_ENABLED=true`; otherwise 404)
+`{ "is_demo": true, "label": "DEMO DATA — synthetic …", "data": [ incident objects with "is_demo": true, ids "demo-001"… ] }`
+Synthetic records with invented Bengaluru locations, for demonstrating the map. They are **not in the database**, so they never appear in `/api/incidents`, MCP tools, the AI agent or rescuer dispatch. Always label them DEMO in the UI. `GET /api/incidents/demo-…` returns 400 by design.
 
 ### `GET /api/incidents/:id` (public; more for reporter/operators)
 Public: incident object. Reporter of this incident and operators also get:
@@ -355,6 +376,13 @@ Flow: upload first → send the returned `id` in `media_ids` (incidents/listings
 - `PATCH /api/admin/rescuers/:id/verification` — `{ "verification_status": "Verified"|"Rejected"|"Suspended"|"Pending", "note": "…" }` (Verified also grants role `rescuer`; cannot verify yourself)
 - `GET /api/admin/audit-logs?action=&entity_type=&entity_id=&channel=api|mcp|agent|import&page=`
 - Facilities/listings: §7, §9.
+
+### Locality reference points (admin)
+Used only to draw an approximate circle for incidents that name a locality but have no coordinates. **Only `Verified` entries are used.**
+- `GET /api/admin/localities?verification_status=Unverified|Verified|Rejected`
+- `POST /api/admin/localities` `{ name, region?, latitude, longitude, radius_m (100–25000), source (required), source_ref?, notes? }` → 201, always `Unverified`
+- `PATCH /api/admin/localities/:id` `{ verification_status?: "Verified"|"Rejected"|"Unverified", radius_m?, notes? }` (records who verified it and when)
+CLI equivalent: `npm run localities` (proposes entries from OpenStreetMap as Unverified), `-- --verify "<name>" --by <admin email>`.
 
 ## 14. MCP keys (for MCP clients)
 - `POST /api/me/mcp-keys` (verified rescuer/admin) — `{ "label": "Claude Desktop" }` → 201 `{ id, label, key_prefix, api_key: "rql_…", warning }` (shown once)

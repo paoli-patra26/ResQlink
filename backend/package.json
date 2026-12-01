@@ -10,7 +10,8 @@
     "test": "node --test \"test/*.test.js\"",
     "import:csv": "node scripts/import-csv.js",
     "mcp:key": "node scripts/create-mcp-key.js",
-    "demo:workflow": "node scripts/demo-workflow.js"
+    "demo:workflow": "node scripts/demo-workflow.js",
+    "localities": "node scripts/propose-localities.js"
   },
   "type": "module",
   "dependencies": {
