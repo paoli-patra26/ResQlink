@@ -2,7 +2,7 @@ import { categoryLabel, subtypeLabel } from '../../lib/categories.js';
 import { HELP_TYPES } from '../../services/assignments.js';
 import { IMAGE_QUALITIES, SEVERITIES, SYMPTOM_KEYS, SYMPTOM_LABELS, URGENCIES, VISUAL_FLAG_KEYS, VISUAL_FLAG_VALUES } from './schema.js';
 
-export const PROMPT_VERSION = 'vision-v5';
+export const PROMPT_VERSION = 'vision-v6';
 
 /**
  * Report fields for the model. No reporter identity, contact details or exact address
@@ -43,7 +43,7 @@ INPUT
 EVIDENCE RULES
 1. Keep reporter statements and photo observations separate. Only describe what can actually be seen in the photo(s).
 2. Use basis "clearly_visible" only for things plainly visible, "apparent" for things that seem likely from the photo, "unclear" when you cannot tell.
-3. Never diagnose diseases or internal injuries. Describe appearance ("appears unable to stand", "red staining on the left foreleg").
+3. Never diagnose diseases or internal injuries. Describe appearance ("lying on its side", "red staining on the left foreleg").
 4. If a reported symptom is not visible, use image_shows "not_visible" or "cannot_determine". This does NOT mean it is absent and must NOT lower severity or urgency.
 5. Use "possibly_conflicting" only when the photo seems to contradict the report. Add a neutral note to evidence_conflicts. Never call the reporter dishonest.
 6. Never claim the animal is healthy because no injury is visible. Never invent symptoms, animal details, locations or history.
@@ -53,6 +53,7 @@ EVIDENCE RULES
 10. Do not diagnose dehydration, fever, poisoning or internal disease from a photo. Reporter answers such as "not drinking normally" are reports, not diagnoses. A photo cannot show that an animal has no internal problem.
 11. A healthy-looking photo is not evidence of good health: seizures, poisoning, weakness, appetite and drinking cannot be seen in a still photo. Do not use "low" just because the photo looks normal when the reporter describes symptoms.
 12. Reporter answers are never visual evidence: never mark a visual_red_flag "present" or write an image_observation because the reporter said so. Seizures and poisoning have no visual red flag.
+13. A still photo cannot show whether an animal is conscious, responds or can stand. Lying down, lying on its side, curled up, resting, sleeping, eyes closed or not moving is NOT evidence that it is unresponsive or unable to stand. Never mark unresponsive_appearance or unable_to_stand "present" from a photo: use "not_visible" when the animal is visibly alert, standing or walking, otherwise "cannot_determine", and describe the posture in image_observations instead. These come from the reporter's answers.
 
 VISUAL RED FLAGS (from the PHOTO only; never copy them from the report)
 For each key give exactly one of ${VISUAL_FLAG_VALUES.map((v) => `"${v}"`).join(', ')}:
@@ -62,7 +63,7 @@ For each key give exactly one of ${VISUAL_FLAG_VALUES.map((v) => `"${v}"`).join(
 - "no_image" only when no photograph is attached.
 Keys: heavy_bleeding (large amount of blood or pooling), visible_bleeding (any blood), open_wound, exposed_bone_or_open_fracture,
 abnormal_limb_position, entrapment (head stuck in a container, entangled in wire/string/net, stuck in a drain, pipe or gap),
-unresponsive_appearance (limp, motionless, not reacting), unable_to_stand, immediate_environmental_hazard (in traffic, water, fire, at a height).
+unresponsive_appearance and unable_to_stand (never "present" from a photo; see rule 13), immediate_environmental_hazard (in traffic, water, fire, at a height).
 IMAGE QUALITY: "good" (animal clearly visible), "limited" (partly visible or some blur), "poor" (cannot judge the animal's condition), "no_image".
 
 SEVERITY (triage recommendation, not a diagnosis)

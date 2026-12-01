@@ -8,7 +8,8 @@ import { badRequest, must, notFound } from '../lib/errors.js';
 import { optText, pageQuery, parse, range, uuid } from '../lib/validate.js';
 
 function resolveProvider() {
-  if (config.aiProviderSetting === 'none') return null;
+  // 'ollama': fraud checks stay rule-based (no silent use of a cloud provider).
+  if (config.aiProviderSetting === 'none' || config.aiProviderSetting === 'ollama') return null;
   if (config.aiProviderSetting === 'openrouter') return config.openrouterApiKey ? 'openrouter' : null;
   if (config.aiProviderSetting === 'anthropic') return config.anthropicApiKey ? 'anthropic' : null;
   if (config.openrouterApiKey) return 'openrouter';

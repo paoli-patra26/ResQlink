@@ -13,6 +13,8 @@ import { reportForModel, ruleBasedHelpTypes } from './assessment.js';
 import { agentToolList, callTool, guardedToolCall } from './tools.js';
 import { coordinateViaOpenRouter } from './openrouter.js';
 import { assessWithFreeVisionModels } from './vision/assess.js';
+import { assessWithOllama } from './vision/ollama.js';
+import { answersRevision } from '../lib/symptoms.js';
 import { finalizeAssessment, notificationMessage } from './vision/finalize.js';
 import { loadIncidentImages } from './vision/images.js';
 import { buildVisionPrompt } from './vision/prompt.js';
@@ -196,6 +198,7 @@ let deps = {
   getIncident: getIncidentRow,
   loadImages: (inc) => loadIncidentImages(inc),
   assessVision: (inc, images) => assessWithFreeVisionModels(inc, images),
+  assessOllama: (inc, images) => assessWithOllama(inc, images),
   assessAnthropic: assessWithAnthropic,
   connectMcp: agentMcp,
   coordinate: coordinateValidated,
@@ -253,7 +256,7 @@ export async function processAssessment(assessmentId) {
   const ruleHelp = ruleBasedHelpTypes(inc);
   if (!provider) {
     await done({
-      status: 'skipped', provider: 'rules', error: 'No AI provider configured (OPENROUTER_API_KEY / ANTHROPIC_API_KEY)',
+      status: 'skipped', provider: 'rules', error: 'No AI provider configured (OPENROUTER_API_KEY / ANTHROPIC_API_KEY, or AI_PROVIDER=ollama with OLLAMA_MODEL)',
       recommended_help_types: ruleHelp, missing_information: inc.missing_information ?? [], requires_human_review: true,
       coordination_status: 'skipped', coordination_summary: NOT_RUN,
     });
@@ -266,7 +269,10 @@ export async function processAssessment(assessmentId) {
   try { ({ images, skipped } = await deps.loadImages(inc)); } catch { skipped = [{ media_id: null, reason: 'media_load_failed' }]; }
   const hash = inputHash(inc, await deps.store.mediaIds(inc.id).catch(() => []));
 
-  const result = provider === 'openrouter' ? await deps.assessVision(inc, images) : await deps.assessAnthropic(inc, images);
+  // Exactly the configured provider; no cross-provider fallback.
+  const result = provider === 'openrouter' ? await deps.assessVision(inc, images)
+    : provider === 'ollama' ? await deps.assessOllama(inc, images)
+      : await deps.assessAnthropic(inc, images);
   const logUsage = (status) => deps.log(usageLogLine({
     incidentId: inc.id, assessmentId, status, model: result.ok ? result.model : null,
     usage: usageFromAttempts(result.attempts ?? [], { startedAt: row.started_at, completedAt: new Date(deps.now()).toISOString() }),
@@ -305,7 +311,12 @@ export async function processAssessment(assessmentId) {
 
   logUsage('completed');
   deferrals.delete(assessmentId);
+  // A model call can take minutes (local model): finalize with the reporter's LATEST answers, so an assessment that
+  // finishes late never applies older answers than the ones already stored. The model evidence itself is unchanged.
+  const fresh = await deps.getIncident(inc.id).catch(() => null);
+  if (fresh) inc = fresh;
   const final = finalizeAssessment(result.output, inc, { images, modelId: result.model, responseModel: result.responseModel });
+  final.answers_revision = answersRevision(inc.reported_symptoms ?? {});
   final.skipped_media = skipped;
   try {
     await done({

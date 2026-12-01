@@ -70,6 +70,14 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
     // Reporter evidence with provenance; never visually detected.
     poisoning_evidence: o.poisoning_evidence ?? null,
     seizure_evidence: o.seizure_evidence ?? null,
+    // AI INSIGHT (composed from validated evidence + the final rule-checked result; no extra model call) and the
+    // 12 evidence parameters. Null for assessments created before these fields existed.
+    ai_insight: o.ai_insight ?? null,
+    evidence_parameters: o.evidence_parameters ?? null,
+    severity_basis: o.severity_basis ?? null,
+    // Reporter free-text claims (field, exact words, offsets, status). Reported, never visual. Null for older rows.
+    reported_text_claims: o.reported_text_claims ?? null,
+    text_follow_ups: o.text_follow_ups ?? null,
     ai_conclusions: {
       animal_type: o.animal_type ?? null,
       animal_count: o.animal_count ?? null,

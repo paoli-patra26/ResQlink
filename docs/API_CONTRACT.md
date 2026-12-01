@@ -188,7 +188,7 @@ Each item has the same shape as `ai_assessment` below, plus `coordination`, `att
 ### `ai_assessment` (in `GET /api/incidents/:id`, for the reporter and operators)
 ```json
 { "id": "uuid", "assessment_status": "pending|processing|completed|failed|skipped", "label": "AI-generated, provisional — not a veterinary diagnosis and not admin-verified",
-  "model_used": "google/gemma-4-26b-a4b-it:free", "assessment_mode": "image_and_text", "images_analysed": 1, "assessed_at": "…",
+  "model_used": "nvidia/nemotron-3.5-super-vl:free", "assessment_mode": "image_and_text", "images_analysed": 1, "assessed_at": "…",
   "rescuer_summary": "A dog has been reported in Begur. … AI-generated triage summary, not a veterinary diagnosis. …",
   "severity": "critical|high|medium|low|unclear", "urgency": "immediate|urgent|routine|uncertain", "medical_attention": "yes|no|unsure",
   "confidence": 0.7, "requires_human_review": true,
@@ -416,6 +416,32 @@ Body `{ "answers": { "eating_normally": "yes", "weak_or_lethargic": "unsure", "w
 The server enforces this: high, critical and unclear are always `urgent`; medium is always reviewed (`routine`, or `urgent` when there's an uncertainty, a conflict, poisoning, seizures or environmental danger); only low may be `none`. An assessment that broke these rules would be refused, not stored. Older rows are given derived values.
 
 **Frontend:** use `medical_emergency` (or `severity`) for emergency styling and `review_queue` for the review lists. A medium case with `requires_human_review: true` is **not** an emergency. *(Checked: no current frontend or backend code treats `requires_human_review` as an emergency.)*
+
+### AI INSIGHT and evidence parameters (in `ai_assessment`; additive, `null` for older assessments)
+```json
+"ai_insight": { "label": "AI INSIGHT", "text": "… Severity is HIGH because of: reported cannot stand (backend safety rules). …", "visible_findings": [], "reporter_information": ["cannot stand"],
+  "severity": "high", "severity_reasons": ["reported cannot stand"], "uncertainty": [], "recommended_urgency": "urgent", "generated_by": "rules_from_validated_evidence", "model_calls": 0 },
+"evidence_parameters": { "mobility": { "status": "positive", "visual": "negative", "reporter": "positive", "source": "image_and_reporter" }, "…": "12 parameters" },
+"severity_basis": [ { "severity": "high", "urgency": "urgent", "reason": "reporter: cannot stand" } ]
+```
+- **Display:** show `ai_insight.text` under the heading **AI INSIGHT**. It always matches the final severity and urgency.
+- **`evidence_parameters[*].status`** is one of `positive | negative | unknown | conflicting | not_visually_assessable`. **Never show `unknown` as "no".**
+- **`provider`** can also be `ollama`.
+
+### Reporter free-text claims (`text-claims-v1`; additive, `null` for older assessments)
+```json
+"reported_text_claims": [ { "rule": "vehicle_strike", "label": "hit or run over by a vehicle", "kind": "event", "field": "injury_or_condition",
+  "start": 47, "end": 55, "matched": "run over", "sentence": "Suspected fractured lower limbs after being run over by a car",
+  "negated": false, "near_miss": false, "hedged": true, "historical": false, "status": "active", "version": "text-claims-v1" } ],
+"text_follow_ups": ["Was the animal hit by a vehicle or did it fall?"],
+"severity_basis": [ { "severity": "high", "urgency": "urgent", "reason": "reporter text (not visually confirmed): hit or run over by a vehicle \"run over\" (reporter is unsure)", "source": "reporter_text" } ]
+```
+- **`photo_consistent: true`** marks a counted claim whose matching photo sign is present. Its severity reason then reads "reporter text (also seen in the photo)", and AI INSIGHT says "consistent with the photo" instead of "not confirmed by the photo".
+- **Claim `status`:** one of `active | confirmed_by_answer | contradicted_by_answer | negated | near_miss | past`. Only `active` and `confirmed_by_answer` count.
+- **Show text claims as the reporter's account,** for example "Reported (not confirmed by the photo): hit or run over by a vehicle". **Never show them as photo findings.**
+- **`severity_basis[*].source`** is one of `reporter_answer | photo | reporter_text`.
+- **Each symptom parameter in `evidence_parameters` also has `reporter_text`** (`positive | contradicted_by_answer | not_reported`). When the text is the only positive source, it also has `basis: "reporter_text_unconfirmed"`.
+- **`ai_insight.reported_text`** lists the labels of the text claims that count.
 
 ### Evidence provenance: poisoning and seizures (in `ai_assessment`)
 Neither can be seen in a photo. Both are **reporter evidence** with `visually_detected: false`. If the model claims to see them, that claim is removed and recorded in `safety_adjustments`.

@@ -6,3 +6,4 @@ node_modules/
 import-reports/
 seed_data.sql
 .DS_Store
+backend/eval-output/

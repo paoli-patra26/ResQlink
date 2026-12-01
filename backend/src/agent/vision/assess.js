@@ -1,6 +1,6 @@
 import { config, isFreeModel } from '../../config.js';
 import { openrouterChat, OpenRouterError } from '../openrouter.js';
-import { ModelAssessmentSchema } from './schema.js';
+import { jsonSchemaResponseFormat, ModelAssessmentSchema } from './schema.js';
 import { buildRepairPrompt, buildVisionPrompt } from './prompt.js';
 import { cooldownFor, markRateLimited } from './cooldown.js';
 
@@ -17,10 +17,16 @@ import { cooldownFor, markRateLimited } from './cooldown.js';
  *  - Hard cap of config.visionMaxHttpCalls requests per assessment. Non-":free" ids are never called.
  *  - A 429 puts that model in cooldown (cooldown.js); while cooling down it is skipped without any request.
  *    If every model is cooling down, no request is made and code 'all_models_cooling_down' is returned.
+ *  - responseFormatFor(model) → response_format object or null. Default: strict json_schema for
+ *    OPENROUTER_STRUCTURED_OUTPUT_MODELS (Nemotron 3.5 Super VL), json_object for OPENROUTER_JSON_MODE_MODELS, none otherwise.
+ *    The offline benchmark passes its own (from the OpenRouter catalogue); the json_schema object is the same shared one.
  *
  * Returns { ok: true, output, model, responseModel, attempts } | { ok: false, code, reason, attempts }.
  */
-export async function assessWithFreeVisionModels(inc, images, { fetchImpl, models = config.visionModels, backoffMs = 1500, now = () => Date.now() } = {}) {
+const defaultResponseFormat = (model) => (config.visionStructuredOutputModels.includes(model) ? jsonSchemaResponseFormat()
+  : config.visionJsonModeModels.includes(model) ? { type: 'json_object' } : null);
+
+export async function assessWithFreeVisionModels(inc, images, { fetchImpl, models = config.visionModels, backoffMs = 1500, now = () => Date.now(), responseFormatFor = defaultResponseFormat } = {}) {
   const attempts = [];
   let calls = 0;
   const prompt = buildVisionPrompt(inc, images.length);
@@ -39,14 +45,15 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
       attempts.push({ model, ok: false, kind: 'skipped_cooldown', at: new Date(now()).toISOString(), cooldown_until: new Date(cd.until).toISOString() });
       continue;
     }
-    const jsonMode = config.visionJsonModeModels.includes(model);
+    const responseFormat = responseFormatFor(model) ?? null;
+    const jsonMode = !!responseFormat;
     const request = (messages) => ({
       model,
       messages,
       // Reasoning models spend part of max_tokens on hidden reasoning (seen live: 2,360 of 3,000), so leave room for the JSON.
       max_tokens: config.visionMaxTokens,
       temperature: 0.2,
-      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      ...(jsonMode ? { response_format: responseFormat } : {}),
       provider: { require_parameters: jsonMode, data_collection: config.visionDataCollection, allow_fallbacks: true },
       usage: { include: true },
     });

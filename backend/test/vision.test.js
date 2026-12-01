@@ -207,9 +207,11 @@ test('1: clear photo, matching description → completed image_and_text assessme
 
 test('2: reporter says bleeding, photo does not confirm → NOT downgraded, summary says "does not mean it is absent"', () => {
   const r = finalizeAssessment(OUT({ severity: 'low', urgency_level: 'routine', confidence_score: 0.8 }), INC(), { images: IMG(), modelId: PRIMARY });
-  assert.equal(r.severity, 'medium'); // floor from reporter red flags
+  // Answers (bleeding, difficulty walking) → medium; the report text "cannot get up" (text-claims-v1) → high.
+  assert.equal(r.severity, 'high');
   assert.equal(r.urgency_level, 'urgent');
-  assert.ok(r.safety_adjustments.some((s) => /Raised to at least medium/.test(s)));
+  assert.ok(r.safety_adjustments.some((s) => /Raised to at least medium\/urgent: reporter: bleeding/.test(s)));
+  assert.ok(r.safety_adjustments.some((s) => /Raised to at least high\/urgent: reporter text \(not visually confirmed\): cannot stand or walk "cannot get up"/.test(s)));
   assert.equal(r.requires_human_review, true, 'a safety adjustment always requires human review');
   assert.match(r.incident_summary, /[Hh]uman review required/);
   assert.match(r.incident_summary, /does not clearly confirm visible bleeding; this does not mean it is absent/);
@@ -217,7 +219,8 @@ test('2: reporter says bleeding, photo does not confirm → NOT downgraded, summ
 });
 
 test('3: poor-quality photo → unclear/uncertain stays cautious, human review', () => {
-  const r = finalizeAssessment(OUT({ severity: 'low', urgency_level: 'routine', confidence_score: 0.2, image_quality: 'poor', image_observations: [{ observation: 'Image too dark to see the animal', basis: 'unclear', image_index: 1 }] }), INC({ reported_symptoms: {} }), { images: IMG(), modelId: PRIMARY });
+  // No reporter evidence at all (no answers, and report text without a described concern).
+  const r = finalizeAssessment(OUT({ severity: 'low', urgency_level: 'routine', confidence_score: 0.2, image_quality: 'poor', image_observations: [{ observation: 'Image too dark to see the animal', basis: 'unclear', image_index: 1 }] }), INC({ reported_symptoms: {}, description: 'Dog near the bus stop.', injury_or_condition: null }), { images: IMG(), modelId: PRIMARY });
   assert.equal(r.severity, 'unclear');
   assert.equal(r.urgency_level, 'uncertain');
   assert.equal(r.requires_human_review, true);
@@ -455,7 +458,8 @@ test('no provider configured → skipped (no model call, no coordination)', asyn
 });
 
 test('low/routine validated assessment → searches but no automatic notification', async () => {
-  const { mcp } = setup({ inc: INC({ reported_symptoms: {}, medical_attention_required: 'No' }), assess: async () => ({ ok: true, output: OUT({ severity: 'low', urgency_level: 'routine', medical_attention: 'no', confidence_score: 0.9, recommended_assistance: ['community_support'], evidence_comparison: [] }), model: PRIMARY, attempts: [] }) });
+  // A genuinely low report: no answers and no concern in the report text.
+  const { mcp } = setup({ inc: INC({ reported_symptoms: {}, medical_attention_required: 'No', description: 'Friendly dog resting near the bus stop.', injury_or_condition: null }), assess: async () => ({ ok: true, output: OUT({ severity: 'low', urgency_level: 'routine', medical_attention: 'no', confidence_score: 0.9, recommended_assistance: ['community_support'], evidence_comparison: [] }), model: PRIMARY, attempts: [] }) });
   await wf.queueAssessment(INC().id);
   await wf.drainAgentQueue();
   assert.ok(!mcp.called.some((c) => c.name === 'notify_eligible_rescuers'));

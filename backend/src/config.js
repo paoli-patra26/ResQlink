@@ -33,15 +33,31 @@ export const config = {
   aiProviderSetting: (process.env.AI_PROVIDER || 'auto').toLowerCase(),
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
   anthropicModel: process.env.ANTHROPIC_MODEL || 'claude-opus-5-5',
+  // Local Ollama vision model (AI_PROVIDER=ollama). Never falls back to another provider.
+  ollamaBaseUrl: (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/+$/, ''),
+  ollamaModel: process.env.OLLAMA_MODEL || '',
+  ollamaTimeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS || 180000),
+  // Context window for the local model (prompt + images + JSON reply). Ollama defaults to 4096, which truncated the reply live.
+  ollamaNumCtx: Number(process.env.OLLAMA_NUM_CTX || 16384),
+  ollamaAllowRemote: process.env.OLLAMA_ALLOW_REMOTE === 'true',
+  // Structured outputs (JSON Schema passed as "format"): default on; OLLAMA_STRUCTURED_OUTPUT=false → plain JSON mode.
+  ollamaStructuredOutput: process.env.OLLAMA_STRUCTURED_OUTPUT !== 'false',
+  // OLLAMA_THINK=true|false sends "think" (reasoning models); unset = model default.
+  ollamaThink: process.env.OLLAMA_THINK === undefined || process.env.OLLAMA_THINK === '' ? null : process.env.OLLAMA_THINK === 'true',
   openrouterApiKey: process.env.OPENROUTER_API_KEY ?? '',
-  // Multimodal assessment: FREE models only, tried in this order (primary → fallback 1 → fallback 2).
-  visionModels: [
-    process.env.OPENROUTER_VISION_MODEL || 'google/gemma-4-26b-a4b-it:free',
-    process.env.OPENROUTER_FALLBACK_MODEL || 'google/gemma-4-31b-it:free',
-    process.env.OPENROUTER_SECONDARY_FALLBACK_MODEL || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
-  ].map((m) => m.trim()).filter(Boolean),
+  // Multimodal assessment: FREE models only, tried in this order (primary → fallback → optional second fallback).
+  // 2026-12-02 (approved): Nemotron 3.5 Super VL → Nemotron 3 Nano Omni. Gemma 4 26B/31B were removed from the chain
+  // (429 on every benchmark request); their support code stays. The second fallback is empty (none) by default.
+  visionModels: [...new Set([
+    process.env.OPENROUTER_VISION_MODEL || 'nvidia/nemotron-3.5-super-vl:free',
+    process.env.OPENROUTER_FALLBACK_MODEL || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+    process.env.OPENROUTER_SECONDARY_FALLBACK_MODEL || '',
+  ].map((m) => m.trim()).filter(Boolean))],
   // Models known to accept response_format (from the OpenRouter catalogue); others get prompt-only JSON.
   visionJsonModeModels: list(process.env.OPENROUTER_JSON_MODE_MODELS, 'google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free'),
+  // Models whose endpoints support strict structured outputs (json_schema): the reply is constrained to the schema
+  // (still validated with zod). Nemotron 3.5 Super VL was benchmarked this way (5/5 valid on the first reply).
+  visionStructuredOutputModels: list(process.env.OPENROUTER_STRUCTURED_OUTPUT_MODELS, 'nvidia/nemotron-3.5-super-vl:free'),
   // Free endpoints may log/use prompts; 'deny' would usually leave no free endpoint. Disclosed to reporters.
   visionDataCollection: process.env.OPENROUTER_VISION_DATA_COLLECTION === 'deny' ? 'deny' : 'allow',
   visionTimeoutMs: Number(process.env.AI_VISION_TIMEOUT_MS || 90000),
@@ -98,6 +114,7 @@ export const isFreeModel = (id) => typeof id === 'string' && id.endsWith(':free'
 export function resolveAiProvider(c = config) {
   const want = c.aiProviderSetting;
   if (want === 'none') return null;
+  if (want === 'ollama') return c.ollamaModel ? 'ollama' : null; // explicit only; never chosen by 'auto'
   if (want === 'openrouter') return c.openrouterApiKey ? 'openrouter' : null;
   if (want === 'anthropic') return c.anthropicApiKey ? 'anthropic' : null;
   if (c.openrouterApiKey) return 'openrouter';
@@ -110,7 +127,8 @@ export function resolveAiProvider(c = config) {
  * OPENROUTER_MODEL is set explicitly, or null = deterministic coordination via the same MCP tools.
  */
 export function resolveCoordinationProvider(c = config) {
-  if (c.aiProviderSetting === 'none') return null;
+  // With the local Ollama provider, coordination stays deterministic: no silent use of a cloud LLM.
+  if (c.aiProviderSetting === 'none' || c.aiProviderSetting === 'ollama') return null;
   if (c.aiProviderSetting !== 'openrouter' && c.anthropicApiKey) return 'anthropic';
   if (c.aiProviderSetting !== 'anthropic' && c.openrouterApiKey && c.openrouterModel) return 'openrouter';
   return null;
@@ -119,8 +137,12 @@ export function resolveCoordinationProvider(c = config) {
 export function assertServerConfig() {
   const paid = config.visionModels.filter((m) => !isFreeModel(m));
   if (paid.length) throw new Error(`Vision models must be OpenRouter ":free" variants. Not allowed: ${paid.join(', ')}`);
-  if (!['auto', 'openrouter', 'anthropic', 'none'].includes(config.aiProviderSetting)) {
-    throw new Error(`AI_PROVIDER must be auto, openrouter, anthropic or none (got "${config.aiProviderSetting}")`);
+  if (!['auto', 'openrouter', 'anthropic', 'ollama', 'none'].includes(config.aiProviderSetting)) {
+    throw new Error(`AI_PROVIDER must be auto, openrouter, anthropic, ollama or none (got "${config.aiProviderSetting}")`);
+  }
+  if (config.aiProviderSetting === 'ollama') {
+    if (!config.ollamaModel) throw new Error('AI_PROVIDER=ollama requires OLLAMA_MODEL (e.g. qwen3.5:4b)');
+    if (!config.ollamaAllowRemote && !isPrivateUrl(config.ollamaBaseUrl)) throw new Error('OLLAMA_BASE_URL must be a local/private address (set OLLAMA_ALLOW_REMOTE=true only behind your own authenticated proxy)');
   }
   const missing = ['supabaseUrl', 'supabaseAnonKey', 'supabaseServiceRoleKey'].filter((k) => !config[k]);
   if (missing.length) {
@@ -128,4 +150,14 @@ export function assertServerConfig() {
       `Missing required environment variables: ${missing.join(', ')}. Copy backend/.env.example to backend/.env and fill them in.`,
     );
   }
+}
+
+/** Loopback / private-network URL check for OLLAMA_BASE_URL. */
+export function isPrivateUrl(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (!['http:', 'https:'].includes(u.protocol)) return false;
+  const h = u.hostname.replace(/^\[|\]$/g, '');
+  return h === 'localhost' || h === '::1' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h.endsWith('.local') || h === 'host.docker.internal' || h === 'ollama';
 }

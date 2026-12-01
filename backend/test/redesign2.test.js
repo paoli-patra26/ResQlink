@@ -252,7 +252,7 @@ test('routes: both endpoints require authentication; answers are rate-limited (w
 });
 
 test('prompt v5: separates reporter text from photo evidence; no welfare; no wellness from a normal photo', () => {
-  assert.equal(PROMPT_VERSION, 'vision-v5');
+  assert.equal(PROMPT_VERSION, 'vision-v6');
   const p = buildVisionPrompt(INC({ poisoning_suspected: 'yes', poison_substance: 'rat poison', welfare_status: 'abandoned' }), 1);
   assert.match(p, /A healthy-looking photo is not evidence of good health/);
   assert.match(p, /Reporter answers are never visual evidence/);

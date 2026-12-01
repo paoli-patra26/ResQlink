@@ -1,5 +1,6 @@
 import { SYMPTOM_KEYS, SYMPTOM_LABELS, VISUAL_FLAG_KEYS, VISUAL_FLAG_LABELS } from './schema.js';
 import { concernKeys, concernLabel, definitiveAnswers, normalAnswers, WELFARE_STATUSES } from '../../lib/symptoms.js';
+import { activeLabels, evaluateTextClaims, textClaimSentence } from '../../lib/reportedTextClaims.js';
 
 export const AI_DISCLAIMER = 'AI-generated triage summary, not a veterinary diagnosis. Requires confirmation by a rescuer or veterinarian.';
 
@@ -97,7 +98,9 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   }
 
   // Floors. Each applied floor is recorded and forces human review.
-  const applyFloor = (sev, urg, why) => {
+  const severityBasis = []; // every safety rule that matched (whether or not it raised the model's proposal)
+  const applyFloor = (sev, urg, why, source) => {
+    severityBasis.push({ severity: sev, urgency: urg, reason: why, source });
     const s = floorSeverity(a.severity, sev);
     const u = floorUrgency(a.urgency_level, urg);
     if (s !== a.severity || u !== a.urgency_level) adjustments.push(`Raised to at least ${sev}/${urg}: ${why}.`);
@@ -105,22 +108,30 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   };
   // 1) Reporter-answered medical signs (the photo failing to confirm them never lowers severity).
   const med = reporterMedicalFloors(symptoms);
-  for (const fl of med.floors) applyFloor(fl.severity, fl.urgency, `reporter: ${fl.reason}`);
+  for (const fl of med.floors) applyFloor(fl.severity, fl.urgency, `reporter: ${fl.reason}`, 'reporter_answer');
   // 2) Visual red flags seen in the photo (code-enforced; does not depend on the model's severity wording).
   const vCrit = present.filter((k) => VISUAL_CRITICAL.includes(k));
   const vHigh = present.filter((k) => VISUAL_HIGH.includes(k));
   const vMed = present.filter((k) => VISUAL_MEDIUM.includes(k));
   const labels = (ks) => ks.map((k) => VISUAL_FLAG_LABELS[k]).join(', ');
-  if (vCrit.length) applyFloor('critical', 'immediate', `photo appears to show ${labels(vCrit)}`);
-  if (vHigh.length) applyFloor('high', 'urgent', `photo appears to show ${labels(vHigh)}`);
-  if (vMed.length) applyFloor('medium', 'urgent', `photo appears to show ${labels(vMed)}`);
+  if (vCrit.length) applyFloor('critical', 'immediate', `photo appears to show ${labels(vCrit)}`, 'photo');
+  if (vHigh.length) applyFloor('high', 'urgent', `photo appears to show ${labels(vHigh)}`, 'photo');
+  if (vMed.length) applyFloor('medium', 'urgent', `photo appears to show ${labels(vMed)}`, 'photo');
+  // 2b) Reporter FREE TEXT (src/lib/reportedTextClaims.js), applied LAST because it is the weakest evidence: deterministic
+  //     phrase rules, "reported, not visually confirmed". Capped at HIGH, never lowers anything, never sets a photo sign.
+  //     A structured answer that contradicts a symptom claim wins; the disagreement is recorded as a conflict (review).
+  const text = evaluateTextClaims(inc, symptoms, { flags });
+  for (const fl of text.floors) applyFloor(fl.severity, fl.urgency, fl.reason, 'reporter_text');
+  a.evidence_conflicts.push(...text.conflicts);
   if (a.severity === 'critical' && a.urgency_level !== 'immediate') { a.urgency_level = 'immediate'; adjustments.push('Critical severity: urgency set to immediate.'); }
 
   // 3) Medical attention cannot be ruled out by the AI when the reporter or the photo indicates a problem.
-  if (a.medical_attention === 'no' && (inc.medical_attention_required === 'Yes' || present.length)) {
+  if (a.medical_attention === 'no' && (inc.medical_attention_required === 'Yes' || present.length || text.floors.length)) {
     a.medical_attention = 'unsure';
     if (inc.medical_attention_required === 'Yes') a.evidence_conflicts.push('Reporter says medical attention is required; the AI assessment did not indicate it.');
-    adjustments.push(`Medical attention "no" changed to "unsure" because ${inc.medical_attention_required === 'Yes' ? 'the reporter indicated it is required' : `the photo appears to show ${labels(present)}`}.`);
+    const because = inc.medical_attention_required === 'Yes' ? 'the reporter indicated it is required'
+      : present.length ? `the photo appears to show ${labels(present)}` : `the report text describes ${list(activeLabels(text.claims))}`;
+    adjustments.push(`Medical attention "no" changed to "unsure" because ${because}.`);
   }
 
   // 4) LOW / ROUTINE need positive evidence: a good photo, no red flags (reported or visual), no conflicts,
@@ -128,7 +139,9 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   const conflicts = a.evidence_conflicts.length > 0 || a.evidence_comparison.some((c) => c.image_shows === 'possibly_conflicting');
   // "No condition information" = no definitive (yes/no) answer about the animal's condition, no stated condition,
   // and the reporter has not said that no medical help is needed. "Not sure" answers preserve uncertainty.
-  const noConditionInfo = definitiveAnswers(symptoms).length === 0 && !(inc.injury_or_condition ?? '').trim() && inc.medical_attention_required !== 'No';
+  // A concern described in the report text (an active text claim) also counts as condition information.
+  const noConditionInfo = definitiveAnswers(symptoms).length === 0 && !(inc.injury_or_condition ?? '').trim() && inc.medical_attention_required !== 'No' && !text.active.length;
+  const textFollowUp = text.followUps.length > 0 || text.followUpKeys.length > 0;
   const lowBlockers = [
     textOnly && 'no photograph',
     !textOnly && imageQuality !== 'good' && `image quality ${imageQuality}`,
@@ -137,6 +150,8 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     concernKeys(symptoms).length && `reported concerns (${concernKeys(symptoms).map(concernLabel).join(', ')})`,
     (symptoms.other_symptoms ?? '').trim() && 'other symptoms reported',
     med.needsFollowUp.length && `follow-up needed (${med.needsFollowUp.join(', ')})`,
+    text.active.length && `reported concerns in the report text (${activeLabels(text.claims).join(', ')})`,
+    textFollowUp && 'follow-up needed (report text)',
     conflicts && 'conflicting evidence',
     inc.medical_attention_required === 'Yes' && 'reporter says medical attention is required',
     // LOW needs some information about the animal's condition from the report: an answered symptom question,
@@ -150,11 +165,15 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     a.severity = 'medium';
     adjustments.push(`Severity "low" changed to "medium": reporter indicated ${med.mildConcerns.join(', ')}.`);
   }
+  if (a.severity === 'low' && text.mild.length && !textFollowUp) {
+    a.severity = 'medium';
+    adjustments.push(`Severity "low" changed to "medium": the report text mentions ${list(text.mild)} (reported, not visually confirmed).`);
+  }
   if (lowBlockers.length) {
     if (a.severity === 'low') { a.severity = 'unclear'; adjustments.push(`Severity "low" changed to "unclear" (${lowBlockers.join('; ')}).`); }
     // A well-documented MILD medium case (reported mild concerns only, no floors, no follow-up needed) keeps "routine":
     // it needs timely, not urgent, attention. Any other blocker still turns "routine" into "uncertain".
-    const onlyMildConcerns = a.severity === 'medium' && med.mildConcerns.length > 0 && med.floors.length === 0 && !med.needsFollowUp.length
+    const onlyMildConcerns = a.severity === 'medium' && (med.mildConcerns.length > 0 || text.mild.length > 0) && med.floors.length === 0 && text.floors.length === 0 && !med.needsFollowUp.length
       && lowBlockers.every((b) => b.startsWith('reported concerns'));
     if (a.urgency_level === 'routine' && !onlyMildConcerns) { a.urgency_level = 'uncertain'; adjustments.push(`Urgency "routine" changed to "uncertain" (${lowBlockers.join('; ')}).`); }
   }
@@ -171,6 +190,7 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     med.signals.poisoning && (med.signals.poisoningEvidence.status === 'suspected' ? 'suspected poisoning' : med.signals.poisoningEvidence.status === 'witnessed_ingestion' ? 'witnessed potential toxic ingestion' : 'veterinarian-confirmed poisoning (relayed)'),
     med.signals.seizure && `seizure reported (${med.signals.seizureEvidence.status.replace(/_/g, ' ')})`,
     dangerNow && 'immediate environmental danger',
+    text.floors.length && 'severity raised by the report text (not visually confirmed)',
   ].filter(Boolean);
   const routineReasons = [
     a.severity === 'medium' && 'medium severity',
@@ -180,6 +200,7 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     ['poor', 'limited'].includes(imageQuality) && `image quality ${imageQuality}`,
     a.confidence_score < REVIEW_BELOW_CONFIDENCE && 'low model confidence',
     present.length > 0 && 'visible warning sign',
+    text.active.length > 0 && 'concern described in the report text',
   ].filter(Boolean);
   const reviewQueue = urgentReasons.length ? 'urgent' : routineReasons.length ? 'routine' : 'none';
   const review = reviewQueue !== 'none';
@@ -218,7 +239,7 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     // ---- additive: welfare vs medical (never derived from each other) ----
     medical_severity: a.severity,
     medical_emergency: ['high', 'critical'].includes(a.severity),
-    follow_up_questions: med.needsFollowUpKeys,
+    follow_up_questions: [...new Set([...med.needsFollowUpKeys, ...text.followUpKeys])],
     review_queue: reviewQueue,
     review_reasons: reviewQueue === 'urgent' ? urgentReasons : reviewQueue === 'routine' ? routineReasons : [],
     poisoning_suspected: med.signals.poisoning,
@@ -226,6 +247,12 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     seizure_evidence: med.signals.seizureEvidence,
     // Validated model output before rules, kept so new reporter answers can be re-evaluated without another AI call.
     model_raw: structuredClone(model),
+    model_proposed_severity: model.severity ?? null,
+    severity_basis: severityBasis,
+    // Reporter free-text claims with provenance (field, exact words, offsets, status). Reported, never visual.
+    reported_text_claims: text.claims.map(({ sentence_start, ...c }) => c),
+    text_claims_version: text.version,
+    text_follow_ups: text.followUps,
   };
   const welfare = welfareFor(inc, symptoms);
   const danger = environmentalDanger(symptoms, flags);
@@ -234,10 +261,12 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     welfare_source: welfare.source,
     environmental_danger: danger,
     rescue_requirement: rescueRequirement(welfare.status, a.severity, danger),
-    assessment_metrics: assessmentMetrics({ symptoms, flags, textOnly, imageQuality, inc, conflicts, noConditionInfo, needsFollowUp: med.needsFollowUp.length > 0 }),
+    assessment_metrics: assessmentMetrics({ symptoms, flags, textOnly, imageQuality, inc, conflicts, noConditionInfo, needsFollowUp: med.needsFollowUp.length > 0 || textFollowUp, textMetrics: text.metrics }),
   });
   const violations = reviewFieldViolations(result);
   if (violations.length) throw new Error(`Internal review-field inconsistency: ${violations.join('; ')}`); // never store a contradictory assessment
+  result.evidence_parameters = evidenceParameters(result.assessment_metrics, result);
+  result.ai_insight = buildAiInsight(result);
   result.incident_summary = buildRescuerSummary(result, inc);
   return result;
 }
@@ -263,6 +292,10 @@ export function buildRescuerSummary(r, inc) {
     : `A ${animal} has been reported${where}.`);
   if (!inc.species && r.animal_type) parts.push(`The animal type was not stated by the reporter; the photo appears to show a ${r.animal_type.toLowerCase()}.`);
   if (inc.injury_or_condition) parts.push(`Reported condition: ${clip(inc.injury_or_condition, 160)}.`);
+  const unconfirmedText = activeLabels(r.reported_text_claims, { photo: false });
+  const consistentText = activeLabels(r.reported_text_claims, { photo: true });
+  if (unconfirmedText.length) parts.push(`The report text mentions ${list(unconfirmedText)} (reporter's account, not confirmed by the photo).`);
+  if (consistentText.length) parts.push(`The report text also mentions ${list(consistentText)}, consistent with the photo.`);
 
   if (r.welfare_status && r.welfare_status !== 'unknown') parts.push(`Situation: ${{ abandoned: 'appears abandoned', lost: 'appears lost or separated from its owner', community_animal: 'community/street animal' }[r.welfare_status]} (${r.welfare_source === 'reporter' ? 'reporter' : 'from the report category'}; not a medical finding).`);
   const yes = concernKeys(r.reporter_reported_symptoms).map(concernLabel);
@@ -423,7 +456,7 @@ export function rescueRequirement(welfare, severity, danger) {
  * Twelve independent assessment metrics. status ∈ present | not_reported | not_visible | cannot_determine | not_applicable.
  * "reporter" holds the raw answer (yes/no/unsure/null) and "image" the photo status, so "no" answers are not lost.
  */
-export function assessmentMetrics({ symptoms: a, flags, textOnly, imageQuality, inc, conflicts, noConditionInfo, needsFollowUp }) {
+export function assessmentMetrics({ symptoms: a, flags, textOnly, imageQuality, inc, conflicts, noConditionInfo, needsFollowUp, textMetrics = {} }) {
   const img = (keys) => {
     if (!keys.length) return 'not_applicable';
     if (textOnly) return null;
@@ -450,18 +483,20 @@ export function assessmentMetrics({ symptoms: a, flags, textOnly, imageQuality, 
     else status = 'not_reported';
     return { status, image: i, reporter: r, source };
   };
+  // Report-text claims are kept in a separate `text` field ('present' | 'contradicted'); `status` stays photo + answers.
+  const withText = (key, m) => (textMetrics[key] ? { ...m, text: textMetrics[key] } : m);
   return {
-    visible_injury: metric(['heavy_bleeding', 'visible_bleeding', 'open_wound', 'exposed_bone_or_open_fracture'], [['visible_bleeding', 'yes'], ['visible_wounds', 'yes'], ['wounds_bleeding_swelling_discharge', 'yes']]),
-    mobility: metric(['unable_to_stand', 'abnormal_limb_position'], [['can_stand_independently', 'no'], ['walks_normally_once_standing', 'no'], ['difficulty_walking', 'yes'], ['possible_fracture', 'yes']]),
-    responsiveness: metric(['unresponsive_appearance'], [['unresponsive', 'yes'], ['weak_or_lethargic', 'yes'], ['unusual_weakness', 'yes']]),
+    visible_injury: withText('visible_injury', metric(['heavy_bleeding', 'visible_bleeding', 'open_wound', 'exposed_bone_or_open_fracture'], [['visible_bleeding', 'yes'], ['visible_wounds', 'yes'], ['wounds_bleeding_swelling_discharge', 'yes']])),
+    mobility: withText('mobility', metric(['unable_to_stand', 'abnormal_limb_position'], [['can_stand_independently', 'no'], ['walks_normally_once_standing', 'no'], ['difficulty_walking', 'yes'], ['possible_fracture', 'yes']])),
+    responsiveness: withText('responsiveness', metric(['unresponsive_appearance'], [['unresponsive', 'yes'], ['weak_or_lethargic', 'yes'], ['unusual_weakness', 'yes']])),
     hydration_concern: { ...metric([], [['drinking_normally', 'no']], { source: 'reporter_only' }), note: 'Reported or suspected only — never diagnosed from a photo.' },
     eating_drinking: metric([], [['eating_normally', 'no'], ['drinking_normally', 'no']], { source: 'reporter_only' }),
     vomiting_diarrhoea: metric([], [['vomiting_or_diarrhoea', 'yes']], { source: 'reporter_only' }),
-    respiratory: metric([], [['coughing_or_breathing_difficulty', 'yes'], ['difficulty_breathing', 'yes']], { source: 'reporter_only' }),
-    other_symptoms: { status: (a.other_symptoms ?? '').trim() ? 'present' : 'not_reported', source: 'reporter_only', note: 'Fever, internal disease etc. must be reporter-reported or vet-confirmed, never visually diagnosed.' },
+    respiratory: withText('respiratory', metric([], [['coughing_or_breathing_difficulty', 'yes'], ['difficulty_breathing', 'yes']], { source: 'reporter_only' })),
+    other_symptoms: withText('other_symptoms', { status: (a.other_symptoms ?? '').trim() ? 'present' : 'not_reported', source: 'reporter_only', note: 'Fever, internal disease etc. must be reporter-reported or vet-confirmed, never visually diagnosed.' }),
     seizures: { ...metric([], [['seizures', 'yes'], ['seizure_ongoing', 'yes'], ['multiple_seizures', 'yes']], { source: 'reporter_only' }), evidence: seizureEvidence(a).status, note: 'Reporter-reported only; never visually detected.' },
     poisoning: { ...metric([], [['poisoning_suspected', 'yes'], ['seen_consuming_poison', 'yes'], ['vet_confirmed_poisoning', 'yes']], { source: 'reporter_only' }), evidence: poisoningEvidence(a).status, substance: (a.poison_substance ?? '').trim() || null, note: 'Reporter account (or a vet confirmation relayed by the reporter); never visually detected. The reporter is never asked to diagnose poisoning.' },
-    environmental_danger: metric(['immediate_environmental_hazard', 'entrapment'], [['environmental_danger', 'yes'], ['trapped', 'yes']]),
+    environmental_danger: withText('environmental_danger', metric(['immediate_environmental_hazard', 'entrapment'], [['environmental_danger', 'yes'], ['trapped', 'yes']])),
     image_quality: { status: textOnly ? 'not_applicable' : imageQuality === 'good' ? 'not_visible' : 'cannot_determine', value: imageQuality, source: 'image' },
     information_completeness: { status: noConditionInfo || inc.completeness_status === 'Insufficient' ? 'cannot_determine' : needsFollowUp ? 'cannot_determine' : 'present', value: noConditionInfo ? 'insufficient' : needsFollowUp ? 'follow_up_needed' : inc.completeness_status === 'Insufficient' ? 'insufficient' : 'sufficient', source: 'derived' },
     contradictions: { status: conflicts ? 'present' : 'not_reported', source: 'derived' },
@@ -526,4 +561,129 @@ export function reviewFieldViolations(r) {
   if (r.severity === 'medium' && r.review_queue === 'none') v.push('medium must be reviewed (routine or urgent)');
   if (r.review_queue === 'none' && r.severity !== 'low') v.push('only low cases may skip review');
   return v;
+}
+
+// ---------------------------------------------------------------------------
+// The 12 assessment parameters, each classified as positive / negative / unknown / conflicting / not_visually_assessable.
+// "positive" = evidence OF the concern; "negative" = evidence AGAINST it. Unknown is never treated as negative:
+//  - a reporter "no" counts as negative; a GOOD photo with the sign "not visible" counts as negative (visual only);
+//  - "not sure", no answer, a poor/limited photo or "cannot determine" are unknown;
+//  - reporter-only signs (eating, vomiting, breathing...) with no answer are not_visually_assessable.
+// ---------------------------------------------------------------------------
+export const EVIDENCE_STATES = ['positive', 'negative', 'unknown', 'conflicting', 'not_visually_assessable'];
+const PARAMETER_METRICS = [
+  ['visible_injury', 'visible_injury'], ['mobility', 'mobility'], ['responsiveness', 'responsiveness'],
+  ['hydration_indicators', 'hydration_concern'], ['eating_drinking', 'eating_drinking'], ['vomiting_diarrhoea', 'vomiting_diarrhoea'],
+  ['breathing_difficulties', 'respiratory'], ['other_reported_symptoms', 'other_symptoms'], ['environmental_danger', 'environmental_danger'],
+];
+
+export function evidenceParameters(m, r) {
+  // A sign "not visible" in a photo is NOT negative evidence, even in a good photo: camera angle, distance, fur, lighting
+  // and internal injuries can all hide it (seen live: a dog run over by a car, no wound visible). Negative evidence comes
+  // only from an explicit reporter "no". The raw photo value is kept in `image`.
+  const visualOf = (img) => (img === 'present' ? 'positive'
+    : ['not_visible', 'cannot_determine'].includes(img) ? 'unknown' : 'not_visually_assessable');
+  const reporterOf = (rep) => (rep === 'present' ? 'positive' : rep === 'not_present_reported' ? 'negative' : rep === 'cannot_determine' ? 'unknown' : 'not_reported');
+  const out = {};
+  for (const [name, key] of PARAMETER_METRICS) {
+    const x = m[key];
+    const visual = x.source === 'reporter_only' ? 'not_visually_assessable' : visualOf(x.image);
+    const reporter = key === 'other_symptoms' ? (x.status === 'present' ? 'positive' : 'not_reported') : reporterOf(x.reporter);
+    // Report text: a third, separate source ("reported, not visually confirmed"). It never yields "negative".
+    const reporterText = x.text === 'present' ? 'positive' : x.text === 'contradicted' ? 'contradicted_by_answer' : 'not_reported';
+    let status;
+    if ((visual === 'positive' && reporter === 'negative') || (visual === 'negative' && reporter === 'positive') || reporterText === 'contradicted_by_answer') status = 'conflicting';
+    else if (visual === 'positive' || reporter === 'positive' || reporterText === 'positive') status = 'positive';
+    else if (visual === 'negative' || reporter === 'negative') status = 'negative';
+    else if (visual === 'not_visually_assessable' && reporter === 'not_reported') status = 'not_visually_assessable';
+    else status = 'unknown';
+    const textOnlyBasis = reporterText === 'positive' && visual !== 'positive' && reporter !== 'positive';
+    out[name] = { status, visual, reporter, reporter_text: reporterText, ...(textOnlyBasis ? { basis: 'reporter_text_unconfirmed' } : {}), source: x.source, ...(x.image ? { image: x.image } : {}), ...(x.note ? { note: x.note } : {}) };
+  }
+  // Context parameters ("positive" = a concern about the evidence itself).
+  out.image_quality = {
+    status: r.assessment_mode === 'text_only' || r.image_quality === 'no_image' ? 'not_visually_assessable' : r.image_quality === 'good' ? 'negative' : 'positive',
+    value: r.image_quality, source: 'image', note: 'positive = the photo is limited or poor',
+  };
+  // No structured reporter answers at all is never "sufficient" information, whatever the report text says.
+  const answered = Object.keys(r.reporter_reported_symptoms ?? {}).length;
+  const info = answered === 0 ? 'no_reporter_answers' : m.information_completeness.value;
+  out.information_completeness = { status: info === 'sufficient' ? 'negative' : 'positive', value: info, answered_questions: answered, source: 'derived', note: 'positive = information is missing or follow-up is needed' };
+  // Same definition the review rules use: stated conflicts OR any "possibly_conflicting" photo comparison.
+  const conflictCount = r.evidence_conflicts.length + r.evidence_comparison.filter((c) => c.image_shows === 'possibly_conflicting').length;
+  out.contradictions = {
+    status: conflictCount ? 'conflicting' : r.assessment_mode === 'text_only' ? 'not_visually_assessable' : 'negative',
+    count: conflictCount, source: 'derived',
+  };
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// AI INSIGHT: a short paragraph composed from the VALIDATED evidence and the FINAL (rule-checked) assessment.
+// No extra model call; it only mentions signs that were visibly flagged or reported by the reporter.
+// ---------------------------------------------------------------------------
+const URGENCY_TEXT = {
+  immediate: 'Immediate response recommended.', urgent: 'Urgent response recommended (as soon as possible today).',
+  routine: 'Routine follow-up is appropriate.', uncertain: 'Urgency is uncertain: a person should check this report soon.',
+};
+
+export function buildAiInsight(r) {
+  const visible = VISUAL_FLAG_KEYS.filter((k) => r.visual_red_flags?.[k] === 'present').map((k) => VISUAL_FLAG_LABELS[k]);
+  const observations = (r.image_observations ?? []).filter((o) => o.basis !== 'unclear').slice(0, 2).map((o) => lowerFirst(o.observation.replace(/\.$/, '')));
+  let visualText;
+  if (r.assessment_mode === 'text_only') visualText = 'No photo was analysed.';
+  else if (visible.length) visualText = `The photo appears to show ${list(visible)}.`;
+  else if (r.image_quality === 'good') visualText = `No warning signs are visible in the photo${observations.length ? ` (${clip(list(observations), 160)})` : ''}; this does not rule out conditions that cannot be seen.`;
+  else visualText = `The photo is of ${r.image_quality === 'poor' ? 'poor' : 'limited'} quality, so the condition of the animal cannot be judged reliably from it.`;
+
+  const reported = concernKeys(r.reporter_reported_symptoms).map(concernLabel);
+  if (r.poisoning_evidence?.status && r.poisoning_evidence.status !== 'none') reported.push(r.poisoning_evidence.label);
+  if (r.seizure_evidence?.status && r.seizure_evidence.status !== 'none') reported.push(`seizures (${r.seizure_evidence.status.replace(/_/g, ' ')})`);
+  if (r.reporter_other_symptoms) reported.push(`other symptoms: "${clip(r.reporter_other_symptoms, 100)}"`);
+  const reporterInfo = [...new Set(reported)];
+  const reportText = String(r.reported_description ?? '').trim();
+  const textClaims = activeLabels(r.reported_text_claims);
+  const answered = Object.keys(r.reporter_reported_symptoms ?? {}).length;
+  const reporterText = [
+    reportText ? `Report text: "${clip(reportText, 160)}".` : '',
+    textClaimSentence(r.reported_text_claims, (xs) => clip(list(xs), 200)),
+    reporterInfo.length ? `The reporter's answers indicate: ${clip(list(reporterInfo), 260)}.`
+      : answered ? 'The reporter\'s answers report no definite concern.' : 'The reporter has not answered the medical questions yet.',
+  ].filter(Boolean).join(' ');
+
+  const sev = r.severity;
+  const top = [...new Set(r.severity_basis.filter((b) => b.severity === sev).map((b) => b.reason.replace(/^reporter: /, 'reported ')))];
+  let why;
+  if (top.length) why = `Severity is ${sev.toUpperCase()} because of: ${clip(top.join('; '), 260)} (backend safety rules).`;
+  else if (sev === 'unclear') why = 'Severity is UNCLEAR: the available evidence is insufficient, contradictory or of poor quality.';
+  else if (sev === 'low') why = 'Severity is LOW: the available evidence shows no warning signs or concerning symptoms.';
+  else why = `Severity is ${sev.toUpperCase()} based on the assessed evidence.`;
+  if (r.model_proposed_severity && r.model_proposed_severity !== sev) why += ` The model proposed ${r.model_proposed_severity}; the backend rules set the final value.`;
+
+  const uncertainty = [];
+  if (top.length && top.every((t) => /^photo appears to show/.test(t))) uncertainty.push('this severity rests only on the AI reading of the photo; confirm on site');
+  if (top.length && top.every((t) => /^reporter text \(not visually confirmed\)/.test(t))) uncertainty.push('this severity rests on the reporter\'s description, which the photo does not confirm; confirm on site');
+  if (r.text_follow_ups?.length) uncertainty.push(`ask the reporter: ${r.text_follow_ups.join(' ')}`);
+  // Name the disagreement that exists: report text vs the reporter's own answers, or photo vs report.
+  const textConflict = (r.reported_text_claims ?? []).some((c) => c.status === 'contradicted_by_answer');
+  const otherConflicts = r.evidence_conflicts.filter((c) => !c.startsWith('The report text mentions')).length > 0
+    || r.evidence_comparison.some((c) => c.image_shows === 'possibly_conflicting');
+  if (otherConflicts) uncertainty.push('the photo and the report do not fully agree');
+  if (textConflict) uncertainty.push('the report text and the reporter\'s answers disagree (the answers are used)');
+  if (r.follow_up_questions?.length) uncertainty.push('follow-up answers are still missing');
+  if (r.assessment_mode !== 'text_only' && r.image_quality !== 'good') uncertainty.push('photo quality is limited');
+  if (r.confidence_score < 0.6) uncertainty.push('model confidence is low');
+  const unknownParams = Object.entries(r.evidence_parameters ?? {}).filter(([, v]) => v.status === 'unknown').map(([k]) => k.replace(/_/g, ' '));
+  if (unknownParams.length) uncertainty.push(`unknown: ${clip(unknownParams.join(', '), 140)}`);
+  const uncertaintyText = uncertainty.length ? `Uncertainty: ${list(uncertainty)}.` : '';
+
+  const rescue = r.rescue_requirement === 'yes' && ['low', 'medium'].includes(sev) ? ' Rescue is still needed for welfare or safety reasons, independent of medical severity.' : '';
+  const urgencyText = `${URGENCY_TEXT[r.urgency_level] ?? ''}${rescue}`;
+  return {
+    label: 'AI INSIGHT',
+    text: [visualText, reporterText, why, uncertaintyText, urgencyText].filter(Boolean).join(' '),
+    visible_findings: visible, reporter_information: reporterInfo, reported_text: textClaims, severity: sev, severity_reasons: top,
+    uncertainty, recommended_urgency: r.urgency_level, generated_by: 'rules_from_validated_evidence', model_calls: 0,
+    note: 'AI-generated, provisional: not a veterinary diagnosis.',
+  };
 }

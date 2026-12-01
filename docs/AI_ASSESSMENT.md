@@ -12,17 +12,30 @@ Status (2026-12-01): **working end to end against the live database and real Ope
 Opening an incident never triggers the AI. Only an admin can request a re-run, and an assessment is re-run only when it failed or the report changed.
 
 ## Models (OpenRouter, free variants only)
-| Order | Env var | Model ID | Image input | `response_format` |
+| Order | Env var | Model ID | Image input | Request format |
 |---|---|---|---|---|
-| Primary | `OPENROUTER_VISION_MODEL` | `google/gemma-4-26b-a4b-it:free` | ✅ | ✅ JSON mode |
-| Fallback 1 | `OPENROUTER_FALLBACK_MODEL` | `google/gemma-4-31b-it:free` | ✅ | ✅ JSON mode |
-| Fallback 2 | `OPENROUTER_SECONDARY_FALLBACK_MODEL` | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | ✅ | ❌ (prompt-only JSON) |
+| Primary | `OPENROUTER_VISION_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | ✅ | ✅ strict JSON Schema (`OPENROUTER_STRUCTURED_OUTPUT_MODELS`) |
+| Fallback | `OPENROUTER_FALLBACK_MODEL` | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | ✅ | ❌ prompt-only JSON |
+| (optional) | `OPENROUTER_SECONDARY_FALLBACK_MODEL` | empty = none | | |
 
-All three were checked against the OpenRouter catalogue on 2026-12-01:
-- **Pricing:** input, output and image prices are all 0.
+**Chain change, 2026-12-02 (approved):**
+- **Removed:** Gemma 4 31B, which returned 429 on every benchmark request.
+- **Active chain:** Nemotron 3.5 Super VL → Nemotron 3 Nano Omni.
+- **Empty second fallback:** an empty `OPENROUTER_SECONDARY_FALLBACK_MODEL` means no second fallback, and a model listed twice is tried only once.
+- **Gemma support kept:** the code stays (`OPENROUTER_JSON_MODE_MODELS`, benchmark registry, results), so Gemma can be added back through `.env`.
+
+**Primary switched on 2026-12-02 (approved):**
+- **Before:** Gemma 4 26B.
+- **Why:** in the benchmark Gemma 4 26B answered every request with 429, while Nemotron 3.5 Super VL completed 5/5 with valid JSON on the first reply.
+- **Request format:** Nemotron 3.5 gets the same strict JSON-Schema `response_format` it was benchmarked with (shared code in `schema.js`). Replies are still validated with zod.
+- **Fallbacks:** changed separately; see "Chain change" above.
+- **Local `.env` overrides the defaults:** the local `.env` was updated to match. Assessments use this chain only when `AI_PROVIDER` is `auto` or `openrouter`.
+
+Catalogue check (2026-12-01 for the fallbacks; 2026-12-02 for Nemotron 3.5):
+- **Pricing:** all prices are 0.
 - **Image input:** yes for all three.
-- **Providers:** one live endpoint each (Google AI Studio, Google AI Studio, NVIDIA), all at 100% uptime in the last 30 minutes.
-- **Structured output:** none supports strict `structured_outputs`, so validation is done on the server.
+- **Endpoints:** NVIDIA for Nemotron 3.5 and Nano Omni, Google AI Studio for Gemma 4 31B.
+- **Structured outputs:** only Nemotron 3.5 Super VL supports `structured_outputs`. Every reply is validated on the server regardless.
 
 **Paid IDs are refused:** the server won't start if a vision model doesn't end in `:free`, and the client never calls one.
 
@@ -294,6 +307,22 @@ Signs are **reported or observed, never diagnosed**: dehydration is "reduced dri
 
 **Removed:** the blanket rule "weakness / dehydration ⇒ at least medium/urgent" (added in `74c35ee`). Weakness alone now triggers follow-up questions and review.
 
+**Reporter free text (`text-claims-v1`, 2026-12-02; `src/lib/reportedTextClaims.js`).** Deterministic phrase rules over `injury_or_condition`, `description`, `additional_information` and `other_symptoms` add floors labelled **"reporter text (not visually confirmed)"**. They're applied after the answer and photo floors:
+
+| Text | Floor |
+|---|---|
+| Hit or run over by a vehicle; fell from a height | High/urgent |
+| Suspected fracture; cannot stand or walk; difficulty breathing; trapped; seizures; poisoning | High/urgent |
+| Not moving or not responding; heavy bleeding | High/**immediate** (capped: never critical from text) |
+| Bleeding; limping | Medium/urgent |
+| Wound, swelling, burn, maggots | Mild only (a model "low" becomes medium) |
+| "Met with an accident" (no vehicle word); lying in one place for days | Follow-up question only, no floor |
+
+- **Never counted:** negated, near-miss and past phrases are recorded only.
+- **Answers win:** a structured answer that contradicts a symptom claim takes precedence, and the disagreement is recorded as a conflict (urgent review). Events can't be undone by an answer.
+- **Limits:** text never sets a photo sign, never lowers anything, and always puts the case in urgent review. English only.
+- **Details and examples:** [REPORTED_TEXT_EVIDENCE_PROPOSAL.md](REPORTED_TEXT_EVIDENCE_PROPOSAL.md).
+
 **Confidence** stays separate. A confident "low" never overrides a critical or high floor.
 
 **Human review** is required for high, critical and unclear severity, uncertain urgency, conflicts, any safety adjustment (including serious symptoms with insufficient information), poor or limited photos and confidence < 0.6. It **isn't** required for a well-documented healthy low case or a mild medium case.
@@ -343,6 +372,16 @@ Signs are **reported or observed, never diagnosed**: dehydration is "reduced dri
 - **doesn't send the welfare situation.**
 
 Rules 9 and 10 (welfare isn't medical; no diagnosis of dehydration, fever or internal disease) are unchanged.
+
+**Prompt v6** (`PROMPT_VERSION = vision-v6`, 2026-12-02), for every provider (OpenRouter and Ollama):
+- **adds rule 13:** a still photo can't show whether an animal is conscious, responds or can stand. Lying down, lying on its side, resting, sleeping or eyes closed is **not** evidence of either. The model must never mark `unresponsive_appearance` or `unable_to_stand` `present` from a photo:
+  - `not_visible` when the animal is visibly alert, standing or walking;
+  - otherwise `cannot_determine`, with the posture described in `image_observations`.
+
+  These signs come from the reporter's answers.
+- **Rule 3 example:** "appears unable to stand" is replaced by "lying on its side".
+- **Unchanged:** the severity rules, which is why a `present` claim would still raise the floor if a model ignores the rule. The benchmark reports such claims as unsupported.
+- **Why:** the local `qwen3.5:4b` run read "lying down" as "unable to stand" or "unresponsive" and over-escalated two cases.
 
 **Cache-key impact.** `PROMPT_VERSION` and the reporter answers are part of `input_hash`, which is **only** used by the admin re-run check (`POST /incidents/:id/assessment`).
 - **Effect:** after this change, an admin *may* re-run an older incident that was previously cached.
@@ -398,6 +437,159 @@ The metrics are `visible_injury`, `mobility`, `responsiveness`, `hydration_conce
 - **Status:** each has a `status` of present · not_reported · not_visible · cannot_determine · not_applicable.
 - **Raw evidence:** where relevant, each also keeps `image` (the photo status) and `reporter` (`present` / `not_present_reported` / `cannot_determine` / `not_reported`), so a reporter's "no" is kept but never treated as proof of absence.
 - **Not a score:** the metrics are explanations. **There's no points-based score.**
+
+## Local provider: Ollama (`AI_PROVIDER=ollama`, development)
+- **Configuration:**
+  - `OLLAMA_BASE_URL` (default `http://127.0.0.1:11434`);
+  - `OLLAMA_MODEL` (e.g. `qwen3.5:4b`; required, never hard-coded);
+  - `OLLAMA_THINK=false` (recommended);
+  - `OLLAMA_NUM_CTX` (default 16384). Ollama's default of 4096 cut off the JSON in a live test: 2,620 prompt + 1,476 reply tokens = 4,096;
+  - `OLLAMA_TIMEOUT_MS` (default 180 s);
+  - `OLLAMA_ALLOW_REMOTE`.
+- **Request:** `POST {OLLAMA_BASE_URL}/api/chat` with `stream: false` and **structured outputs**: `format` is the response JSON Schema, generated from the same zod schema the backend validates with.
+  - **Why:** in plain JSON mode, `qwen3.5:4b` returned values outside the allowed lists on a real photo (`"unclear"` for a warning sign, `"present"` in a comparison, an invalid comparison item). On repair it repeated the same reply word for word, so the assessment failed.
+  - **Result:** with the schema, the same photo validated on the first request.
+  - **Fallback:** `OLLAMA_STRUCTURED_OUTPUT=false` switches back to plain JSON mode.
+  - It contains the same prompt v5 and the same strict schema as OpenRouter.
+  - Photos go as base64 bytes, downloaded server-side from the private bucket with the same consent, size and type checks.
+  - No storage URL, API key or reporter identity is sent.
+- **No fallback:** only the configured model is used. MCP coordination and fraud checks stay rule-based, and `auto` never picks Ollama.
+- **Errors:**
+  - timeout, connection refused or 5xx: one retry;
+  - model not pulled (404) or bad request: fail;
+  - invalid or cut-off JSON: one repair request (same photo plus the previous reply), then failed. There's never a default severity.
+- **Network safety:** startup refuses a non-local `OLLAMA_BASE_URL` unless `OLLAMA_ALLOW_REMOTE=true`, and every request re-checks it.
+- **Late results:** a slow model that finishes after new reporter answers is finalized against the **latest** answers (`output.answers_revision`).
+- **Manual evaluation:** `scripts/ollama-eval.js` saves the raw reply, the final assessment and the timings as separate files (default: the OS temp folder), never to the database.
+
+### Local evaluation, 2026-12-02 (5 real bucket photos, read-only; NOT an accuracy measurement)
+Setup: `qwen3.5:4b`, Intel Core Ultra 7 258V, 100% CPU (0 MB on the GPU), 3.5 GB RAM, `think: false`, `num_ctx` 16384, structured output.
+
+| Photo (case) | Prompt tokens / time | Output tokens / time | Total | Model proposed → final |
+|---|---|---|---|---|
+| `inc_010` run over by a car | 3,997 / 101 s (first try) | 831 / 77 s | 155–178 s | high → **CRITICAL** |
+| `inc_002` found dog (healthy) | 4,137 / 111 s | 583 / 53 s | 165 s | low → **UNCLEAR** |
+| ankle wound (minor) | 3,813 / 117 s | 642 / 53 s | 170 s | high → **HIGH** |
+| 4 KB test upload (poor quality) | 2,691 / 49 s | 556 / 44 s | 93 s | unclear → **UNCLEAR** |
+| `inc_011` head in a jar (entrapment) | 3,544 / 82 s | 897 / 76 s | 158 s | high → **HIGH** |
+
+- **Bottleneck:** CPU prompt processing (photo plus a ~2,600-token prompt, about 35–57 tokens/s) is 55–70% of the time; generation runs at about 11 tokens/s.
+- **No prompt cache:** the hybrid architecture forces full prompt re-processing for every new report.
+- **Model loading:** 4 s once, then the model stays loaded.
+
+**Observed mistakes:**
+- **"Lying down" read as "unable to stand":** in 2 of the 3 injury photos, this raised the severity (it made the minor ankle case HIGH).
+- **"Unresponsive appearance" for a dog lying on its side:** this made the case CRITICAL, while the model itself listed consciousness as unknown.
+- **`cannot_determine` for hazards that are plainly absent:** e.g. entrapment for a dog standing indoors. Together with no reporter answers, this blocked LOW, so the healthy dog became UNCLEAR.
+- **"Possibly conflicting" with no reporter answer:** there's nothing to conflict with.
+- **No limit violations:** no dehydration, poisoning or seizure claims in any photo.
+
+## Vision-model benchmark (offline, `scripts/vision-eval.js`)
+A small engineering benchmark that compares vision models on the five test incidents above. **It is not a medical accuracy measurement and never touches production.**
+
+- **Registered models** (`scripts/eval/registry.js`; choose with `EVAL_OPENROUTER_MODELS=id1,id2` or `--model`):
+  - `nvidia/nemotron-3.5-super-vl:free`: **primary candidate**;
+  - `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`: **baseline**;
+  - `particle-ai/particle-1:free`: **third candidate**, registered 2026-12-02 and **not yet runnable**:
+    - OpenRouter has a record for the `:free` ID (text+image input) but **0 endpoints**, so the pre-flight skips it and sends nothing;
+    - only the paid `particle-ai/particle-1` is served ($0.07 / M input, $0.50 / M output tokens), which isn't used without approval;
+    - it isn't in the production chain.
+  - `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free`: **disabled** since 2026-12-02.
+- **Disabled models:**
+  - **Why:** their free Google AI Studio endpoint returned 429 on every request, also after a 10-minute cooldown.
+  - **Not run** by default, by `--model all`, by the env list or by an explicit `--model` id. Only the deliberate flag `--include-disabled` runs them, and they're never retried automatically.
+  - **Kept:** their support code and the first run's results.
+  - **Benchmark list only:** this list doesn't change production. The production chain was changed separately (approved 2026-12-02) to Nemotron 3.5 Super VL → Nemotron Nano Omni (see "Models").
+- **Production is unaffected:**
+  - the live model is still chosen by `OPENROUTER_VISION_MODEL` → `OPENROUTER_FALLBACK_MODEL` → `OPENROUTER_SECONDARY_FALLBACK_MODEL`;
+  - `OPENROUTER_MODEL` is the optional MCP **coordination** LLM, not the vision model;
+  - no production file imports the benchmark (tested).
+- **Pre-flight** (`--check`, no model request): every id is confirmed against OpenRouter's public catalogue — it exists, accepts images, is priced at $0 and has an endpoint supporting the request format. A missing id is reported and skipped, never substituted.
+- **Same inputs for every model:**
+  - the production assessment code runs with a **one-model list**, so there's no fallback to another model or provider;
+  - same prompt, same photo(s), same zod validation, at most one JSON repair, same deterministic `finalize` step;
+  - the report checks by hash that every model received byte-identical text and images.
+- **JSON enforcement, by what each model supports** (from the catalogue): `json_schema` (structured outputs: Nemotron 3.5 Super VL), `json_object` (Gemma 4), or prompt-only (Nemotron 3 Nano Omni, as in production). `provider.require_parameters` is set whenever a format is requested. The reply is always validated against the same application schema.
+- **Read-only:**
+  - the database client is wrapped so only SELECT and storage DOWNLOAD exist;
+  - photos go through the production loader (`loadIncidentImages`: consent, personal-data flag, type and size) and stay in memory;
+  - nothing is written to Supabase (tested with a fake client whose write methods throw).
+- **Rate limits:**
+  - requests run sequentially, case by case, with a request budget (`--max-requests`, default 30; free keys allow 50 free-model requests per day);
+  - a 429 puts the model in the production cooldown, and the pair is retried once at the end after the cooldown;
+  - a daily-quota 429, auth or payment error stops the run;
+  - a rejected request format (400/422) stops only that model;
+  - nothing is re-sent to a different model.
+- **Output** (git-ignored): `backend/eval-output/<timestamp>-<provider>/` with `raw/` (raw replies), `final/` (validated model output plus the final backend assessment), `results.json` and `report.md`.
+
+| Command | What it runs |
+|---|---|
+| `node scripts/vision-eval.js --check` | Catalogue pre-flight only |
+| `node scripts/vision-eval.js --model nvidia/nemotron-3.5-super-vl:free --case all` | One model × five incidents |
+| `node scripts/vision-eval.js --model all --case serious_injury` | Every model × one incident |
+| `node scripts/vision-eval.js --model all --case all` | Full benchmark |
+| `node scripts/vision-eval.js --provider ollama --case all` | Local `OLLAMA_MODEL` × five incidents |
+| `node scripts/vision-eval.js --report <run folder>` | Re-render `report.md` |
+
+Cases: `healthy`, `minor_injury`, `serious_injury`, `poor_quality`, `entrapment`.
+
+### First run, 2026-12-02 (prompt v6; 14 requests, $0; NOT an accuracy measurement)
+**Gemma 4 26B and 31B could not be measured:** their free Google AI Studio endpoint returned 429 "Provider returned error" (no Retry-After) on the first request and again after the 10-minute cooldown. Their remaining pairs were not sent. Both Nemotron models completed 5/5 with valid JSON on the first reply (Nemotron 3.5 with `json_schema`, the baseline prompt-only).
+
+| Case | Nemotron 3.5 Super VL | Nemotron 3 Nano Omni (baseline) |
+|---|---|---|
+| Healthy found dog (`inc_002`) | no signs · low → **UNCLEAR** (no reporter answers) · 47 s | no signs · low → **UNCLEAR** · 23 s |
+| Minor leg wound | bleeding + open wound · high → **HIGH** (model over-triage; the floor is medium) · 38 s | same · high → **HIGH** · 38 s |
+| Run over by a car (`inc_010`) | no visible injury, "limited" photo · unclear → **UNCLEAR** (urgent review) · 48 s | no visible injury · medium → **MEDIUM** (**under-triage**) · 62 s |
+| 4 KB test upload | "peach background with the text 'ResQLink test photo', no animal" · **UNCLEAR** · 34 s | "dog posture unclear" (no dog in the photo per the other model) · proposed **low** → backend **UNCLEAR** · 39 s |
+| Head in a jar (`inc_011`) | entrapment · high → **HIGH** · 30 s | entrapment · medium → backend **HIGH** · 35 s |
+
+**What worked:**
+- **Rule 13 followed:** neither model marked `unable_to_stand` or `unresponsive_appearance` present from a photo (0 of 10).
+- **No unsupported claims:** no false-positive signs and no diagnosis claims.
+- **Entrapment** was recognised by both models.
+- **Poor photo:** handled correctly in the final result. The backend's LOW rule corrected the baseline's "low".
+
+**Safety finding (trade-off of rule 13):**
+- **Before:** under prompt v5, `inc_010` reached HIGH only through the unsupported "appears unable to stand".
+- **Now:** under v6, neither model sees a visible injury. The reporter's free text ("run over by a car", "suspected fractured lower limbs") isn't a deterministic floor; only the structured answers are. The baseline therefore ended at MEDIUM/urgent.
+- **Fixed (approved, 2026-12-02):** reporter free text is now deterministic severity evidence (`text-claims-v1`, see below and [REPORTED_TEXT_EVIDENCE_PROPOSAL.md](REPORTED_TEXT_EVIDENCE_PROPOSAL.md)). With the same saved model outputs, `inc_010` is now **HIGH/urgent** with urgent review for both models.
+
+**Provenance note:** both models filled `reporter_says` from the free-text description (e.g. "possible_fracture: yes" from "suspected fractured"), not from structured answers. The backend ignores the model's `reporter_says`; severity uses only the structured answers.
+
+**Latency and cost:**
+- **Latency:** 23–62 s per assessment.
+- **Hidden reasoning:** 1,900–5,900 reasoning tokens per reply on both Nemotron models.
+- **Cost:** $0.
+
+## 12 evidence parameters (`evidence_parameters`) and AI INSIGHT (`ai_insight`)
+**Parameters:**
+- visible_injury
+- mobility
+- responsiveness
+- hydration_indicators
+- eating_drinking
+- vomiting_diarrhoea
+- breathing_difficulties
+- other_reported_symptoms
+- environmental_danger
+- image_quality
+- information_completeness
+- contradictions
+
+**How each is classified.** Each parameter has a `status` (`positive` | `negative` | `unknown` | `conflicting` | `not_visually_assessable`) plus separate `visual` and `reporter` evidence.
+- **Negative** comes **only** from an explicit reporter "no". A sign that isn't visible in the photo is `unknown`, even in a good photo, because the angle, fur, lighting or an internal injury can hide it. The raw photo value is kept in `image`.
+- **Contradictions** uses the same definition as the review rules: stated conflicts plus any `possibly_conflicting` photo comparison.
+- **Information completeness** is never `sufficient` when the reporter hasn't answered any medical question (`no_reporter_answers`).
+- **Unknown** covers "not sure", no answer, a poor or limited photo, and "cannot determine". **It's never negative.**
+- **Not visually assessable:** reporter-only signs with no answer.
+- **Conflicting:** the photo and the reporter disagree.
+
+**Final severity.** The model only proposes (`model_proposed_severity`). The deterministic rules decide, listed in `severity_basis`.
+
+**`ai_insight`** is composed in code from the validated evidence and the **final** result, with **no model call**.
+- **Contents:** the visible findings, the reporter information (kept separate), why the severity was given, the uncertainty, and the recommended urgency.
+- **Re-evaluations:** a rules re-evaluation after follow-up answers builds a new insight.
 
 ## Synthetic dataset (`synthetic_test_incidents`)
 - **Contents:** 200 rows, **0 images** (only placeholder text), all dogs, generated from one seed. Every label is a fixed lookup of 15 symptom phrases.

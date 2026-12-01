@@ -70,3 +70,16 @@ export const ModelAssessmentSchema = z.object({
 
 /** Legacy ai_assessments.urgency_level column (critical/high/medium/low/uncertain) kept meaningful for old consumers. */
 export const legacyUrgencyLevel = (severity) => (severity === 'unclear' ? 'uncertain' : severity);
+
+let cachedJsonSchema = null;
+/** The response schema as JSON Schema. The zod schema stays the source of truth: replies are always validated. */
+export function assessmentJsonSchema() {
+  if (!cachedJsonSchema) {
+    cachedJsonSchema = z.toJSONSchema(ModelAssessmentSchema);
+    delete cachedJsonSchema.$schema;
+  }
+  return structuredClone(cachedJsonSchema);
+}
+
+/** OpenRouter structured output (strict JSON Schema) for models whose endpoints support it. Same object in production and the benchmark. */
+export const jsonSchemaResponseFormat = () => ({ type: 'json_schema', json_schema: { name: 'resqlink_triage_assessment', strict: true, schema: assessmentJsonSchema() } });

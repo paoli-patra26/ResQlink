@@ -12,6 +12,7 @@ const triage = await import('../src/services/triage.js');
 const { AGENT_ACTOR } = await import('../src/lib/actor.js');
 const { AGENT_TOOLS } = await import('../src/mcp/server.js');
 const wf = await import('../src/agent/workflow.js');
+const { config } = await import('../src/config.js');
 
 const INC_ID = '3f1c2b9e-1d4a-4c7e-9a2b-5e6f7a8b9c0d';
 const RESCUER = (n, over = {}) => ({ id: `r${n}`, user_id: `u${n}`, ...over });
@@ -320,7 +321,9 @@ test('the AI workflow calls the priority/alert hook after completed, failed and 
   };
   const OUT = { animal_type: 'Dog', animal_count: 1, image_observations: [], image_quality: 'good', visual_red_flags: Object.fromEntries(['heavy_bleeding', 'visible_bleeding', 'open_wound', 'exposed_bone_or_open_fracture', 'abnormal_limb_position', 'entrapment', 'unresponsive_appearance', 'unable_to_stand', 'immediate_environmental_hazard'].map((k) => [k, 'not_visible'])), evidence_comparison: [], evidence_conflicts: [], unknown_information: [], incident_summary: 'x', severity: 'medium', urgency_level: 'urgent', urgency_reason: 'r', medical_attention: 'unsure', confidence_score: 0.8, recommended_assistance: [], missing_information: [], requires_human_review: false };
   let result = { ok: true, output: OUT, model: 'm:free', attempts: [] };
-  wf.setAgentDepsForTests({
+  // Pin the provider: the developer's .env (e.g. AI_PROVIDER=ollama) must never make this test call a real model.
+  const savedProvider = { aiProviderSetting: config.aiProviderSetting, openrouterApiKey: config.openrouterApiKey };
+  Object.assign(config, { aiProviderSetting: 'openrouter', openrouterApiKey: 'test-key' });  wf.setAgentDepsForTests({
     store, getIncident: async (id) => ({ id, category: 'medical_attention', description: 'd', reported_symptoms: {}, latitude: null }),
     loadImages: async () => ({ images: [{ media_id: 'm', mime: 'image/jpeg', dataUrl: 'data:,' }], skipped: [] }),
     assessVision: async () => result, connectMcp: async () => ({ mcp: {}, close: async () => {} }),
@@ -330,5 +333,6 @@ test('the AI workflow calls the priority/alert hook after completed, failed and 
   await wf.queueAssessment('i1'); await wf.drainAgentQueue();
   result = { ok: false, code: 'unavailable', reason: 'down', attempts: [] };
   await wf.queueAssessment('i2'); await wf.drainAgentQueue();
+  Object.assign(config, savedProvider);
   assert.deepEqual(calls, ['completed:medium', 'failed']);
 });
