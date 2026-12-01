@@ -13,8 +13,8 @@ console.log(`[startup] MCP coordination: ${coordination ? `${coordination} LLM${
 if (!config.adoptionFormUrl) console.warn('[startup] ADOPTION_FORM_URL not set: adoption listings will have no application link.');
 if (!config.requireAdminMfa) console.warn('[startup] REQUIRE_ADMIN_MFA=false: admin routes accept single-factor sessions. Do not use in production.');
 
-const server = createApp().listen(config.port, () => {
-  console.log(`ResQLink API on http://localhost:${config.port}/api  |  MCP on http://localhost:${config.port}/mcp`);
+const server = createApp().listen(config.port, config.host, () => {
+  console.log(`ResQLink API on http://${config.host}:${config.port}/api  |  MCP on http://${config.host}:${config.port}/mcp`);
   recoverAssessments()
     .then((r) => console.log(`[startup] AI recovery: ${JSON.stringify(r)}`))
     .catch((e) => console.error('[startup] assessment recovery failed:', e.message));
