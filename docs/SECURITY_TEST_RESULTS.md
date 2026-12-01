@@ -123,4 +123,10 @@ All of these pass:
   - no coordinates → no proximity search.
 - **API view:** reporter, AI-observation, AI-conclusion and admin-confirmed sections are separate, and coordination details are for operators only.
 
-**Not yet run:** real OpenRouter calls with images (needs `OPENROUTER_API_KEY`) and the live DB flow (needs migration 0009 applied).
+**Real runs (2026-12-01):** these are now done; see docs/AI_ASSESSMENT.md → "Real test results".
+- Image transmission was confirmed: the model read text that appears only in the photo.
+- Fallback worked for real: 429 → 429 → success.
+- The live lifecycle completed against the DB.
+- Anonymous users get no `ai_assessment` and 401 on the history, re-run and create endpoints.
+
+`npm test`: 56/56.

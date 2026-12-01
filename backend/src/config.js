@@ -46,6 +46,7 @@ export const config = {
   visionTimeoutMs: Number(process.env.AI_VISION_TIMEOUT_MS || 90000),
   visionMaxImages: Number(process.env.AI_MAX_IMAGES || 3),
   visionMaxImageBytes: Number(process.env.AI_MAX_IMAGE_BYTES || 4_500_000),
+  visionMaxTokens: Number(process.env.AI_VISION_MAX_TOKENS || 12000),
   visionMaxHttpCalls: Number(process.env.AI_MAX_CALLS_PER_ASSESSMENT || 5),
   visionMinIntervalMs: Number(process.env.AI_MIN_INTERVAL_MS || 4000),
   // Photos go to the AI unless the reporter declined (opt_out) / only if they agreed (opt_in).

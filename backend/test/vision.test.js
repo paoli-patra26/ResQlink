@@ -155,7 +155,10 @@ test('14: invalid JSON → one repair request to the same model; repaired output
   assert.equal(r.ok, true);
   assert.equal(f.calls.length, 2);
   assert.equal(f.calls[1].body.model, PRIMARY);
-  assert.match(f.calls[1].body.messages[0].content, /not valid/);
+  const repairMsgs = f.calls[1].body.messages;
+  assert.deepEqual(repairMsgs.map((m) => m.role), ['user', 'assistant', 'user'], 'repair keeps the original text+images context');
+  assert.equal(repairMsgs[0].content[1].type, 'image_url');
+  assert.match(repairMsgs[2].content, /not valid/);
 });
 
 test('15: schema failure persists after repair → failed, no fallback, nothing completed', async () => {
@@ -163,6 +166,15 @@ test('15: schema failure persists after repair → failed, no fallback, nothing 
   const f = fakeFetch(ok(bad), ok(bad));
   const r = await run(INC(), IMG(), f);
   assert.deepEqual([r.ok, r.code, f.calls.length], [false, 'invalid_output', 2]);
+});
+
+test('cut-off reply (finish_reason length) → repair says so, keeps context, and can succeed', async () => {
+  const cut = { status: 200, body: { model: PRIMARY, choices: [{ message: { content: JSON.stringify(OUT()).slice(0, 300) }, finish_reason: 'length' }] } };
+  const f = fakeFetch(cut, ok(OUT()));
+  const r = await run(INC(), IMG(), f);
+  assert.equal(r.ok, true);
+  assert.match(f.calls[1].body.messages[2].content, /cut off/);
+  assert.equal(f.calls[0].body.max_tokens, config.visionMaxTokens);
 });
 
 test('validator: tolerates code fences and leading text; rejects missing fields and wrong enums', () => {

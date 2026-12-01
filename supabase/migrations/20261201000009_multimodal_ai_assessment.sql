@@ -1,4 +1,4 @@
--- Multimodal AI assessment + rescuer summary (PROPOSED — review before applying).
+-- Multimodal AI assessment + rescuer summary (applied 2026-12-01 after review).
 -- Additive only: new nullable columns, widened CHECKs, one partial unique index.
 -- No data is changed or removed. Existing rows (0 in ai_assessments today) stay valid.
 

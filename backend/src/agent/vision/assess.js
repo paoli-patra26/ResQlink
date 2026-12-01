@@ -34,7 +34,8 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
     const request = (messages) => ({
       model,
       messages,
-      max_tokens: 3000,
+      // Reasoning models spend part of max_tokens on hidden reasoning (seen live: 2,360 of 3,000), so leave room for the JSON.
+      max_tokens: config.visionMaxTokens,
       temperature: 0.2,
       ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
       provider: { require_parameters: jsonMode, data_collection: config.visionDataCollection, allow_fallbacks: true },
@@ -49,7 +50,7 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
       const started = Date.now();
       try {
         res = await openrouterChat(request([{ role: 'user', content }]), { fetchImpl, maxAttempts: 1, timeoutMs: config.visionTimeoutMs });
-        attempts.push({ model, ok: true, ms: Date.now() - started, response_model: res.model ?? null, cost: res.usage?.cost ?? null });
+        attempts.push({ model, ok: true, ms: Date.now() - started, response_model: res.model ?? null, cost: res.usage?.cost ?? null, finish_reason: res.choices?.[0]?.finish_reason ?? null });
       } catch (e) {
         const err = e instanceof OpenRouterError ? e : new OpenRouterError('Unexpected error', 0, 'unknown');
         attempts.push({ model, ok: false, status: err.status || null, kind: err.kind, ms: Date.now() - started, message: err.message.slice(0, 160) });
@@ -72,8 +73,14 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
       calls += 1;
       const started = Date.now();
       try {
-        const repair = await openrouterChat(request([{ role: 'user', content: buildRepairPrompt(first.text, parsed.issues) }]), { fetchImpl, maxAttempts: 1, timeoutMs: config.visionTimeoutMs });
-        attempts.push({ model, ok: true, repair: true, ms: Date.now() - started, response_model: repair.model ?? null });
+        // Repair keeps the full context (same text + images, the previous reply), so a cut-off answer can be completed.
+        const issues = first.truncated ? ['the reply was cut off before the JSON was complete; return the complete JSON, more concisely', ...parsed.issues] : parsed.issues;
+        const repair = await openrouterChat(request([
+          { role: 'user', content },
+          { role: 'assistant', content: first.text.slice(0, 8000) || '(empty reply)' },
+          { role: 'user', content: buildRepairPrompt(first.text, issues) },
+        ]), { fetchImpl, maxAttempts: 1, timeoutMs: config.visionTimeoutMs });
+        attempts.push({ model, ok: true, repair: true, ms: Date.now() - started, response_model: repair.model ?? null, finish_reason: repair.choices?.[0]?.finish_reason ?? null });
         parsed = validate(extractContent(repair).text);
         if (parsed.ok) res = repair;
       } catch (e) {
@@ -92,7 +99,7 @@ function extractContent(res) {
   const choice = res.choices?.[0] ?? {};
   const c = choice.message?.content;
   const text = Array.isArray(c) ? c.map((p) => p.text ?? '').join('') : String(c ?? '');
-  return { text, filtered: choice.finish_reason === 'content_filter' };
+  return { text, filtered: choice.finish_reason === 'content_filter', truncated: choice.finish_reason === 'length' };
 }
 
 /** Parse the first JSON object in the reply (tolerates code fences / leading text) and validate with zod. */

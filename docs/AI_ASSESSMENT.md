@@ -1,6 +1,6 @@
 # ResQLink AI Animal Assessment (multimodal) and Rescue Coordination
 
-Status (2026-12-01): implemented and passing the mocked tests (`npm test`). The database migration `20261201000009` is written but needs approval before it's applied. Real OpenRouter image tests are **pending the `OPENROUTER_API_KEY`** (see "Testing").
+Status (2026-12-01): **working end to end against the live database and real OpenRouter free models** (migration 0009 applied). See "Real test results".
 
 ## What it does
 1. A reporter submits an incident (with optional photos and symptom answers). **The incident is saved first.**
@@ -131,6 +131,21 @@ The incident's `rescue_status`, `verification_status`, category, subtype and des
   - returns `already_queued` while one is running;
   - returns `409` if the last assessment completed for exactly the same inputs (no model call);
   - otherwise queues a new one.
+
+## Real test results (2026-12-01, real photos from the private bucket)
+| Test | Result |
+|---|---|
+| inc_011 photo, each model on its own | gemma-4-26b: **429** (Google AI Studio free endpoint rate-limited upstream) · gemma-4-31b: **429** (same) · **nemotron-3-nano-omni ✅**: saw the dog's head stuck in a white plastic jar **and read the utility pole marking "129/FC/BN/B6/5"**, which is only visible in the photo. Result: high/urgent, medical yes, 0.9 |
+| inc_010 photo, normal chain | gemma-26b 429 → gemma-31b 429 → **nemotron ✅** (3 requests, 38 s, cost 0). "Brown dog lying on a dirt surface; appears unable to stand." Result: high/urgent, human review |
+| Live lifecycle (inc_011, real workflow + DB) | pending → processing → **completed** with the same incident ID. A duplicate trigger was refused (`already_queued`). Summary saved. Coordination ran afterwards (no coordinates → no proximity search). The incident's status, verification, category and description were unchanged |
+| API | `/api/meta` serves the disclosure and safety note. Anonymous `GET /incidents/:id` contains **no** `ai_assessment`. History, re-run and create all return 401 without a valid session |
+
+**Fixed because of the real tests:**
+1. Nemotron spends part of `max_tokens` on hidden reasoning (2,360 of 3,000), which cut off the JSON. `AI_VISION_MAX_TOKENS` now defaults to 12000.
+2. The repair request now keeps the original text, images and previous reply.
+3. The prompt now treats entrapment (head stuck in a container, entangled, stuck in a drain) as at least urgent. Before this, the model rated it "routine".
+
+**Limits to plan for:** OpenRouter free-tier keys get **50 free-model requests a day**. One assessment uses 1–5 requests; with both Gemma endpoints rate-limited, each one currently costs 3. Both Gemma free endpoints returned 429 throughout testing. Adding credit to the account raises the daily free limit, and the models stay free.
 
 ## Testing
 - **Automated** (`npm test`): 55 tests in total, including 31 new vision and lifecycle tests with mocked models.

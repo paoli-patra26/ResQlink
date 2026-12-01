@@ -2,7 +2,7 @@ import { categoryLabel, subtypeLabel } from '../../lib/categories.js';
 import { HELP_TYPES } from '../../services/assignments.js';
 import { SEVERITIES, SYMPTOM_KEYS, SYMPTOM_LABELS, URGENCIES } from './schema.js';
 
-export const PROMPT_VERSION = 'vision-v1';
+export const PROMPT_VERSION = 'vision-v2';
 
 /**
  * Report fields for the model. No reporter identity, contact details or exact address
@@ -50,6 +50,7 @@ EVIDENCE RULES
 SEVERITY (triage recommendation, not a diagnosis)
 - critical: possible immediate threat to life (severe trauma, heavy bleeding, unresponsive, serious breathing difficulty)
 - high: significant injury, serious distress or major mobility impairment needing urgent assessment
+  (includes entrapment the animal cannot escape alone: head stuck in a container, tangled in wire or string, stuck in a drain or pipe; these are at least "urgent" because the animal cannot eat, drink or breathe freely)
 - medium: concerning but apparently less immediately urgent; needs medical attention or follow-up
 - low: no apparent urgent injury from the available information; routine help
 - unclear: insufficient, unclear or contradictory evidence
@@ -85,6 +86,5 @@ export function buildRepairPrompt(previousOutput, issues) {
   return `Your previous reply was not valid for the required JSON format.
 Problems: ${issues.slice(0, 12).join('; ')}
 Return ONLY the corrected JSON object with exactly the required keys and allowed values. Do not add new observations; only fix the format.
-Previous reply:
-${String(previousOutput).slice(0, 8000)}`;
+Your previous reply is the message above.`;
 }
