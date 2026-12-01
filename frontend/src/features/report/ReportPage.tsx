@@ -208,6 +208,16 @@ export default function ReportPage() {
 
   return (
     <div className="wrap max-w-3xl pt-6 pb-10 md:pt-10">
+      {!user && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-butter/60 p-4 text-sm" role="note">
+          <p>
+            <strong>Sign in required:</strong> please sign in to use voice transcription and submit an incident report.
+          </p>
+          <Link to="/login" className="inline-flex h-9 items-center rounded-full border-2 border-ink bg-surface px-4 text-xs font-extrabold hover:bg-peach">
+            Sign in
+          </Link>
+        </div>
+      )}
       {env.isMocked('incidents') && (
         <div className="mb-5 flex gap-3 rounded-2xl border-2 border-dashed border-ink bg-butter/60 p-4 text-sm" role="note">
           <FlaskConical className="mt-0.5 size-5 shrink-0" aria-hidden />
@@ -238,6 +248,25 @@ export default function ReportPage() {
                     value={d.category}
                     onChange={(v) => set('category', v)}
                     options={REPORT_CATEGORIES.map((k) => ({ value: k, label: INCIDENT_CATEGORY[k].label, hint: INCIDENT_CATEGORY[k].hint, icon: CATEGORY_ICONS[k] }))}
+                  />
+                </div>
+                <div className="mt-6 border-t border-ink/15 pt-5">
+                  <p className="mb-2 text-sm font-bold">Or describe what happened by voice</p>
+                  <VoiceDescriptionAssist
+                    disabled={!user}
+                    onTranscript={(text) =>
+                      set('description', d.description.trim() ? `${d.description.trim()}\n${text}` : text)
+                    }
+                    onApplyExtracted={(patch) => {
+                      setD((s) => ({
+                        ...s,
+                        animalType: patch.animalType ?? s.animalType,
+                        animalCount: patch.animalCount ?? s.animalCount,
+                        needsMedical: patch.needsMedical ?? s.needsMedical,
+                        category: patch.category ?? s.category,
+                        extraInfo: patch.locationHint && !s.extraInfo ? `Mentioned location: ${patch.locationHint}` : s.extraInfo,
+                      }));
+                    }}
                   />
                 </div>
               </section>
@@ -299,6 +328,7 @@ export default function ReportPage() {
                 </div>
                 <Field label="What do you see?" htmlFor="description" hint="Injuries, behaviour, anything nearby that rescuers should know." error={err('description')}>
                   <VoiceDescriptionAssist
+                    disabled={!user}
                     onTranscript={(text) =>
                       set('description', d.description.trim() ? `${d.description.trim()}\n${text}` : text)
                     }
