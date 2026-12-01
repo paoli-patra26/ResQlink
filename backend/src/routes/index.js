@@ -12,7 +12,10 @@ import * as adoptions from '../services/adoptions.js';
 import * as notifications from '../services/notifications.js';
 import * as admin from '../services/admin.js';
 import { uploadImage } from '../services/uploads.js';
-import { requestAgentRun, runIncidentAgent } from '../agent/workflow.js';
+import { queueAssessment, requestAgentRun } from '../agent/workflow.js';
+import { SYMPTOM_KEYS, SYMPTOM_LABELS } from '../lib/symptoms.js';
+
+export const AI_PHOTO_DISCLOSURE = 'To help rescuers prioritise, your photos and description (without your name or contact details) are sent to an external AI service (OpenRouter, using free AI models) for an automated, provisional assessment. Free AI providers may store or use this data to improve their models. Do not include people, faces, number plates or addresses in photos. You can choose not to share photos with the AI; your report will still be saved and seen by rescuers.';
 import { mapLayers } from '../services/map.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import * as localities from '../services/localities.js';
@@ -43,6 +46,12 @@ export function apiRouter() {
     incident_subtype_labels: incidents.SUBTYPE_LABELS,
     active_rescue_statuses: incidents.ACTIVE_STATUSES,
     demo_data_enabled: config.demoDataEnabled,
+    reported_symptom_keys: SYMPTOM_KEYS,
+    reported_symptom_labels: SYMPTOM_LABELS,
+    reported_symptom_values: ['yes', 'no', 'unsure'],
+    ai_photo_consent_mode: config.aiPhotoConsentMode,
+    ai_photo_disclosure: AI_PHOTO_DISCLOSURE,
+    reporter_safety_note: 'Please do not approach, touch or move an injured animal to answer these questions. "Unsure" is always fine.',
     rescue_statuses: incidents.RESCUE_STATUSES,
     verification_statuses: incidents.VERIFICATION_STATUSES,
     rescuer_types: rescuers.RESCUER_TYPES,
@@ -81,16 +90,19 @@ export function apiRouter() {
   r.get('/incidents', h((req) => incidents.listIncidents(req.actor, req.query)));
   r.get('/incidents/map', h((req) => incidents.incidentsGeoJSON(req.actor, req.query)));
   r.post('/incidents', requireAuth, reportLimiter, c(async (req) => {
+    // 1. Save the incident first. 2. Queue the AI assessment (a quick DB insert; the model runs in the background).
     const inc = await incidents.createIncident(req.actor, req.body);
-    // Fire-and-forget: the incident is already saved even if the AI fails.
-    runIncidentAgent(inc.id, req.actor).catch((e) => console.error('[agent] background run failed', e));
-    return { ...incidents.toPublicIncident(inc, req.actor), ai_assessment_status: 'pending' };
+    let ai = { status: 'not_queued' };
+    try { ai = await queueAssessment(inc.id, req.actor); } catch (e) { console.error('[agent] could not queue assessment:', e.message); }
+    return { ...incidents.toPublicIncident(inc, req.actor), ai_assessment_status: ai.status, ai_assessment_id: ai.assessment_id ?? null };
   }));
   r.get('/incidents/:id', h((req) => incidents.getIncident(req.actor, req.params.id)));
   r.post('/incidents/:id/information', requireAuth, writeLimiter, h((req) => incidents.appendIncidentInfo(req.actor, req.params.id, req.body)));
   r.patch('/incidents/:id/status', requireAuth, writeLimiter, h((req) => incidents.updateIncidentStatus(req.actor, req.params.id, req.body)));
   r.patch('/incidents/:id/verification', requireAuth, writeLimiter, h((req) => incidents.verifyIncident(req.actor, req.params.id, req.body)));
+  // Admin-only re-run (failed/skipped or changed inputs); cached otherwise. GET never triggers a model call.
   r.post('/incidents/:id/assessment', requireAuth, agentLimiter, h((req) => requestAgentRun(req.actor, req.params.id)));
+  r.get('/incidents/:id/assessments', requireAuth, h((req) => incidents.listAssessments(req.actor, req.params.id)));
   r.post('/incidents/:id/notify-rescuers', requireAuth, notifyLimiter, h((req) =>
     assignments.notifyEligibleRescuers(req.actor, { ...req.body, incident_id: req.params.id })));
   r.get('/incidents/:id/nearby', requireAuth, h(async (req) => {

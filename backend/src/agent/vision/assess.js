@@ -1,0 +1,109 @@
+import { config, isFreeModel } from '../../config.js';
+import { openrouterChat, OpenRouterError } from '../openrouter.js';
+import { ModelAssessmentSchema } from './schema.js';
+import { buildRepairPrompt, buildVisionPrompt } from './prompt.js';
+
+/**
+ * Multimodal assessment with OpenRouter FREE models.
+ *
+ * Fallback policy:
+ *  - Models are tried in order; the next one is used ONLY when the current one is unavailable
+ *    (404 / no endpoints / 5xx), rate-limited (429) or timed out / unreachable.
+ *  - 5xx / timeout / network: one retry on the same model (with backoff) before moving on. 429: no same-model retry.
+ *  - Auth (401/403), payment (402), invalid request (400/422) and payload too large (413) STOP the chain:
+ *    other models would fail the same way and it would waste the free quota.
+ *  - Invalid JSON / schema failure: ONE repair request to the same model, then fail (no fallback).
+ *  - Hard cap of config.visionMaxHttpCalls requests per assessment. Non-":free" ids are never called.
+ *
+ * Returns { ok: true, output, model, responseModel, attempts } | { ok: false, code, reason, attempts }.
+ */
+export async function assessWithFreeVisionModels(inc, images, { fetchImpl, models = config.visionModels, backoffMs = 1500 } = {}) {
+  const attempts = [];
+  let calls = 0;
+  const prompt = buildVisionPrompt(inc, images.length);
+  // Text first, then the photo(s), in ONE user message.
+  const content = [{ type: 'text', text: prompt }, ...images.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))];
+  let lastFailure = { code: 'unavailable', reason: 'No free model available' };
+
+  for (const model of models) {
+    if (!isFreeModel(model)) {
+      attempts.push({ model, ok: false, kind: 'refused_paid_model' });
+      continue;
+    }
+    const jsonMode = config.visionJsonModeModels.includes(model);
+    const request = (messages) => ({
+      model,
+      messages,
+      max_tokens: 3000,
+      temperature: 0.2,
+      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+      provider: { require_parameters: jsonMode, data_collection: config.visionDataCollection, allow_fallbacks: true },
+      usage: { include: true },
+    });
+
+    // --- call (with one same-model retry for transient server errors) ---
+    let res;
+    for (let attempt = 0; attempt < 2 && !res; attempt++) {
+      if (calls >= config.visionMaxHttpCalls) return { ok: false, code: 'call_cap', reason: 'Per-assessment request cap reached', attempts };
+      calls += 1;
+      const started = Date.now();
+      try {
+        res = await openrouterChat(request([{ role: 'user', content }]), { fetchImpl, maxAttempts: 1, timeoutMs: config.visionTimeoutMs });
+        attempts.push({ model, ok: true, ms: Date.now() - started, response_model: res.model ?? null, cost: res.usage?.cost ?? null });
+      } catch (e) {
+        const err = e instanceof OpenRouterError ? e : new OpenRouterError('Unexpected error', 0, 'unknown');
+        attempts.push({ model, ok: false, status: err.status || null, kind: err.kind, ms: Date.now() - started, message: err.message.slice(0, 160) });
+        lastFailure = { code: err.kind, reason: `${model}: ${err.kind}${err.status ? ` (${err.status})` : ''}` };
+        if (['auth', 'payment', 'invalid_request', 'too_large', 'unknown'].includes(err.kind)) {
+          return { ok: false, code: err.kind, reason: `Request rejected (${err.kind}${err.status ? ` ${err.status}` : ''}); no fallback for this error`, attempts };
+        }
+        const retrySame = attempt === 0 && ['unavailable', 'timeout', 'network'].includes(err.kind) && err.status !== 404 && !/no endpoints/i.test(err.message);
+        if (!retrySame) break; // 429 / model gone → next model
+        await new Promise((r) => setTimeout(r, backoffMs));
+      }
+    }
+    if (!res) continue; // fall back to the next model
+
+    // --- parse + validate (one repair attempt) ---
+    const first = extractContent(res);
+    if (first.filtered) return { ok: false, code: 'declined', reason: 'Model declined to assess this report', attempts };
+    let parsed = validate(first.text);
+    if (!parsed.ok && calls < config.visionMaxHttpCalls) {
+      calls += 1;
+      const started = Date.now();
+      try {
+        const repair = await openrouterChat(request([{ role: 'user', content: buildRepairPrompt(first.text, parsed.issues) }]), { fetchImpl, maxAttempts: 1, timeoutMs: config.visionTimeoutMs });
+        attempts.push({ model, ok: true, repair: true, ms: Date.now() - started, response_model: repair.model ?? null });
+        parsed = validate(extractContent(repair).text);
+        if (parsed.ok) res = repair;
+      } catch (e) {
+        attempts.push({ model, ok: false, repair: true, kind: e.kind ?? 'unknown', status: e.status ?? null });
+      }
+    }
+    if (!parsed.ok) {
+      return { ok: false, code: 'invalid_output', reason: `Model output failed validation: ${parsed.issues.slice(0, 3).join('; ')}`, attempts };
+    }
+    return { ok: true, output: parsed.data, model, responseModel: res.model ?? null, attempts };
+  }
+  return { ok: false, ...lastFailure, attempts };
+}
+
+function extractContent(res) {
+  const choice = res.choices?.[0] ?? {};
+  const c = choice.message?.content;
+  const text = Array.isArray(c) ? c.map((p) => p.text ?? '').join('') : String(c ?? '');
+  return { text, filtered: choice.finish_reason === 'content_filter' };
+}
+
+/** Parse the first JSON object in the reply (tolerates code fences / leading text) and validate with zod. */
+export function validate(text) {
+  const t = String(text ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
+  const start = t.indexOf('{');
+  const end = t.lastIndexOf('}');
+  if (start < 0 || end <= start) return { ok: false, issues: ['reply contains no JSON object'] };
+  let obj;
+  try { obj = JSON.parse(t.slice(start, end + 1)); } catch { return { ok: false, issues: ['reply is not valid JSON'] }; }
+  const r = ModelAssessmentSchema.safeParse(obj);
+  if (!r.success) return { ok: false, issues: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
+  return { ok: true, data: r.data };
+}

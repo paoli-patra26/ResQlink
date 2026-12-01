@@ -27,13 +27,32 @@ export const config = {
   adoptionFormEntryListingId: process.env.ADOPTION_FORM_ENTRY_LISTING_ID ?? '',
   adoptionFormEntryAnimalName: process.env.ADOPTION_FORM_ENTRY_ANIMAL_NAME ?? '',
   adoptionFormEntryType: process.env.ADOPTION_FORM_ENTRY_TYPE ?? '',
-  // GenAI provider: 'auto' (default: OpenRouter if its key is set, else Anthropic if its key is set),
-  // 'openrouter', 'anthropic' or 'none' (rule-based fallback only).
+  // Assessment provider: 'auto' (default: OpenRouter FREE vision models if OPENROUTER_API_KEY is set,
+  // else Anthropic if ANTHROPIC_API_KEY is set), 'openrouter', 'anthropic' or 'none'.
   aiProviderSetting: (process.env.AI_PROVIDER || 'auto').toLowerCase(),
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
   anthropicModel: process.env.ANTHROPIC_MODEL || 'claude-opus-5-5',
   openrouterApiKey: process.env.OPENROUTER_API_KEY ?? '',
-  openrouterModel: process.env.OPENROUTER_MODEL || 'anthropic/claude-opus-5.5',
+  // Multimodal assessment: FREE models only, tried in this order (primary → fallback 1 → fallback 2).
+  visionModels: [
+    process.env.OPENROUTER_VISION_MODEL || 'google/gemma-4-26b-a4b-it:free',
+    process.env.OPENROUTER_FALLBACK_MODEL || 'google/gemma-4-31b-it:free',
+    process.env.OPENROUTER_SECONDARY_FALLBACK_MODEL || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  ].map((m) => m.trim()).filter(Boolean),
+  // Models known to accept response_format (from the OpenRouter catalogue); others get prompt-only JSON.
+  visionJsonModeModels: list(process.env.OPENROUTER_JSON_MODE_MODELS, 'google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free'),
+  // Free endpoints may log/use prompts; 'deny' would usually leave no free endpoint. Disclosed to reporters.
+  visionDataCollection: process.env.OPENROUTER_VISION_DATA_COLLECTION === 'deny' ? 'deny' : 'allow',
+  visionTimeoutMs: Number(process.env.AI_VISION_TIMEOUT_MS || 90000),
+  visionMaxImages: Number(process.env.AI_MAX_IMAGES || 3),
+  visionMaxImageBytes: Number(process.env.AI_MAX_IMAGE_BYTES || 4_500_000),
+  visionMaxHttpCalls: Number(process.env.AI_MAX_CALLS_PER_ASSESSMENT || 5),
+  visionMinIntervalMs: Number(process.env.AI_MIN_INTERVAL_MS || 4000),
+  // Photos go to the AI unless the reporter declined (opt_out) / only if they agreed (opt_in).
+  aiPhotoConsentMode: process.env.AI_PHOTO_CONSENT_MODE === 'opt_in' ? 'opt_in' : 'opt_out',
+  // Optional LLM for the MCP coordination step via OpenRouter. Empty = no OpenRouter LLM coordination
+  // (Anthropic if configured, otherwise deterministic coordination from the validated assessment).
+  openrouterModel: process.env.OPENROUTER_MODEL || '',
   openrouterBaseUrl: (process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, ''),
   // Optional OpenRouter app attribution headers (public values, not secrets).
   openrouterAppTitle: process.env.OPENROUTER_APP_TITLE || 'ResQLink',
@@ -46,9 +65,12 @@ export const config = {
   mcpApiKey: process.env.MCP_API_KEY ?? '', // only used by the stdio entrypoint
 };
 
+/** True for OpenRouter free variants only. Paid models are never used for the vision assessment. */
+export const isFreeModel = (id) => typeof id === 'string' && id.endsWith(':free');
+
 /**
- * The AI provider actually in use, or null when none is configured.
- * An explicitly chosen provider without its key also resolves to null (fallback runs).
+ * Provider for the multimodal ASSESSMENT, or null when none is configured.
+ * An explicitly chosen provider without its key resolves to null.
  */
 export function resolveAiProvider(c = config) {
   const want = c.aiProviderSetting;
@@ -60,7 +82,20 @@ export function resolveAiProvider(c = config) {
   return null;
 }
 
+/**
+ * LLM used for the MCP COORDINATION step: 'anthropic' (existing agent), 'openrouter' only when
+ * OPENROUTER_MODEL is set explicitly, or null = deterministic coordination via the same MCP tools.
+ */
+export function resolveCoordinationProvider(c = config) {
+  if (c.aiProviderSetting === 'none') return null;
+  if (c.aiProviderSetting !== 'openrouter' && c.anthropicApiKey) return 'anthropic';
+  if (c.aiProviderSetting !== 'anthropic' && c.openrouterApiKey && c.openrouterModel) return 'openrouter';
+  return null;
+}
+
 export function assertServerConfig() {
+  const paid = config.visionModels.filter((m) => !isFreeModel(m));
+  if (paid.length) throw new Error(`Vision models must be OpenRouter ":free" variants. Not allowed: ${paid.join(', ')}`);
   if (!['auto', 'openrouter', 'anthropic', 'none'].includes(config.aiProviderSetting)) {
     throw new Error(`AI_PROVIDER must be auto, openrouter, anthropic or none (got "${config.aiProviderSetting}")`);
   }

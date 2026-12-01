@@ -5,6 +5,8 @@ import { badRequest, conflict, forbidden, must, notFound } from '../lib/errors.j
 import { isAdmin, isAgent, isOperator, requireOperator, requireUser } from '../lib/actor.js';
 import { coordsRefinement, lat, lng, optText, pageQuery, parse, precision, range, text, uuid } from '../lib/validate.js';
 import { signedUrlsForMedia } from './uploads.js';
+import { ReportedSymptomsSchema } from '../lib/symptoms.js';
+import { ASSESSMENT_COLUMNS, presentAssessment } from '../agent/vision/view.js';
 import { localityKey, verifiedLocalityIndex } from './localities.js';
 import {
   CATEGORIES, CATEGORY_LABELS, SUBTYPES, SUBTYPE_LABELS, categoryInput, categoryLabel, resolveCategory, subtypeLabel,
@@ -21,7 +23,8 @@ const COLS = `id, external_key, title, category, incident_subtype, sub_category,
   incident_date_precision, reported_at, reporter_id, reporter_type, medical_attention_required,
   additional_information, rescue_status, completeness_status, missing_information, verification_status,
   verified_at, assigned_rescuer_id, assigned_facility_id, potential_duplicate_of, flag_for_review,
-  review_notes, source_name, source_message_refs, image_reference, created_at, updated_at`;
+  review_notes, source_name, source_message_refs, image_reference, reported_symptoms, someone_helping, ai_photo_consent,
+  created_at, updated_at`;
 
 // ---------------------------------------------------------------------------
 // Shaping: what each audience may see
@@ -100,6 +103,10 @@ export function toPublicIncident(i, viewer, localities = null) {
     verification_status: i.verification_status,
     completeness_status: i.completeness_status,
     missing_information: i.missing_information ?? [],
+    approximate_age: i.age_group ?? null,
+    reported_condition: i.injury_or_condition ?? null,
+    reported_symptoms: i.reported_symptoms ?? {},
+    someone_helping: i.someone_helping ?? null,
     is_active: ACTIVE_STATUSES.includes(i.rescue_status),
     is_own_report: !!own,
     created_at: i.created_at,
@@ -165,6 +172,13 @@ export const createIncidentSchema = z
     incident_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional().nullable(),
     reporter_type: z.enum(['Community member', 'Rescuer', 'Organisation', 'Other']).default('Community member'),
     additional_information: optText(3000),
+    // Optional observations. Never required; "unsure" is always allowed. Reporters must not approach the animal to answer.
+    approximate_age: optText(60),
+    reported_condition: optText(500),
+    reported_symptoms: ReportedSymptomsSchema.default({}),
+    someone_helping: z.enum(['yes', 'no', 'unsure']).optional().nullable(),
+    // Reporter's answer to the AI photo disclosure (GET /api/meta → ai_photo_disclosure).
+    ai_photo_consent: z.boolean().optional().nullable(),
     media_ids: z.array(uuid).max(5).default([]),
   })
   .superRefine(coordsRefinement);
@@ -202,6 +216,11 @@ export async function createIncident(actor, input) {
     reporter_id: actor.userId,
     reporter_type: v.reporter_type,
     additional_information: v.additional_information ?? null,
+    age_group: v.approximate_age ?? null,
+    injury_or_condition: v.reported_condition ?? null,
+    reported_symptoms: v.reported_symptoms,
+    someone_helping: v.someone_helping ?? null,
+    ai_photo_consent: v.ai_photo_consent ?? null,
     rescue_status: 'Reported',
     verification_status: 'Unverified',
     source_name: actor.channel === 'mcp' ? 'ResQLink MCP' : 'ResQLink app',
@@ -319,13 +338,13 @@ export async function getIncident(actor, id) {
     const [{ data: history }, { data: ai }, { data: media }] = await Promise.all([
       db().from('incident_status_history').select('field, from_value, to_value, note, channel, created_at')
         .eq('incident_id', id).order('created_at'),
-      db().from('ai_assessments').select('id, status, model, urgency_level, urgency_reason, confidence, requires_human_review, recommended_help_types, missing_information, follow_up_question, output, created_at')
+      db().from('ai_assessments').select(ASSESSMENT_COLUMNS)
         .eq('incident_id', id).order('created_at', { ascending: false }).limit(1),
       db().from('incident_media').select('id, storage_bucket, storage_path, media_type, mime_type, contains_pii, contains_sensitive_content')
         .eq('incident_id', id),
     ]);
     out.status_history = history ?? [];
-    out.ai_assessment = ai?.[0] ? { ...ai[0], label: 'AI-generated, provisional — not a veterinary diagnosis' } : null;
+    out.ai_assessment = presentAssessment(ai?.[0], row, { operatorView: isOperator(actor) });
     out.media = await signedUrlsForMedia(media ?? []);
   }
   if (isOperator(actor)) {
@@ -336,6 +355,15 @@ export async function getIncident(actor, id) {
     out.assignments = (assignments ?? []).map((a) => ({ ...a, rescuer_name: a.rescuers?.name, rescuers: undefined }));
   }
   return out;
+}
+
+/** Assessment history (operators): newest first. Never triggers a new assessment. */
+export async function listAssessments(actor, id) {
+  requireOperator(actor);
+  const row = await getIncidentRow(id);
+  const data = must(await db().from('ai_assessments').select(ASSESSMENT_COLUMNS).eq('incident_id', id)
+    .order('created_at', { ascending: false }).limit(20), 'Could not load assessments');
+  return { data: data.map((a) => presentAssessment(a, row, { operatorView: true })) };
 }
 
 /**

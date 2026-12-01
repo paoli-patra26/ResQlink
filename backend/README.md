@@ -67,6 +67,9 @@ npm run demo:workflow -- --reporter user@x.com --rescuer r1@x.com --rescuer2 r2@
 Tools: `create_incident, get_incident, find_nearby_rescuers, find_available_volunteers, find_nearby_vets, notify_eligible_rescuers, accept_rescue_assignment, update_incident_status, verify_incident, find_adoption_listings, find_community_support`.
 Each tool runs as the key's owner, with that owner's current role.
 
+## AI assessment
+OpenRouter **free** vision models assess photo + report, produce a validated triage and a rescuer summary, then the existing MCP agent coordinates. See `../docs/AI_ASSESSMENT.md`. Real test: `npm run vision:smoke -- --incident inc_011 --each-model`.
+
 ## Incident locations (Layer 1)
 - Categories: `medical_attention`, `suspected_cruelty`, `abandonment_lost_found` (+ optional `incident_subtype` abandonment/lost/found). Old labels are still accepted as input.
 - The API returns `map_position` / `location_display` (exact / approximate / unlocated) for every incident. Nothing is ever written back to the incident.

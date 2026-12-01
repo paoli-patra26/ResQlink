@@ -33,6 +33,8 @@ The **Agent** is the AI coordination agent's own identity. It has no user accoun
 | Adoption listings: create / edit | ❌ | ❌ | ❌ | ✅ (MFA) | ❌ |
 | Facilities: create / edit | ❌ | ❌ | ❌ | ✅ (MFA) | ❌ |
 | Audit logs | ❌ | ❌ | ❌ | ✅ (MFA) | ❌ |
+| Re-run the AI assessment (only if failed/skipped or the report changed) | ❌ | ❌ | ❌ | ✅ (MFA) | ❌ |
+| View AI assessment history and coordination log | ❌ | ❌ | ✅ | ✅ | – |
 | Create MCP API key | ❌ | ❌ | ✅ | ✅ | – |
 | MCP tools | – | as user | as verified rescuer | as admin | AGENT_TOOLS subset |
 

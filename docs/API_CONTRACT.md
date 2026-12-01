@@ -154,7 +154,14 @@ Operators also get `assignments: [{ id, rescuer_id, rescuer_name, status, distan
   "additional_information": null, "media_ids": ["uuid-from-/api/uploads"] }
 ```
 Required: `category`, `description` (≥5 chars). Everything else optional — **do not block urgent reports on optional fields**. If the user picks a point on the map, send lat/lng with `location_precision: "Exact"` (or `"Approximate"` if they say it's rough). `location_is_sensitive: true` (e.g. reporter's home) → public sees ~1 km rounded location.
-→ `201` incident object + `"ai_assessment_status": "pending"`. The AI agent runs in the background; the incident is saved regardless.
+Optional observation fields (never required; `unsure` is always fine; show `GET /api/meta → reporter_safety_note` and `ai_photo_disclosure` on the form):
+```json
+{ "approximate_age": "adult", "reported_condition": "Back leg looks injured", "someone_helping": "no", "ai_photo_consent": true,
+  "reported_symptoms": { "visible_bleeding": "yes", "difficulty_walking": "unsure" } }
+```
+`reported_symptoms` keys: `visible_bleeding, visible_wounds, difficulty_breathing, difficulty_walking, unusual_weakness, possible_fracture, trapped, unresponsive, signs_of_distress, environmental_danger`, each `yes|no|unsure`.
+
+→ `201` incident object + `"ai_assessment_status": "pending" | "already_queued" | "not_queued"`, `"ai_assessment_id"`. The incident is saved first; the AI assessment runs in the background (see `docs/AI_ASSESSMENT.md`).
 
 ### `POST /api/incidents/:id/information` (auth: reporter or operator)
 Appends follow-up info; never overwrites the original description. Body (any of): `additional_information, latitude+longitude, location_text, area_locality, animal_count, medical_attention_required`. → 200 incident.
@@ -171,8 +178,26 @@ Assigned rescuer: `Attending`, `In progress`, `Rescued`. Any verified rescuer: `
 ```
 → 200 incident.
 
-### `POST /api/incidents/:id/assessment` (reporter or operator) — re-run the AI agent
-→ 200 stored assessment row (synchronous; can take ~10–40 s). Rate limited 20/hour.
+### `POST /api/incidents/:id/assessment` (**admin + MFA**) — re-run the AI assessment
+→ 200 `{ "status": "pending", "assessment_id" }` or `{ "status": "already_queued" }`; **409** when the last assessment completed for unchanged inputs (no model call). Asynchronous; poll `GET /api/incidents/:id`. Rate limited.
+
+### `GET /api/incidents/:id/assessments` (verified rescuer / admin) — assessment history, newest first
+Each item has the same shape as `ai_assessment` below, plus `coordination`, `attempts` and `skipped_media`.
+
+### `ai_assessment` (in `GET /api/incidents/:id`, for the reporter and operators)
+```json
+{ "id": "uuid", "assessment_status": "pending|processing|completed|failed|skipped", "label": "AI-generated, provisional — not a veterinary diagnosis and not admin-verified",
+  "model_used": "google/gemma-4-26b-a4b-it:free", "assessment_mode": "image_and_text", "images_analysed": 1, "assessed_at": "…",
+  "rescuer_summary": "A dog has been reported in Begur. … AI-generated triage summary, not a veterinary diagnosis. …",
+  "severity": "critical|high|medium|low|unclear", "urgency": "immediate|urgent|routine|uncertain", "medical_attention": "yes|no|unsure",
+  "confidence": 0.7, "requires_human_review": true,
+  "reporter_provided": { "description": "…", "reported_symptoms": { "visible_bleeding": "yes", "trapped": null }, "someone_helping": "no", … },
+  "ai_image_observations": [ { "observation": "…", "basis": "clearly_visible|apparent|unclear", "image_index": 1 } ],
+  "ai_conclusions": { "evidence_comparison": [], "evidence_conflicts": [], "unknown_information": [], "urgency_reason": "…", "recommended_assistance": [], "missing_information": [], "safety_adjustments": [] },
+  "admin_confirmed": { "verification_status": "Unverified", "verified_at": null, "rescue_status": "Reported" },
+  "can_retry": false, "failure_reason": null }
+```
+Operators also get `coordination { status, summary, tool_calls }`, `attempts` and `skipped_media`. Render the four sections separately: AI fields are **never** admin-verified facts.
 
 ### `GET /api/incidents/:id/nearby?skills=medical_rescue` (verified rescuer / admin)
 ```json

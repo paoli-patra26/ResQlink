@@ -7,12 +7,12 @@ process.env.SUPABASE_ANON_KEY ||= 'test';
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test';
 
 const { config, resolveAiProvider } = await import('../src/config.js');
-const { assessViaOpenRouter, coordinateViaOpenRouter, strictJsonSchema, OpenRouterError, openrouterChat } = await import('../src/agent/openrouter.js');
-const { AssessmentSchema } = await import('../src/agent/assessment.js');
+const { coordinateViaOpenRouter, OpenRouterError, openrouterChat, classifyStatus } = await import('../src/agent/openrouter.js');
+const { resolveCoordinationProvider } = await import('../src/config.js');
 
 // Test-only values (never a real key); restored by nothing because each test file runs in its own process.
 config.openrouterApiKey = 'test-openrouter-key';
-config.openrouterModel = 'anthropic/claude-opus-5.5';
+config.openrouterModel = 'test/coordination-model';
 config.openrouterBaseUrl = 'https://openrouter.test/api/v1';
 config.agentMaxToolCalls = 8;
 config.agentAutoNotify = true;
@@ -55,53 +55,23 @@ test('provider resolution: auto prefers OpenRouter, explicit choice needs its ke
   assert.equal(resolveAiProvider({ ...base, aiProviderSetting: 'none', openrouterApiKey: 'o' }), null);
 });
 
-test('strict schema: no $schema / numeric bounds, all fields required, no extra properties', () => {
-  const s = strictJsonSchema(AssessmentSchema);
-  const text = JSON.stringify(s);
-  assert.ok(!text.includes('"$schema"') && !text.includes('"minimum"') && !text.includes('"maximum"'));
-  assert.equal(s.additionalProperties, false);
-  assert.deepEqual([...s.required].sort(), Object.keys(s.properties).sort());
+test('coordination provider: Anthropic if configured; OpenRouter only with an explicit OPENROUTER_MODEL; else deterministic', () => {
+  const base = { aiProviderSetting: 'auto', openrouterApiKey: 'o', anthropicApiKey: '', openrouterModel: '' };
+  assert.equal(resolveCoordinationProvider(base), null, 'no silent paid coordination model');
+  assert.equal(resolveCoordinationProvider({ ...base, openrouterModel: 'some/model' }), 'openrouter');
+  assert.equal(resolveCoordinationProvider({ ...base, anthropicApiKey: 'a' }), 'anthropic');
+  assert.equal(resolveCoordinationProvider({ ...base, aiProviderSetting: 'none', anthropicApiKey: 'a' }), null);
 });
 
-test('assessment: request shape (server key, structured output, routing guards, no reporter identity) and validated result', async () => {
-  const f = fakeFetch(reply({ content: JSON.stringify(VALID) }));
-  const r = await assessViaOpenRouter(INC, null, { fetchImpl: f });
-  assert.equal(r.ok, true);
-  assert.equal(r.assessment.urgency_level, 'high');
-  assert.equal(r.model, 'anthropic/claude-opus-5.5');
-  const { url, init, body } = f.calls[0];
-  assert.equal(url, 'https://openrouter.test/api/v1/chat/completions');
-  assert.equal(init.headers.Authorization, 'Bearer test-openrouter-key');
-  assert.equal(body.model, 'anthropic/claude-opus-5.5');
-  assert.equal(body.response_format.type, 'json_schema');
-  assert.equal(body.response_format.json_schema.strict, true);
-  assert.deepEqual(body.provider, { require_parameters: true, data_collection: 'deny' });
-  assert.ok(!init.body.includes('secret-reporter-uuid'), 'reporter id must not be sent to the model');
-});
-
-test('assessment: fenced JSON accepted; invalid or out-of-range output rejected (fallback runs)', async () => {
-  const fenced = await assessViaOpenRouter(INC, null, { fetchImpl: fakeFetch(reply({ content: '```json\n' + JSON.stringify(VALID) + '\n```' })) });
-  assert.equal(fenced.ok, true);
-  const notJson = await assessViaOpenRouter(INC, null, { fetchImpl: fakeFetch(reply({ content: 'I think it is urgent' })) });
-  assert.equal(notJson.ok, false);
-  const bad = await assessViaOpenRouter(INC, null, { fetchImpl: fakeFetch(reply({ content: JSON.stringify({ ...VALID, confidence: 7 }) })) });
-  assert.deepEqual(bad, { ok: false, reason: 'Model output failed validation' });
-  const filtered = await assessViaOpenRouter(INC, null, { fetchImpl: fakeFetch(reply({ content: null }, 'content_filter')) });
-  assert.equal(filtered.reason, 'Model declined to assess this report');
-});
-
-test('assessment: image sent as data URL; 401 not retried; 503 retried', async () => {
-  const f = fakeFetch(reply({ content: JSON.stringify(VALID) }));
-  await assessViaOpenRouter(INC, { mime: 'image/png', data: 'AAAA' }, { fetchImpl: f });
-  assert.equal(f.calls[0].body.messages[1].content[1].image_url.url, 'data:image/png;base64,AAAA');
-
-  const auth = fakeFetch({ status: 401, body: { error: { code: 401, message: 'No auth credentials found' } } });
-  const r401 = await assessViaOpenRouter(INC, null, { fetchImpl: auth });
-  assert.deepEqual([r401.ok, r401.reason, auth.calls.length], [false, 'AI provider error (401)', 1]);
-
-  const flaky = fakeFetch({ status: 503, body: { error: { code: 503, message: 'busy' } } }, reply({ content: JSON.stringify(VALID) }));
-  const r = await assessViaOpenRouter(INC, null, { fetchImpl: flaky });
-  assert.deepEqual([r.ok, flaky.calls.length], [true, 2]);
+test('error classification drives fallback decisions', () => {
+  assert.equal(classifyStatus(429), 'rate_limited');
+  assert.equal(classifyStatus(503), 'unavailable');
+  assert.equal(classifyStatus(404), 'unavailable');
+  assert.equal(classifyStatus(400, 'No endpoints found matching your data policy'), 'unavailable');
+  assert.equal(classifyStatus(400), 'invalid_request');
+  assert.equal(classifyStatus(401), 'auth');
+  assert.equal(classifyStatus(402), 'payment');
+  assert.equal(classifyStatus(413), 'too_large');
 });
 
 test('client refuses to call without a key', async () => {

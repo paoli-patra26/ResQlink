@@ -1,0 +1,72 @@
+import { SYMPTOM_KEYS } from '../../lib/symptoms.js';
+
+export const ASSESSMENT_COLUMNS = 'id, status, provider, model, severity, urgency, urgency_level, medical_attention, urgency_reason, confidence, requires_human_review, recommended_help_types, missing_information, rescuer_summary, assessment_mode, images_analysed, output, error, coordination_status, coordination_summary, tool_calls, started_at, completed_at, created_at, updated_at';
+
+const STATUS = { succeeded: 'completed' }; // legacy value
+
+/**
+ * API shape of one assessment for the incident detail / admin views.
+ * Sections keep provenance visible:
+ *   reporter_provided    → what the reporter submitted (original report, unchanged)
+ *   ai_image_observations→ what the model says it sees in the photo(s)
+ *   ai_conclusions       → AI-generated triage (provisional)
+ *   admin_confirmed      → only human decisions (verification / rescue status) — never AI
+ * operatorView adds coordination details and attempt diagnostics.
+ */
+export function presentAssessment(row, inc, { operatorView = false } = {}) {
+  if (!row) return null;
+  const o = row.output ?? {};
+  const status = STATUS[row.status] ?? row.status;
+  const out = {
+    id: row.id,
+    assessment_status: status,
+    label: 'AI-generated, provisional — not a veterinary diagnosis and not admin-verified',
+    model_used: row.model ?? null,
+    provider: row.provider ?? null,
+    assessment_mode: row.assessment_mode ?? o.assessment_mode ?? null,
+    images_analysed: row.images_analysed ?? o.images_analysed ?? 0,
+    assessed_at: row.completed_at ?? row.created_at,
+    created_at: row.created_at,
+    rescuer_summary: row.rescuer_summary ?? o.incident_summary ?? null,
+    severity: row.severity ?? o.severity ?? null,
+    urgency: row.urgency ?? o.urgency_level ?? null,
+    medical_attention: row.medical_attention ?? o.medical_attention ?? null,
+    confidence: row.confidence == null ? null : Number(row.confidence),
+    requires_human_review: row.requires_human_review ?? true,
+    reporter_provided: {
+      description: inc.description ?? null,
+      animal_type: inc.species ?? inc.animal_type ?? null,
+      animal_count: inc.animal_count ?? null,
+      approximate_age: inc.age_group ?? inc.approximate_age ?? null,
+      reported_condition: inc.injury_or_condition ?? null,
+      medical_attention_required: inc.medical_attention_required ?? null,
+      reported_symptoms: Object.fromEntries(SYMPTOM_KEYS.map((k) => [k, inc.reported_symptoms?.[k] ?? null])),
+      someone_helping: inc.someone_helping ?? null,
+    },
+    ai_image_observations: o.image_observations ?? [],
+    ai_conclusions: {
+      animal_type: o.animal_type ?? null,
+      animal_count: o.animal_count ?? null,
+      evidence_comparison: o.evidence_comparison ?? [],
+      evidence_conflicts: o.evidence_conflicts ?? [],
+      unknown_information: o.unknown_information ?? [],
+      urgency_reason: row.urgency_reason ?? o.urgency_reason ?? null,
+      recommended_assistance: row.recommended_help_types ?? o.recommended_assistance ?? [],
+      missing_information: row.missing_information ?? o.missing_information ?? [],
+      safety_adjustments: o.safety_adjustments ?? [],
+    },
+    admin_confirmed: {
+      verification_status: inc.verification_status ?? null,
+      verified_at: inc.verified_at ?? null,
+      rescue_status: inc.rescue_status ?? null,
+    },
+    can_retry: ['failed', 'skipped'].includes(status),
+  };
+  if (status === 'failed' || status === 'skipped') out.failure_reason = row.error ?? null;
+  if (operatorView) {
+    out.coordination = { status: row.coordination_status ?? null, summary: row.coordination_summary ?? null, tool_calls: row.tool_calls ?? [] };
+    out.attempts = (o.attempts ?? row.attempts ?? []).map((a) => ({ model: a.model, ok: a.ok, kind: a.kind ?? null, status: a.status ?? null, repair: !!a.repair }));
+    out.skipped_media = o.skipped_media ?? [];
+  }
+  return out;
+}

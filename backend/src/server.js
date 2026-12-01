@@ -1,13 +1,20 @@
-import { assertServerConfig, config, resolveAiProvider } from './config.js';
+import { assertServerConfig, config, resolveAiProvider, resolveCoordinationProvider } from './config.js';
 import { createApp } from './app.js';
+import { recoverAssessments } from './agent/workflow.js';
 
 assertServerConfig();
-const aiProvider = resolveAiProvider();
-if (aiProvider) console.log(`[startup] AI provider: ${aiProvider} (model: ${aiProvider === 'openrouter' ? config.openrouterModel : config.anthropicModel})`);
-else console.warn('[startup] No AI provider configured (OPENROUTER_API_KEY / ANTHROPIC_API_KEY, AI_PROVIDER=' + config.aiProviderSetting + '): incidents will use the labelled rule-based fallback instead of AI assessment.');
+const assessment = resolveAiProvider();
+const coordination = resolveCoordinationProvider();
+if (assessment === 'openrouter') console.log(`[startup] AI assessment: OpenRouter free vision models (in order): ${config.visionModels.join(' → ')}`);
+else if (assessment === 'anthropic') console.log(`[startup] AI assessment: Anthropic (${config.anthropicModel})`);
+else console.warn(`[startup] No AI assessment provider configured (OPENROUTER_API_KEY / ANTHROPIC_API_KEY, AI_PROVIDER=${config.aiProviderSetting}): assessments are recorded as skipped and no automatic coordination runs.`);
+console.log(`[startup] MCP coordination: ${coordination ? `${coordination} LLM${coordination === 'openrouter' ? ` (${config.openrouterModel})` : ''}` : 'deterministic (validated assessment → MCP tools)'}`);
 if (!config.adoptionFormUrl) console.warn('[startup] ADOPTION_FORM_URL not set: adoption listings will have no application link.');
 if (!config.requireAdminMfa) console.warn('[startup] REQUIRE_ADMIN_MFA=false: admin routes accept single-factor sessions. Do not use in production.');
 
 createApp().listen(config.port, () => {
   console.log(`ResQLink API on http://localhost:${config.port}/api  |  MCP on http://localhost:${config.port}/mcp`);
+  recoverAssessments()
+    .then((n) => { if (n) console.log(`[startup] re-queued ${n} pending AI assessment(s)`); })
+    .catch((e) => console.error('[startup] assessment recovery failed:', e.message));
 });

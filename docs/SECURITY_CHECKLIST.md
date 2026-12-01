@@ -50,6 +50,13 @@ Status as of 2026-12-01 (backend branch). ✅ = implemented and tested · 🟡 =
 - ✅ Tool inputs are validated with zod. Errors come back in a structured form. Denials and tool calls are audited.
 - 🟡 Keys owned by admins don't need MFA per call (MFA is enforced when the key is created through the API).
 
+## AI assessment (see docs/AI_ASSESSMENT.md)
+- ✅ Only OpenRouter `:free` vision models are used; paid IDs are refused at startup and never called. Coordination via an OpenRouter LLM is off unless `OPENROUTER_MODEL` is set explicitly.
+- 🟡 Photos and report text go to OpenRouter free endpoints, which may log or train on them. The disclosure is in `GET /api/meta → ai_photo_disclosure`, **and the report form must show it** (frontend). Reporter identity, contacts, street address and coordinates are never sent.
+- ✅ Photos are read from the private bucket on the server (base64). Nothing is made public. Photos flagged as containing personal data are excluded.
+- ✅ Model output is validated before it's saved. Coordination runs only on a validated, saved assessment. The AI cannot verify, accept or change statuses.
+- ✅ Opening an incident never calls the model. Re-runs are admin-only with MFA and cached by input hash. A DB unique index prevents duplicate concurrent runs.
+
 ## Secrets
 - ✅ `.env` is git-ignored; `.env.example` holds placeholders only.
 - ✅ AI keys (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`) are read only by the backend. They go out only in the Authorization header to the provider and are never logged or returned. There are none in `incident-map/` (any `VITE_` variable ends up in the browser).

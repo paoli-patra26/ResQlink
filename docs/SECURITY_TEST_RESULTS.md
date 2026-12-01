@@ -94,3 +94,33 @@ All of these pass:
 - Live: OpenRouter's unauthenticated response (`{"error":{"message","code":401}}`) matches the client's error handling.
 
 **Not yet tested:** a real OpenRouter call with a key, which is pending the key in `backend/.env`.
+
+## 2026-12-01: Multimodal AI assessment (mocked)
+`npm test` passes **55/55**. `test/vision.test.js` has 31 tests; no network and no real key.
+- **Request:** one user message with text first, then every image as a data URL. Free model; JSON mode only where it's supported. No reporter ID or street address in the request.
+- **Fallback:**
+  - 503 ×2 → fallback 1;
+  - 429 → next model with no retry;
+  - timeout → one retry, then the next model;
+  - all models down → failed, within the call cap;
+  - 400/401/402/413 → no fallback;
+  - paid IDs are refused.
+- **Validation:** invalid JSON gets one repair; a schema failure after the repair → failed. Code fences are tolerated, and missing fields and wrong enums are rejected.
+- **Safety rules:**
+  - unconfirmed bleeding isn't downgraded, and the summary says it isn't absent;
+  - a poor photo → unclear/uncertain;
+  - no image → text-only with observations removed;
+  - contradictory inputs → human review;
+  - the reporter's answers override the model's.
+- **Lifecycle:**
+  - a completed row has the correct incident ID and coordination runs after it;
+  - a failure skips coordination and leaves the incident untouched;
+  - a DB save failure → failed with no coordination;
+  - a duplicate trigger → no second row or call;
+  - an admin-only, MFA-protected retry is cached when inputs are unchanged;
+  - with no provider → skipped;
+  - low/routine → no notification;
+  - no coordinates → no proximity search.
+- **API view:** reporter, AI-observation, AI-conclusion and admin-confirmed sections are separate, and coordination details are for operators only.
+
+**Not yet run:** real OpenRouter calls with images (needs `OPENROUTER_API_KEY`) and the live DB flow (needs migration 0009 applied).
