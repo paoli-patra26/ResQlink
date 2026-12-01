@@ -139,6 +139,7 @@ export default function ReportCasePage() {
           </div>
           <aside className="space-y-4">
             <AssignmentCard i={i} onOpenAssignment={() => setTab('volunteers')} />
+            <ReporterContact contact={i.reporterContact} />
             <StatusControl i={i} />
             <Suspense fallback={<Skeleton className="h-56 w-full" />}>
               <MiniMap lat={i.location.lat} lng={i.location.lng} approximate={i.location.approximate} severity={i.severity} />
@@ -717,5 +718,26 @@ function AssignmentCard({ i, onOpenAssignment }: { i: Incident; onOpenAssignment
         </p>
       )}
     </Card>
+  );
+}
+
+function ReporterContact({ contact }: { contact?: Incident['reporterContact'] }) {
+  if (!contact) return null;
+  return (
+    <div className="rounded-xl border-2 border-ink/20 bg-bg p-3 text-sm">
+      <p className="label-caps text-ink-muted">Reporter</p>
+      {contact.name && <p className="mt-1 font-bold">{contact.name}</p>}
+      {contact.phone && (
+        <a className="mt-1 block font-semibold underline" href={`tel:${contact.phone.replace(/[^+\d]/g, '')}`}>
+          {contact.phone}
+        </a>
+      )}
+      {contact.whatsapp && contact.whatsapp !== contact.phone && <p className="mt-1">WhatsApp: {contact.whatsapp}</p>}
+      {contact.email && (
+        <a className="mt-1 block break-all underline" href={`mailto:${contact.email}`}>
+          {contact.email}
+        </a>
+      )}
+    </div>
   );
 }

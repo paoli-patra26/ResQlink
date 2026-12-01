@@ -95,6 +95,7 @@ export interface Incident {
   severity?: Severity;
   reporterId?: string;
   assignedRescuer?: Person;
+  reporterContact?: { name?: string; phone?: string; whatsapp?: string; email?: string } | null;
   /**
    * Assignment workflow (ASSUMED). A case is only claimable by verified rescuers once an admin
    * (or the authorised assignment workflow) releases it. The backend must enforce this.

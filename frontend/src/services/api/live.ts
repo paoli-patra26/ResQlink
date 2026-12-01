@@ -112,8 +112,6 @@ export const liveIncidents = {
     const media_ids = await liveIncidents.uploadPhotos(d.photos);
     const [date, time] = (d.occurredAt ?? '').split('T');
     const loc = d.location;
-    // additional_information is PUBLIC in the API: never put the reporter's name or phone here.
-    // The report API has no contact fields yet (backend gap: reporter contact → private_contacts).
     const extra = d.extraInfo?.trim() ?? '';
     const body = {
       ...categoryTo(d.category),
@@ -132,6 +130,8 @@ export const liveIncidents = {
       reporter_type: 'Community member',
       additional_information: extra || null,
       media_ids,
+      reporter_name: d.contactName?.trim() || null,
+      reporter_phone: d.contactPhone?.trim() || null,
     };
     return incidentFrom(await http<ApiIncident>('/incidents', { method: 'POST', body, timeoutMs: 45000 }), viewer());
   },

@@ -1,3 +1,4 @@
+import type { Incident } from '@/types/domain';
 import { lazy, Suspense } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, Clock, Link2, MapPin, RefreshCw, ShieldCheck, Stethoscope } from 'lucide-react';
@@ -122,6 +123,7 @@ export default function CaseTrackPage() {
               </span>
             </p>
             <ApproxBadge approximate={i.location.approximate} />
+            {privileged && <ReporterContact contact={i.reporterContact} />}
             {!privileged && <p className="text-xs text-ink-muted">Exact location and landmarks are only visible to the reporter and verified rescuers.</p>}
             <p className="text-sm text-ink-muted">Reported {dateTime(i.reportedAt)}</p>
             {i.assignedRescuer && (
@@ -156,6 +158,27 @@ export default function CaseTrackPage() {
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+function ReporterContact({ contact }: { contact?: Incident['reporterContact'] }) {
+  if (!contact) return null;
+  return (
+    <div className="rounded-xl border-2 border-ink/20 bg-bg p-3 text-sm">
+      <p className="label-caps text-ink-muted">Reporter</p>
+      {contact.name && <p className="mt-1 font-bold">{contact.name}</p>}
+      {contact.phone && (
+        <a className="mt-1 block font-semibold underline" href={`tel:${contact.phone.replace(/[^+\d]/g, '')}`}>
+          {contact.phone}
+        </a>
+      )}
+      {contact.whatsapp && contact.whatsapp !== contact.phone && <p className="mt-1">WhatsApp: {contact.whatsapp}</p>}
+      {contact.email && (
+        <a className="mt-1 block break-all underline" href={`mailto:${contact.email}`}>
+          {contact.email}
+        </a>
+      )}
     </div>
   );
 }

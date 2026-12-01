@@ -131,6 +131,7 @@ export function incidentFrom(a: ApiIncident, viewerId?: string, viewerRescuerId?
     assignedRescuer: assigned,
     assignment: offeredTo ? { ...baseAssignment, offeredTo } : baseAssignment,
     masterCaseId: a.potential_duplicate_of ?? undefined,
+    reporterContact: a.reporter ?? null,
   };
 }
 

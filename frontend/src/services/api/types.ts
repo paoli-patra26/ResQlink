@@ -57,6 +57,7 @@ export interface ApiIncident {
   assigned_rescuer_id?: string | null;
   my_assignment_status?: string | null;
   potential_duplicate_of?: string | null;
+  reporter?: { name?: string; phone?: string; whatsapp?: string; email?: string } | null;
   // detail-only
   status_history?: { field: string; from_value: string | null; to_value: string; note: string | null; channel: string; created_at: string }[];
   ai_assessment?: ApiAssessment | null;

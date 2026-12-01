@@ -434,11 +434,6 @@ export default function ReportPage() {
                     <Textarea id="extraInfo" className="min-h-20" value={d.extraInfo} onChange={(e) => set('extraInfo', e.target.value)} placeholder="e.g. I can stay with the animal for 30 minutes" />
                   </Field>
                 </fieldset>
-                {authIsLiveUser() && (
-                  <p role="note" className="rounded-xl border-2 border-dashed border-ink/40 bg-butter/50 p-3 text-sm">
-                    Your name and phone stay on this device for now: the server can’t store reporter contact details yet, so rescuers will reach you through your ResQLink account.
-                  </p>
-                )}
                 <div className="rounded-2xl border-2 border-ink bg-bg p-4 md:p-5">
                   <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Your report</h2>
                   <dl className="mt-3 divide-y divide-line text-[15px]">
