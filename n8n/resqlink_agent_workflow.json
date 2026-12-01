@@ -1,0 +1,448 @@
+{
+  "name": "ResQLink — AI Rescue Triage & Human-Approved Dispatch (Prototype)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "resqlink-incident-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000001",
+      "name": "Webhook: Incident Saved",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 280],
+      "webhookId": "resqlink-incident-intake"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Incident ID: {{ $json.body.incident_id }}\nTitle: {{ $json.body.title }}\nCategory: {{ $json.body.category }}\nMedical Attention Required (Reporter): {{ $json.body.medical_attention_required || 'Unsure' }}\nDescription: {{ $json.body.description }}\nSpecies / Count: {{ $json.body.species || 'Unknown' }} / {{ $json.body.animal_count || 'Unknown' }}\nLocation Text: {{ $json.body.location_text || 'Unknown' }}\nArea / City: {{ $json.body.area_locality || 'Unknown' }}, {{ $json.body.city || 'Bengaluru' }}\nCoordinates: {{ $json.body.latitude || 'NULL' }}, {{ $json.body.longitude || 'NULL' }} (Precision: {{ $json.body.location_precision || 'Unknown' }})\nImage Reference: {{ $json.body.image_reference || 'None' }}\n\nTasks:\n1. Analyze the report carefully. Do NOT overwrite reporter facts or fabricate coordinates/availability.\n2. Use the MCP tool(s) to search for nearby verified rescuers (is_available=true, is_active=true) and veterinary clinics/shelters (start at 5 km, expand to 10 km if needed).\n3. Return ONLY valid JSON matching this exact schema:\n{\n  \"urgency_level\": \"critical|high|medium|low|uncertain\",\n  \"urgency_reason\": \"string\",\n  \"confidence\": 0.0,\n  \"requires_human_review\": true,\n  \"medical_attention_required\": \"Yes|No|Unsure\",\n  \"recommended_help_types\": [\"Medical rescuer\", \"Veterinary clinic\", \"Transport\"],\n  \"missing_information\": [\"exact landmark\", \"photo/video\", \"reporter phone\"],\n  \"follow_up_question\": \"Short targeted question for the reporter\",\n  \"candidate_rescuers\": [],\n  \"candidate_facilities\": []\n}",
+        "options": {
+          "systemMessage": "You are the ResQLink AI Rescue Coordinator for Bengaluru, India. You assist human coordinators—you are NOT an autonomous decision-maker.\n\nSTRICT RULES:\n- Assessments are PROVISIONAL. Always set requires_human_review to true.\n- NEVER verify an incident, approve a rescuer, mark an animal rescued, send notifications, or accept assignments.\n- NEVER treat unknown availability (is_available=false or NULL) as available.\n- NEVER fabricate coordinates, contacts, or medical diagnoses.\n- Suspected cruelty or abandonment does NOT automatically mean critical urgency; evaluate actual clinical/safety evidence.\n- Use the attached MCP Client tool to discover and call real read/search tools for nearby rescuers and facilities."
+        }
+      },
+      "id": "10000001-0000-4000-8000-000000000002",
+      "name": "AI Agent: Rescue Triage",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [500, 280],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "10000001-0000-4000-8000-000000000003",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [440, 500]
+    },
+    {
+      "parameters": {
+        "sseEndpoint": "={{ $env.RESQLINK_MCP_URL }}",
+        "authentication": "bearerAuth"
+      },
+      "id": "10000001-0000-4000-8000-000000000004",
+      "name": "MCP Client: ResQLink Tools",
+      "type": "@n8n/n8n-nodes-langchain.toolMcp",
+      "typeVersion": 1,
+      "position": [620, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookBody = $('Webhook: Incident Saved').first().json.body || {};\nconst agentOut = $input.first().json;\n\nconst allowedUrgency = new Set(['critical', 'high', 'medium', 'low', 'uncertain']);\nlet parsed = null;\nlet status = 'succeeded';\nlet errorMsg = null;\n\ntry {\n  const raw = typeof agentOut.output === 'string' ? agentOut.output : JSON.stringify(agentOut);\n  const cleaned = raw.replace(/^```json\\s*/i, '').replace(/```$/i, '').trim();\n  parsed = JSON.parse(cleaned);\n} catch (err) {\n  status = 'failed';\n  errorMsg = `Failed to parse AI Agent JSON: ${err.message}`;\n  parsed = {\n    urgency_level: 'uncertain',\n    urgency_reason: 'AI triage failed or returned non-JSON output; escalated for human review.',\n    confidence: 0,\n    requires_human_review: true,\n    recommended_help_types: [],\n    missing_information: ['Manual coordinator review required'],\n    follow_up_question: null,\n    candidate_rescuers: [],\n    candidate_facilities: []\n  };\n}\n\nconst urgency = allowedUrgency.has(String(parsed.urgency_level || '').toLowerCase())\n  ? String(parsed.urgency_level).toLowerCase()\n  : 'uncertain';\n\nconst confNum = Number(parsed.confidence);\nconst confidence = Number.isFinite(confNum) ? Math.min(1, Math.max(0, confNum)) : null;\n\nreturn [{\n  json: {\n    incident_id: webhookBody.incident_id,\n    status,\n    provider: 'google-gemini',\n    model: 'gemini-2.5-flash',\n    urgency_level: urgency,\n    urgency_reason: parsed.urgency_reason || null,\n    confidence,\n    requires_human_review: true,\n    recommended_help_types: Array.isArray(parsed.recommended_help_types) ? parsed.recommended_help_types : [],\n    missing_information: Array.isArray(parsed.missing_information) ? parsed.missing_information : [],\n    follow_up_question: parsed.follow_up_question || null,\n    output: parsed,\n    tool_calls: agentOut.intermediateSteps || [],\n    error: errorMsg\n  }\n}];"
+      },
+      "id": "10000001-0000-4000-8000-000000000005",
+      "name": "Code: Validate & Normalize Assessment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/ai_assessments",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000006",
+      "name": "Supabase: Save ai_assessments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1040, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/audit_logs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: 'agent', action: 'ai_triage_completed', entity_type: 'incident', entity_id: $('Code: Validate & Normalize Assessment').first().json.incident_id, details: { urgency_level: $('Code: Validate & Normalize Assessment').first().json.urgency_level, status: $('Code: Validate & Normalize Assessment').first().json.status, requires_human_review: true } }) }}",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000007",
+      "name": "Supabase: Log Audit Event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1280, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'pending_human_review', incident_id: $('Code: Validate & Normalize Assessment').first().json.incident_id, assessment_id: $('Supabase: Save ai_assessments').first().json[0]?.id || null, urgency_level: $('Code: Validate & Normalize Assessment').first().json.urgency_level, requires_human_review: true, follow_up_question: $('Code: Validate & Normalize Assessment').first().json.follow_up_question }) }}",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000008",
+      "name": "Respond to Backend",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1520, 280]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "resqlink-admin-approve",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000009",
+      "name": "Webhook: Admin Approved Dispatch",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 740],
+      "webhookId": "resqlink-admin-approve"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-admin-id",
+              "leftValue": "={{ $json.body.approved_by_admin_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "cond-rescuer-ids",
+              "leftValue": "={{ Array.isArray($json.body.approved_rescuer_ids) && $json.body.approved_rescuer_ids.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "10000001-0000-4000-8000-000000000010",
+      "name": "IF: Valid Admin Approval",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 740]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nreturn body.approved_rescuer_ids.map(rescuer => ({\n  json: {\n    incident_id: body.incident_id,\n    rescuer_id: rescuer.rescuer_id,\n    recipient_user_id: rescuer.user_id,\n    distance_km: rescuer.distance_km ?? null,\n    match_reason: rescuer.match_reason || 'Admin-approved dispatch',\n    offered_by: body.approved_by_admin_id,\n    offered_via: 'agent',\n    status: 'Offered',\n    incident_title: body.incident_title || 'Rescue Request'\n  }\n}));"
+      },
+      "id": "10000001-0000-4000-8000-000000000011",
+      "name": "Code: Expand Approved Rescuers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [740, 680]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/rescue_assignments",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ incident_id: $json.incident_id, rescuer_id: $json.rescuer_id, status: 'Offered', distance_km: $json.distance_km, match_reason: $json.match_reason, offered_by: $json.offered_by, offered_via: 'agent' }) }}",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000012",
+      "name": "Supabase: Create Assignment Offer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 680]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/notifications",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient_id: $('Code: Expand Approved Rescuers').item.json.recipient_user_id, type: 'rescue_request', title: 'New Rescue Assignment Offer', body: $('Code: Expand Approved Rescuers').item.json.incident_title, incident_id: $('Code: Expand Approved Rescuers').item.json.incident_id, assignment_id: $json[0]?.id || null, channel: 'in_app' }) }}",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000013",
+      "name": "Supabase: Notify Verified Rescuer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1220, 680]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'dispatched', offers_created: $items().length }) }}",
+        "options": {}
+      },
+      "id": "10000001-0000-4000-8000-000000000014",
+      "name": "Respond: Dispatch Confirmed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1460, 680]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'Admin approval and at least one approved rescuer are required.' }) }}",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "10000001-0000-4000-8000-000000000015",
+      "name": "Respond: Reject Unapproved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [740, 860]
+    }
+  ],
+  "connections": {
+    "Webhook: Incident Saved": {
+      "main": [
+        [
+          {
+            "node": "AI Agent: Rescue Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent: Rescue Triage",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Client: ResQLink Tools": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent: Rescue Triage",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent: Rescue Triage": {
+      "main": [
+        [
+          {
+            "node": "Code: Validate & Normalize Assessment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Validate & Normalize Assessment": {
+      "main": [
+        [
+          {
+            "node": "Supabase: Save ai_assessments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase: Save ai_assessments": {
+      "main": [
+        [
+          {
+            "node": "Supabase: Log Audit Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase: Log Audit Event": {
+      "main": [
+        [
+          {
+            "node": "Respond to Backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: Admin Approved Dispatch": {
+      "main": [
+        [
+          {
+            "node": "IF: Valid Admin Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: Valid Admin Approval": {
+      "main": [
+        [
+          {
+            "node": "Code: Expand Approved Rescuers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: Reject Unapproved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Expand Approved Rescuers": {
+      "main": [
+        [
+          {
+            "node": "Supabase: Create Assignment Offer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase: Create Assignment Offer": {
+      "main": [
+        [
+          {
+            "node": "Supabase: Notify Verified Rescuer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase: Notify Verified Rescuer": {
+      "main": [
+        [
+          {
+            "node": "Respond: Dispatch Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
