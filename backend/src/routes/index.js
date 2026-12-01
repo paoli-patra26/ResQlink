@@ -116,6 +116,7 @@ export function apiRouter() {
   r.get('/incidents/:id/priority', requireAuth, h((req) => triage.getPriority(req.actor, req.params.id)));
   r.post('/incidents/:id/notify-rescuers', requireAuth, notifyLimiter, h((req) =>
     assignments.notifyEligibleRescuers(req.actor, { ...req.body, incident_id: req.params.id })));
+  r.post('/incidents/:id/accept', requireAuth, writeLimiter, h((req) => assignments.acceptIncident(req.actor, req.params.id)));
   r.get('/incidents/:id/nearby', requireAuth, h(async (req) => {
     const inc = await incidents.getIncidentRow(req.params.id);
     if (inc.latitude == null) return { reason: 'NO_COORDINATES', rescuers: [], facilities: [] };

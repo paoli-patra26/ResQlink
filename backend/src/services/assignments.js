@@ -148,6 +148,84 @@ export async function acceptAssignment(actor, assignmentId) {
   return data;
 }
 
+/**
+ * Verified rescuer accepts an available (released) incident or their own open offer.
+ * Reuses accept_rescue_assignment so row locking and the partial unique index enforce first-accept-wins.
+ */
+export async function acceptIncident(actor, incidentId) {
+  if (isAgent(actor)) throw forbidden('The AI agent cannot accept assignments on behalf of rescuers');
+  requireUser(actor);
+  parse(uuid, incidentId);
+  if (!actor.isVerifiedRescuer || !actor.rescuer?.id) {
+    throw forbidden('Only verified, active rescuers can accept cases');
+  }
+
+  const inc = await getIncidentRow(incidentId);
+  if (['Rescued', 'Closed'].includes(inc.rescue_status)) {
+    throw conflict(`Incident is already ${inc.rescue_status}`);
+  }
+  if (inc.assigned_rescuer_id === actor.rescuer.id) {
+    throw conflict('You have already accepted this case', 'ALREADY_ASSIGNED');
+  }
+  if (inc.assigned_rescuer_id) {
+    throw conflict('Another rescuer has already accepted this case', 'ALREADY_ASSIGNED');
+  }
+
+  let existing = must(
+    await db().from('rescue_assignments').select('id, status')
+      .eq('incident_id', inc.id).eq('rescuer_id', actor.rescuer.id).maybeSingle(),
+    'Could not check assignment',
+  );
+
+  if (existing?.status === 'Accepted') {
+    throw conflict('You have already accepted this case', 'ALREADY_ASSIGNED');
+  }
+
+  let assignmentId = existing?.id;
+  if (!existing || existing.status !== 'Offered') {
+    if (inc.rescue_status !== 'Verified') {
+      throw conflict('This case has not been released to rescuers yet', 'NOT_RELEASED');
+    }
+    const expires = new Date(Date.now() + config.assignmentOfferMinutes * 60_000).toISOString();
+    if (existing) {
+      const updated = must(
+        await db().from('rescue_assignments')
+          .update({ status: 'Offered', expires_at: expires, responded_at: null, match_reason: 'Self-accepted by verified rescuer' })
+          .eq('id', existing.id).in('status', ['Declined', 'Expired', 'Cancelled'])
+          .select('id').maybeSingle(),
+        'Could not prepare assignment',
+      );
+      if (!updated) throw conflict('Assignment state changed; please reload and try again');
+      assignmentId = updated.id;
+    } else {
+      const { data: created, error: insErr } = await db().from('rescue_assignments').insert({
+        incident_id: inc.id, rescuer_id: actor.rescuer.id, status: 'Offered',
+        offered_by: actor.userId, offered_via: 'api',
+        match_reason: 'Self-accepted by verified rescuer', expires_at: expires,
+      }).select('id').single();
+      if (insErr) {
+        if (insErr.code === '23505') {
+          existing = must(
+            await db().from('rescue_assignments').select('id, status')
+              .eq('incident_id', inc.id).eq('rescuer_id', actor.rescuer.id).maybeSingle(),
+            'Could not check assignment',
+          );
+          if (!existing || existing.status !== 'Offered') {
+            throw conflict('Assignment is already in progress; please reload');
+          }
+          assignmentId = existing.id;
+        } else {
+          must({ error: insErr }, 'Could not create assignment');
+        }
+      } else {
+        assignmentId = created.id;
+      }
+    }
+  }
+
+  return acceptAssignment(actor, assignmentId);
+}
+
 export async function declineAssignment(actor, assignmentId, input = {}) {
   requireUser(actor);
   parse(uuid, assignmentId);

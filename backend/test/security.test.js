@@ -8,7 +8,7 @@ import { concurrencyGuard } from '../src/middleware/rateLimit.js';
 import { cleanText } from '../src/lib/validate.js';
 import { createMcpKey, setUserRole } from '../src/services/admin.js';
 import { verifyIncident } from '../src/services/incidents.js';
-import { acceptAssignment } from '../src/services/assignments.js';
+import { acceptAssignment, acceptIncident } from '../src/services/assignments.js';
 import { uploadImage } from '../src/services/uploads.js';
 
 const NORMAL_USER = { userId: '11111111-1111-4111-8111-111111111111', role: 'user', channel: 'api', aal: 'aal1', isVerifiedRescuer: false, rescuer: null };
@@ -178,4 +178,15 @@ test('HTTP /api/health returns security headers (helmet, no x-powered-by)', asyn
   } finally {
     server.close();
   }
+});
+
+test('acceptIncident rejects unverified rescuer and normal user (403)', async () => {
+  await assert.rejects(
+    () => acceptIncident(UNVERIFIED_RESCUER, '55555555-5555-4555-8555-555555555555'),
+    (e) => e.status === 403 && e.code === 'FORBIDDEN',
+  );
+  await assert.rejects(
+    () => acceptIncident(NORMAL_USER, '55555555-5555-4555-8555-555555555555'),
+    (e) => e.status === 403 && e.code === 'FORBIDDEN',
+  );
 });

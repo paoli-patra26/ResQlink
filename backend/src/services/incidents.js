@@ -314,9 +314,20 @@ export async function listIncidents(actor, query) {
   if (q.has_coordinates === false) req = req.is('latitude', null);
   const { data, error, count } = await req.range(from, to);
   if (error) throw must({ error }, 'Could not list incidents');
-  const [localities, photos] = await Promise.all([verifiedLocalityIndex(), photoCounts(data.map((i) => i.id))]);
+  const [localities, photos, myAssignments] = await Promise.all([
+    verifiedLocalityIndex(),
+    photoCounts(data.map((i) => i.id)),
+    actor?.isVerifiedRescuer && actor.rescuer?.id && data.length
+      ? db().from('rescue_assignments').select('incident_id, status').eq('rescuer_id', actor.rescuer.id).in('incident_id', data.map((i) => i.id))
+      : Promise.resolve({ data: null }),
+  ]);
+  const assignmentByIncident = new Map((myAssignments?.data ?? []).map((a) => [a.incident_id, a.status]));
   return {
-    data: data.map((i) => ({ ...toPublicIncident(i, actor, localities), photo_count: photos.get(i.id) ?? 0 })),
+    data: data.map((i) => ({
+      ...toPublicIncident(i, actor, localities),
+      photo_count: photos.get(i.id) ?? 0,
+      ...(actor?.isVerifiedRescuer ? { my_assignment_status: assignmentByIncident.get(i.id) ?? null } : {}),
+    })),
     page: q.page, page_size: q.page_size, total: count,
   };
 }
@@ -353,6 +364,9 @@ export async function getIncident(actor, id) {
       .select('id, rescuer_id, status, distance_km, offered_at, responded_at, rescuers(name)')
       .eq('incident_id', id);
     out.assignments = (assignments ?? []).map((a) => ({ ...a, rescuer_name: a.rescuers?.name, rescuers: undefined }));
+    if (actor.rescuer?.id) {
+      out.my_assignment_status = out.assignments.find((a) => a.rescuer_id === actor.rescuer.id)?.status ?? null;
+    }
   }
   return out;
 }
