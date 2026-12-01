@@ -86,6 +86,10 @@ export const config = {
   fraudSimilarityThreshold: Number(process.env.FRAUD_SIMILARITY_THRESHOLD ?? 0.72),
   fraudMediumRiskThreshold: Number(process.env.FRAUD_MEDIUM_RISK_THRESHOLD ?? 35),
   fraudHighRiskThreshold: Number(process.env.FRAUD_HIGH_RISK_THRESHOLD ?? 70),
+  // ElevenLabs Speech-to-Text (server-side only, never exposed to frontend)
+  elevenlabsApiKey: process.env.ELEVENLABS_API_KEY ?? '',
+  elevenlabsSttModel: process.env.ELEVENLABS_STT_MODEL || 'scribe_v1',
+  maxAudioBytes: Number(process.env.MAX_AUDIO_BYTES ?? 10 * 1024 * 1024),
 };
 
 /** True for OpenRouter free variants only. Paid models are never used for the vision assessment. */
