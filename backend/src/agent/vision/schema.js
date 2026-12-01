@@ -10,6 +10,32 @@ export const URGENCIES = ['immediate', 'urgent', 'routine', 'uncertain'];
 const COMPARE_ITEMS = [...SYMPTOM_KEYS, 'animal_type', 'animal_count', 'reported_condition'];
 
 /**
+ * Structured visual red flags: what the model can SEE in the photo(s), as fixed keys so that
+ * backend code (not the model's wording) enforces emergency floors. finalize.js holds the rules.
+ *   present          — visible in the photo
+ *   not_visible      — not seen (this does NOT mean absent)
+ *   cannot_determine — photo too unclear / angle / distance to tell
+ *   no_image         — no photograph was analysed
+ */
+export const VISUAL_FLAG_KEYS = [
+  'heavy_bleeding', 'visible_bleeding', 'open_wound', 'exposed_bone_or_open_fracture', 'abnormal_limb_position',
+  'entrapment', 'unresponsive_appearance', 'unable_to_stand', 'immediate_environmental_hazard',
+];
+export const VISUAL_FLAG_LABELS = {
+  heavy_bleeding: 'heavy bleeding',
+  visible_bleeding: 'visible bleeding',
+  open_wound: 'an open wound',
+  exposed_bone_or_open_fracture: 'exposed bone or an open fracture',
+  abnormal_limb_position: 'an abnormal limb position',
+  entrapment: 'entrapment (e.g. head stuck, entangled, trapped)',
+  unresponsive_appearance: 'an unresponsive appearance',
+  unable_to_stand: 'inability to stand',
+  immediate_environmental_hazard: 'an immediate environmental hazard (e.g. traffic, water, fire)',
+};
+export const VISUAL_FLAG_VALUES = ['present', 'not_visible', 'cannot_determine', 'no_image'];
+export const IMAGE_QUALITIES = ['good', 'limited', 'poor', 'no_image'];
+
+/**
  * What the MODEL must return. Validated strictly before anything is saved or acted on.
  * Reporter data (symptoms, description), model id and status are added by the server, never taken from the model.
  */
@@ -21,6 +47,8 @@ export const ModelAssessmentSchema = z.object({
     basis: z.enum(['clearly_visible', 'apparent', 'unclear']),
     image_index: z.number().int().min(1).max(10).nullable(),
   })).max(20),
+  image_quality: z.enum(IMAGE_QUALITIES),
+  visual_red_flags: z.object(Object.fromEntries(VISUAL_FLAG_KEYS.map((k) => [k, z.enum(VISUAL_FLAG_VALUES)]))),
   evidence_comparison: z.array(z.object({
     item: z.enum(COMPARE_ITEMS),
     reporter_says: z.enum(['yes', 'no', 'unsure', 'not_provided']),

@@ -67,20 +67,37 @@ Model JSON is checked by `ModelAssessmentSchema` (`src/agent/vision/schema.js`):
 
 The server then adds `reporter_reported_symptoms` and `reported_description` (taken from the incident row, not the model), `model_used`, `assessment_status`, `assessment_mode` (`image_and_text` / `text_only`), `images_analysed` and `safety_adjustments`.
 
-**Safety rules** (`finalize.js`, deterministic):
-- **Reporter red flags set a floor; the AI can raise but never lower it.**
-  - Unresponsive or difficulty breathing: at least high/urgent.
-  - Bleeding, possible fracture, trapped, environmental danger or difficulty walking: at least medium/urgent.
-- Critical severity always means immediate urgency.
-- Confidence below 0.5: "low" becomes "unclear" and "routine" becomes "uncertain". **Low confidence is never treated as low urgency.**
-- If the reporter says medical attention is required, an AI answer of "no" becomes "unsure" and is recorded as a conflict.
-- **Human review is required for:** text-only assessments, any conflict, any safety adjustment, confidence below 0.6, unclear or critical severity, and uncertain urgency.
-- With no photo, any "image observations" are removed.
-- The reporter's answers in `evidence_comparison` always come from the report itself.
+**Structured visual red flags** (prompt v3; the model fills them in, code enforces them).
+- `image_quality` is one of good / limited / poor / no_image.
+- `visual_red_flags` has fixed keys, each with exactly one value: `present` / `not_visible` / `cannot_determine` / `no_image`.
+  - Keys: `heavy_bleeding`, `visible_bleeding`, `open_wound`, `exposed_bone_or_open_fracture`, `abnormal_limb_position`, `entrapment`, `unresponsive_appearance`, `unable_to_stand`, `immediate_environmental_hazard`.
+  - All keys are required, with no other values allowed (zod).
+  - Only `present` triggers a rule. **`not_visible` and `cannot_determine` never lower anything.**
+
+**Safety rules** (`finalize.js` → `finalizeAssessment`). These are **deterministic code**: a floor can raise the model's answer but never lower it.
+
+| Rule | Trigger | Effect |
+|---|---|---|
+| Reporter critical flags | reporter "yes" to unresponsive or difficulty breathing | at least **high / urgent** |
+| Reporter serious flags | reporter "yes" to bleeding, possible fracture, trapped, environmental danger or difficulty walking | at least **medium / urgent** |
+| Visual critical | photo `present`: heavy_bleeding or unresponsive_appearance | at least **critical / immediate** |
+| Visual high | photo `present`: entrapment, exposed_bone_or_open_fracture, abnormal_limb_position, unable_to_stand or immediate_environmental_hazard | at least **high / urgent** |
+| Visual medium | photo `present`: visible_bleeding or open_wound | at least **medium / urgent** |
+| Critical → immediate | severity is critical | urgency = immediate |
+| Report vs photo | reporter answered "no" but the matching visual flag is `present` | a neutral conflict is added, which triggers human review |
+| Medical attention | AI says "no" but the reporter says Yes **or** any visual flag is present | becomes "unsure" |
+| **LOW / ROUTINE guard** | the model says low or routine | allowed **only if** there is a photo **and** image_quality = good **and** no visual flags **and** no reported red flags **and** no conflicts **and** the reporter isn't asking for medical help **and** confidence ≥ 0.7 (`LOW_MIN_CONFIDENCE`). Otherwise low → **unclear** and routine → **uncertain**, with the reasons recorded. |
+| Text-only | no photo was analysed | flags are forced to `no_image` (an invented "present" is removed and can't raise anything) and image_quality = no_image |
+| Human review | text-only, any conflict, any safety adjustment, any visual flag present, image quality poor or limited, confidence < 0.6 (`REVIEW_BELOW_CONFIDENCE`), unclear or critical severity, uncertain urgency | `requires_human_review = true` |
+
+Every applied rule is listed in `safety_adjustments`. The jar case is now enforced by code: entrapment `present` → high/urgent plus human review, whatever severity the model chose (regression test in `test/redflags.test.js`).
+- The reporter's answers in `evidence_comparison` always come from the report.
+- Without a photo, "image observations" are removed.
+- **High severity without any trigger above doesn't require review.** For example, high, good photo, no flags, confidence 0.9.
 
 **Rescuer summary** (`buildRescuerSummary`):
 - It's assembled from validated fields only. The model's free text is kept separately as `model_incident_summary`, for audit.
-- It separates what the reporter said from what the photo appears to show.
+- It separates what the reporter said from what the photo appears to show, and lists "AI-observed red flags in the photo", plus a note when image quality is poor or limited.
 - It says "the photo does not clearly confirm X; this does not mean it is absent".
 - It ends with the disclaimer that it's an AI-generated triage summary and not a veterinary diagnosis.
 

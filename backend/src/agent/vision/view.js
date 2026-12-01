@@ -44,6 +44,9 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
       someone_helping: inc.someone_helping ?? null,
     },
     ai_image_observations: o.image_observations ?? [],
+    // Structured photo signs (AI-observed): present | not_visible | cannot_determine | no_image. Drive code-level floors.
+    ai_visual_red_flags: o.visual_red_flags ?? null,
+    image_quality: o.image_quality ?? null,
     ai_conclusions: {
       animal_type: o.animal_type ?? null,
       animal_count: o.animal_count ?? null,

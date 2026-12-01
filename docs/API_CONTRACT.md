@@ -193,6 +193,8 @@ Each item has the same shape as `ai_assessment` below, plus `coordination`, `att
   "confidence": 0.7, "requires_human_review": true,
   "reporter_provided": { "description": "…", "reported_symptoms": { "visible_bleeding": "yes", "trapped": null }, "someone_helping": "no", … },
   "ai_image_observations": [ { "observation": "…", "basis": "clearly_visible|apparent|unclear", "image_index": 1 } ],
+  "image_quality": "good|limited|poor|no_image",
+  "ai_visual_red_flags": { "heavy_bleeding": "present|not_visible|cannot_determine|no_image", "visible_bleeding": "…", "open_wound": "…", "exposed_bone_or_open_fracture": "…", "abnormal_limb_position": "…", "entrapment": "…", "unresponsive_appearance": "…", "unable_to_stand": "…", "immediate_environmental_hazard": "…" },
   "ai_conclusions": { "evidence_comparison": [], "evidence_conflicts": [], "unknown_information": [], "urgency_reason": "…", "recommended_assistance": [], "missing_information": [], "safety_adjustments": [] },
   "admin_confirmed": { "verification_status": "Unverified", "verified_at": null, "rescue_status": "Reported" },
   "can_retry": false, "failure_reason": null }

@@ -1,12 +1,32 @@
-import { SYMPTOM_KEYS, SYMPTOM_LABELS } from './schema.js';
+import { SYMPTOM_KEYS, SYMPTOM_LABELS, VISUAL_FLAG_KEYS, VISUAL_FLAG_LABELS } from './schema.js';
 
 export const AI_DISCLAIMER = 'AI-generated triage summary, not a veterinary diagnosis. Requires confirmation by a rescuer or veterinarian.';
 
 const SEV_RANK = { low: 1, medium: 2, high: 3, critical: 4 };
 const URG_RANK = { routine: 1, urgent: 2, immediate: 3 };
-// Reporter red flags set a severity/urgency FLOOR. The AI may raise but never lower below it.
-const CRITICAL_FLAGS = ['unresponsive', 'difficulty_breathing'];
-const SERIOUS_FLAGS = ['visible_bleeding', 'possible_fracture', 'trapped', 'environmental_danger', 'difficulty_walking'];
+
+// ---- Deterministic rules (code-enforced; the model can raise but never lower below a floor) ----
+// Reporter answers ("yes") → floors.
+export const REPORTER_CRITICAL_FLAGS = ['unresponsive', 'difficulty_breathing'];                 // ≥ high / urgent
+export const REPORTER_SERIOUS_FLAGS = ['visible_bleeding', 'possible_fracture', 'trapped', 'environmental_danger', 'difficulty_walking']; // ≥ medium / urgent
+// Visual red flags seen in the photo ("present") → floors.
+export const VISUAL_CRITICAL = ['heavy_bleeding', 'unresponsive_appearance'];                     // ≥ critical / immediate
+export const VISUAL_HIGH = ['entrapment', 'exposed_bone_or_open_fracture', 'abnormal_limb_position', 'unable_to_stand', 'immediate_environmental_hazard']; // ≥ high / urgent
+export const VISUAL_MEDIUM = ['visible_bleeding', 'open_wound'];                                  // ≥ medium / urgent
+// Reporter "no" but the photo shows the matching sign → conflict (human review).
+const REPORT_VS_PHOTO = {
+  visible_bleeding: ['visible_bleeding', 'heavy_bleeding'],
+  visible_wounds: ['open_wound', 'exposed_bone_or_open_fracture'],
+  possible_fracture: ['exposed_bone_or_open_fracture', 'abnormal_limb_position'],
+  trapped: ['entrapment'],
+  unresponsive: ['unresponsive_appearance'],
+  difficulty_walking: ['unable_to_stand'],
+  environmental_danger: ['immediate_environmental_hazard'],
+};
+// LOW severity / ROUTINE urgency are only allowed with positive evidence.
+export const LOW_MIN_CONFIDENCE = 0.7;
+// Below this, human review is always required.
+export const REVIEW_BELOW_CONFIDENCE = 0.6;
 
 const floorSeverity = (sev, min) => (sev === 'unclear' ? min : SEV_RANK[sev] < SEV_RANK[min] ? min : sev);
 const floorUrgency = (urg, min) => (urg === 'uncertain' ? min : URG_RANK[urg] < URG_RANK[min] ? min : urg);
@@ -33,43 +53,84 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   }
   if (!textOnly) a.image_observations = a.image_observations.map((o) => ({ ...o, image_index: o.image_index && o.image_index <= images.length ? o.image_index : null }));
 
-  // Severity/urgency floors from reporter red flags (the photo failing to confirm them never lowers urgency).
-  const yes = SYMPTOM_KEYS.filter((k) => said(k) === 'yes');
-  const crit = yes.filter((k) => CRITICAL_FLAGS.includes(k));
-  const serious = yes.filter((k) => SERIOUS_FLAGS.includes(k));
-  if (crit.length) {
-    const s = floorSeverity(a.severity, 'high'); const u = floorUrgency(a.urgency_level, 'urgent');
-    if (s !== a.severity || u !== a.urgency_level) adjustments.push(`Raised to at least high/urgent: reporter indicated ${crit.map((k) => SYMPTOM_LABELS[k]).join(', ')}.`);
-    a.severity = s; a.urgency_level = u;
-  } else if (serious.length) {
-    const s = floorSeverity(a.severity, 'medium'); const u = floorUrgency(a.urgency_level, 'urgent');
-    if (s !== a.severity || u !== a.urgency_level) adjustments.push(`Raised to at least medium/urgent: reporter indicated ${serious.map((k) => SYMPTOM_LABELS[k]).join(', ')}.`);
-    a.severity = s; a.urgency_level = u;
+  // Visual flags: without a photo they can only be "no_image"; with a photo "no_image" is meaningless → "cannot_determine".
+  const flags = Object.fromEntries(VISUAL_FLAG_KEYS.map((k) => {
+    const v = a.visual_red_flags[k];
+    if (textOnly) return [k, 'no_image'];
+    return [k, v === 'no_image' ? 'cannot_determine' : v];
+  }));
+  if (textOnly && VISUAL_FLAG_KEYS.some((k) => a.visual_red_flags[k] === 'present')) adjustments.push('Removed visual red flags: no photograph was analysed.');
+  const imageQuality = textOnly ? 'no_image' : a.image_quality === 'no_image' ? 'poor' : a.image_quality;
+  const present = VISUAL_FLAG_KEYS.filter((k) => flags[k] === 'present');
+
+  // Reporter answered "no" but the photo appears to show the matching sign → conflict (never an accusation).
+  for (const [symptom, visual] of Object.entries(REPORT_VS_PHOTO)) {
+    const seen = visual.filter((v) => flags[v] === 'present');
+    if (said(symptom) === 'no' && seen.length) {
+      a.evidence_conflicts.push(`Reporter answered "no" to ${SYMPTOM_LABELS[symptom]}; the photo appears to show ${seen.map((v) => VISUAL_FLAG_LABELS[v]).join(' and ')}.`);
+    }
   }
+
+  // Floors. Each applied floor is recorded and forces human review.
+  const applyFloor = (sev, urg, why) => {
+    const s = floorSeverity(a.severity, sev);
+    const u = floorUrgency(a.urgency_level, urg);
+    if (s !== a.severity || u !== a.urgency_level) adjustments.push(`Raised to at least ${sev}/${urg}: ${why}.`);
+    a.severity = s; a.urgency_level = u;
+  };
+  // 1) Reporter red flags (the photo failing to confirm them never lowers urgency).
+  const yes = SYMPTOM_KEYS.filter((k) => said(k) === 'yes');
+  const crit = yes.filter((k) => REPORTER_CRITICAL_FLAGS.includes(k));
+  const serious = yes.filter((k) => REPORTER_SERIOUS_FLAGS.includes(k));
+  if (crit.length) applyFloor('high', 'urgent', `reporter indicated ${crit.map((k) => SYMPTOM_LABELS[k]).join(', ')}`);
+  else if (serious.length) applyFloor('medium', 'urgent', `reporter indicated ${serious.map((k) => SYMPTOM_LABELS[k]).join(', ')}`);
+  // 2) Visual red flags seen in the photo (code-enforced; does not depend on the model's severity wording).
+  const vCrit = present.filter((k) => VISUAL_CRITICAL.includes(k));
+  const vHigh = present.filter((k) => VISUAL_HIGH.includes(k));
+  const vMed = present.filter((k) => VISUAL_MEDIUM.includes(k));
+  const labels = (ks) => ks.map((k) => VISUAL_FLAG_LABELS[k]).join(', ');
+  if (vCrit.length) applyFloor('critical', 'immediate', `photo appears to show ${labels(vCrit)}`);
+  if (vHigh.length) applyFloor('high', 'urgent', `photo appears to show ${labels(vHigh)}`);
+  if (vMed.length) applyFloor('medium', 'urgent', `photo appears to show ${labels(vMed)}`);
   if (a.severity === 'critical' && a.urgency_level !== 'immediate') { a.urgency_level = 'immediate'; adjustments.push('Critical severity: urgency set to immediate.'); }
 
-  // Low confidence is never treated as low urgency.
-  if (a.confidence_score < 0.5) {
-    if (a.severity === 'low') { a.severity = 'unclear'; adjustments.push('Low confidence: severity "low" changed to "unclear".'); }
-    if (a.urgency_level === 'routine') { a.urgency_level = 'uncertain'; adjustments.push('Low confidence: urgency "routine" changed to "uncertain".'); }
-  }
-  // Reporter says medical help is needed: the AI cannot rule it out.
-  if (inc.medical_attention_required === 'Yes' && a.medical_attention === 'no') {
+  // 3) Medical attention cannot be ruled out by the AI when the reporter or the photo indicates a problem.
+  if (a.medical_attention === 'no' && (inc.medical_attention_required === 'Yes' || present.length)) {
     a.medical_attention = 'unsure';
-    a.evidence_conflicts.push('Reporter says medical attention is required; the AI assessment did not indicate it.');
-    adjustments.push('Medical attention "no" changed to "unsure" because the reporter indicated it is required.');
+    if (inc.medical_attention_required === 'Yes') a.evidence_conflicts.push('Reporter says medical attention is required; the AI assessment did not indicate it.');
+    adjustments.push(`Medical attention "no" changed to "unsure" because ${inc.medical_attention_required === 'Yes' ? 'the reporter indicated it is required' : `the photo appears to show ${labels(present)}`}.`);
   }
-  // Human review triggers.
+
+  // 4) LOW / ROUTINE need positive evidence: a good photo, no red flags (reported or visual), no conflicts,
+  //    reporter not asking for medical help, and confidence ≥ LOW_MIN_CONFIDENCE. Otherwise → unclear / uncertain.
   const conflicts = a.evidence_conflicts.length > 0 || a.evidence_comparison.some((c) => c.image_shows === 'possibly_conflicting');
-  const review = a.requires_human_review || textOnly || conflicts || adjustments.length > 0 || a.confidence_score < 0.6
+  const lowBlockers = [
+    textOnly && 'no photograph',
+    !textOnly && imageQuality !== 'good' && `image quality ${imageQuality}`,
+    present.length && 'visual red flags present',
+    yes.some((k) => REPORTER_CRITICAL_FLAGS.includes(k) || REPORTER_SERIOUS_FLAGS.includes(k)) && 'reported red flags',
+    conflicts && 'conflicting evidence',
+    inc.medical_attention_required === 'Yes' && 'reporter says medical attention is required',
+    a.confidence_score < LOW_MIN_CONFIDENCE && `confidence ${a.confidence_score} < ${LOW_MIN_CONFIDENCE}`,
+  ].filter(Boolean);
+  if (lowBlockers.length) {
+    if (a.severity === 'low') { a.severity = 'unclear'; adjustments.push(`Severity "low" changed to "unclear" (${lowBlockers.join('; ')}).`); }
+    if (a.urgency_level === 'routine') { a.urgency_level = 'uncertain'; adjustments.push(`Urgency "routine" changed to "uncertain" (${lowBlockers.join('; ')}).`); }
+  }
+
+  // 5) Human review triggers.
+  const review = a.requires_human_review || textOnly || conflicts || adjustments.length > 0
+    || a.confidence_score < REVIEW_BELOW_CONFIDENCE || ['poor', 'limited'].includes(imageQuality) || present.length > 0
     || ['unclear', 'critical'].includes(a.severity) || a.urgency_level === 'uncertain';
-  if (review && !a.requires_human_review) adjustments.push('Human review required by policy (text-only, conflict, safety adjustment, low confidence, unclear or critical).');
+  if (review && !a.requires_human_review) adjustments.push('Human review required by policy (text-only, conflict, safety adjustment, visual red flag, image quality, low confidence, unclear or critical).');
   a.requires_human_review = review;
 
   const result = {
     animal_type: a.animal_type,
     animal_count: a.animal_count,
     image_observations: a.image_observations,
+    image_quality: imageQuality,
+    visual_red_flags: flags,
     reporter_reported_symptoms: Object.fromEntries(SYMPTOM_KEYS.filter((k) => symptoms[k]).map((k) => [k, symptoms[k]])),
     reported_description: inc.description ?? '',
     evidence_comparison: a.evidence_comparison,
@@ -134,6 +195,10 @@ export function buildRescuerSummary(r, inc) {
     const notConfirmed = r.evidence_comparison
       .filter((c) => SYMPTOM_KEYS.includes(c.item) && c.reporter_says === 'yes' && ['not_visible', 'cannot_determine'].includes(c.image_shows))
       .map((c) => SYMPTOM_LABELS[c.item]);
+    const flagged = VISUAL_FLAG_KEYS.filter((k) => r.visual_red_flags?.[k] === 'present').map((k) => VISUAL_FLAG_LABELS[k]);
+    if (flagged.length) parts.push(`AI-observed red flags in the photo: ${list(flagged)}.`);
+    if (r.image_quality === 'poor') parts.push('Photo quality is poor; the animal\'s condition cannot be judged from it.');
+    else if (r.image_quality === 'limited') parts.push('Photo quality is limited.');
     if (notConfirmed.length) parts.push(`The photo does not clearly confirm ${list(notConfirmed)}; this does not mean ${notConfirmed.length > 1 ? 'they are' : 'it is'} absent.`);
   }
   if (r.evidence_conflicts.length) parts.push(`Possible discrepancies: ${clip(r.evidence_conflicts.join('; '), 220)}.`);
@@ -148,7 +213,8 @@ export function buildRescuerSummary(r, inc) {
 
 /** Short version for rescuer notifications (≤ 500 chars, the notify tool's limit). */
 export function notificationMessage(r) {
-  const msg = `Priority: ${r.severity.toUpperCase()} / ${r.urgency_level}. ${r.medical_attention === 'yes' ? 'Vet care likely needed. ' : ''}`
+  const flagged = VISUAL_FLAG_KEYS.filter((k) => r.visual_red_flags?.[k] === 'present').map((k) => humanise(k));
+  const msg = `Priority: ${r.severity.toUpperCase()} / ${r.urgency_level}. ${flagged.length ? `Photo red flags: ${clip(flagged.join(', '), 120)}. ` : ''}${r.medical_attention === 'yes' ? 'Vet care likely needed. ' : ''}`
     + `${r.requires_human_review ? 'AI triage needs human review. ' : ''}${clip(r.urgency_reason, 220)} (AI-generated, not a diagnosis.)`;
   return clip(msg, 500);
 }

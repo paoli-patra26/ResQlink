@@ -130,3 +130,19 @@ All of these pass:
 - Anonymous users get no `ai_assessment` and 401 on the history, re-run and create endpoints.
 
 `npm test`: 56/56.
+
+## 2026-12-01: Structured visual red flags plus code-level floors (mocked)
+`npm test` passes **69/69**, including 13 new tests in `test/redflags.test.js`. No OpenRouter calls.
+- **Jar regression:** the model said medium/routine with entrapment present → code raises it to **high/urgent** and requires review.
+- **Visual floors:**
+  - heavy bleeding or unresponsive appearance → critical/immediate;
+  - open fracture, limb position, unable to stand or hazard → ≥ high/urgent;
+  - open wound or blood → ≥ medium/urgent;
+  - floors never lower a higher result;
+  - not_visible and cannot_determine change nothing.
+- **Report vs photo:** a reporter "no" with a photo "present" → conflict and review. A flag present → AI medical "no" becomes "unsure".
+- **Text-only:** flags are forced to no_image, and invented flags can't raise the result.
+- **LOW/ROUTINE guard:** blocked by confidence < 0.7, limited or poor image quality, conflicts, the reporter asking for medical help, reported flags, or no photo. The old gap (medium/routine at confidence 0.55) is closed.
+- **Schema:** missing flags, wrong values or a missing key are rejected.
+
+**Not yet tested:** how well the real free models fill in `visual_red_flags`. That needs one real run, about 3 OpenRouter requests.

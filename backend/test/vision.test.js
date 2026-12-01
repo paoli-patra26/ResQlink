@@ -34,9 +34,12 @@ const INC = (over = {}) => ({
   area_locality: 'Begur', latitude: 12.87, longitude: 77.62, location_text: '12 Private Road, house 4',
   reporter_id: 'secret-reporter-uuid', rescue_status: 'Reported', verification_status: 'Unverified', ...over,
 });
+const NO_FLAGS = Object.fromEntries(['heavy_bleeding', 'visible_bleeding', 'open_wound', 'exposed_bone_or_open_fracture', 'abnormal_limb_position', 'entrapment', 'unresponsive_appearance', 'unable_to_stand', 'immediate_environmental_hazard'].map((k) => [k, 'not_visible']));
 const OUT = (over = {}) => ({
   animal_type: 'Dog', animal_count: 1,
   image_observations: [{ observation: 'A brown dog lying on its side on a roadside', basis: 'clearly_visible', image_index: 1 }],
+  image_quality: 'good',
+  visual_red_flags: { ...NO_FLAGS },
   evidence_comparison: [
     { item: 'difficulty_walking', reporter_says: 'yes', image_shows: 'consistent', note: 'Lying down, not standing.' },
     { item: 'visible_bleeding', reporter_says: 'yes', image_shows: 'not_visible', note: 'No blood visible at this resolution.' },
@@ -211,7 +214,7 @@ test('2: reporter says bleeding, photo does not confirm → NOT downgraded, summ
 });
 
 test('3: poor-quality photo → unclear/uncertain stays cautious, human review', () => {
-  const r = finalizeAssessment(OUT({ severity: 'low', urgency_level: 'routine', confidence_score: 0.2, image_observations: [{ observation: 'Image too dark to see the animal', basis: 'unclear', image_index: 1 }] }), INC({ reported_symptoms: {} }), { images: IMG(), modelId: PRIMARY });
+  const r = finalizeAssessment(OUT({ severity: 'low', urgency_level: 'routine', confidence_score: 0.2, image_quality: 'poor', image_observations: [{ observation: 'Image too dark to see the animal', basis: 'unclear', image_index: 1 }] }), INC({ reported_symptoms: {} }), { images: IMG(), modelId: PRIMARY });
   assert.equal(r.severity, 'unclear');
   assert.equal(r.urgency_level, 'uncertain');
   assert.equal(r.requires_human_review, true);
