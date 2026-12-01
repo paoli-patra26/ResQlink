@@ -141,3 +141,65 @@ test('transcribeAndAssessVoiceReport transcribes audio, extracts parameters, and
     config.aiProviderSetting = prevAi;
   }
 });
+
+test('validateAudioFile accepts Safari video/mp4 and application/octet-stream with audio extension', () => {
+  const safari = validateAudioFile({ buffer: Buffer.from('mp4-bytes'), mimetype: 'video/mp4', originalname: 'rec.m4a' });
+  assert.equal(safari.ext, 'm4a');
+  const fallback = validateAudioFile({ buffer: Buffer.from('opus-bytes'), mimetype: 'application/octet-stream', originalname: 'voice.opus' });
+  assert.equal(fallback.mime, 'audio/ogg');
+  assert.equal(fallback.ext, 'ogg');
+});
+
+test('transcribeWithElevenLabs retries once on transient 5xx and succeeds', async () => {
+  const prevKey = config.elevenlabsApiKey;
+  config.elevenlabsApiKey = 'sk_test_retry_key';
+  let calls = 0;
+  try {
+    const out = await transcribeWithElevenLabs(
+      { buffer: Buffer.from('audio-bytes'), mimetype: 'audio/webm', originalname: 'clip.webm' },
+      {
+        fetchImpl: async () => {
+          calls += 1;
+          if (calls === 1) return new Response('upstream error', { status: 502 });
+          return new Response(JSON.stringify({ text: 'Injured cat near park gate.', language_code: 'eng' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      },
+    );
+    assert.equal(calls, 2);
+    assert.equal(out.transcript, 'Injured cat near park gate.');
+  } finally {
+    config.elevenlabsApiKey = prevKey;
+  }
+});
+
+test('transcribeWithElevenLabs maps 401/403 to 503 VOICE_AUTH_ERROR and timeout to 504 VOICE_TIMEOUT', async () => {
+  const prevKey = config.elevenlabsApiKey;
+  config.elevenlabsApiKey = 'sk_test_auth_key';
+  try {
+    await assert.rejects(
+      () => transcribeWithElevenLabs(
+        { buffer: Buffer.from('audio-bytes'), mimetype: 'audio/webm' },
+        { fetchImpl: async () => new Response(JSON.stringify({ detail: 'missing permission' }), { status: 401 }) },
+      ),
+      (e) => e.status === 503 && e.code === 'VOICE_AUTH_ERROR',
+    );
+    await assert.rejects(
+      () => transcribeWithElevenLabs(
+        { buffer: Buffer.from('audio-bytes'), mimetype: 'audio/webm' },
+        {
+          fetchImpl: async () => {
+            const err = new Error('timed out');
+            err.name = 'TimeoutError';
+            throw err;
+          },
+        },
+      ),
+      (e) => e.status === 504 && e.code === 'VOICE_TIMEOUT',
+    );
+  } finally {
+    config.elevenlabsApiKey = prevKey;
+  }
+});

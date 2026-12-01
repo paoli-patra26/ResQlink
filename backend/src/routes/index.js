@@ -180,9 +180,14 @@ export function apiRouter() {
   }));
 
   // ---- voice-to-text incident reporting ----
-  r.post('/voice/transcribe', requireAuth, uploadLimiter, audioUpload.single('file'), h((req) => (
-    transcribeAndAssessVoiceReport(req.actor, req.file)
-  )));
+  r.post('/voice/transcribe', requireAuth, uploadLimiter, audioUpload.single('file'), h((req, res) => {
+    res.setTimeout(65_000, () => {
+      if (!res.headersSent) {
+        res.status(504).json({ error: { code: 'REQUEST_TIMEOUT', message: 'Voice transcription timed out' } });
+      }
+    });
+    return transcribeAndAssessVoiceReport(req.actor, req.file);
+  }));
 
   // ---- admin (role from DB + MFA) ----
   const a = Router();

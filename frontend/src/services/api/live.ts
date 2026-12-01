@@ -68,14 +68,37 @@ export interface VoiceTranscribeResult {
   };
 }
 
-export async function transcribeVoiceReport(audioBlob: Blob): Promise<VoiceTranscribeResult> {
+function inferAudioFilename(blob: Blob): string {
+  if (blob instanceof File && blob.name) return blob.name;
+  const mime = (blob.type || '').split(';')[0].trim().toLowerCase();
+  const extMap: Record<string, string> = {
+    'audio/webm': 'webm',
+    'video/webm': 'webm',
+    'audio/ogg': 'ogg',
+    'audio/opus': 'ogg',
+    'audio/mp4': 'm4a',
+    'video/mp4': 'm4a',
+    'audio/m4a': 'm4a',
+    'audio/x-m4a': 'm4a',
+    'audio/mpeg': 'mp3',
+    'audio/mp3': 'mp3',
+    'audio/wav': 'wav',
+    'audio/x-wav': 'wav',
+    'audio/wave': 'wav',
+    'audio/flac': 'flac',
+    'audio/aac': 'aac',
+  };
+  return `voice-report.${extMap[mime] ?? 'webm'}`;
+}
+
+export async function transcribeVoiceReport(audioBlob: Blob, opts?: { signal?: AbortSignal }): Promise<VoiceTranscribeResult> {
   const fd = new FormData();
-  const ext = audioBlob.type.includes('mp4') ? 'm4a' : audioBlob.type.includes('ogg') ? 'ogg' : 'webm';
-  fd.append('file', audioBlob, `voice-report.${ext}`);
+  fd.append('file', audioBlob, inferAudioFilename(audioBlob));
   return http<VoiceTranscribeResult>('/voice/transcribe', {
     method: 'POST',
     body: fd,
-    timeoutMs: 45_000,
+    timeoutMs: 65_000,
+    signal: opts?.signal,
   });
 }
 
