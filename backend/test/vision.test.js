@@ -365,6 +365,7 @@ function setup({ assess, store = fakeStore(), mcp = fakeMcp(), inc = INC() } = {
     connectMcp: mcp.connect,
     coordinate: (i, a, m, log) => wf.coordinateFromAssessment(i, a, m, log),
     audit: async () => {},
+    afterAssessment: async () => {},
   });
   return { store, mcp };
 }

@@ -23,6 +23,7 @@ import { summariseUsage, usageFromAttempts, usageLogLine } from './vision/usage.
 import { requireAdmin } from '../lib/actor.js';
 import { parse } from '../lib/validate.js';
 import { z } from 'zod';
+import { applyAiOutcome } from '../services/triage.js';
 
 /*
  * Incident AI lifecycle
@@ -202,6 +203,8 @@ let deps = {
   schedule: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
   now: () => Date.now(),
   log: (line) => console.log(line),
+  // Sets the operational priority from the AI result (raise-only) and broadcasts the incident alert.
+  afterAssessment: (incidentId, outcome) => applyAiOutcome(incidentId, outcome),
 };
 /** Test hook: replace collaborators (DB store, model calls, MCP). */
 export function setAgentDepsForTests(patch) { deps = { ...deps, ...patch }; }
@@ -254,6 +257,7 @@ export async function processAssessment(assessmentId) {
       recommended_help_types: ruleHelp, missing_information: inc.missing_information ?? [], requires_human_review: true,
       coordination_status: 'skipped', coordination_summary: NOT_RUN,
     });
+    await deps.afterAssessment(inc.id, { status: 'skipped', assessmentId }).catch(() => {});
     return { status: 'skipped' };
   }
 
@@ -294,6 +298,7 @@ export async function processAssessment(assessmentId) {
     }).catch((e) => console.error('[agent] could not record failure:', e.message));
     logUsage('failed');
     deferrals.delete(assessmentId);
+    await deps.afterAssessment(inc.id, { status: 'failed', assessmentId }).catch(() => {});
     await deps.audit({ ...AGENT_ACTOR }, 'agent.assessment', 'incident', inc.id, { status: 'failed', code: result.code, assessment_id: assessmentId }).catch(() => {});
     return { status: 'failed', code: result.code };
   }
@@ -319,7 +324,10 @@ export async function processAssessment(assessmentId) {
     return { status: 'failed', code: 'persistence' };
   }
 
-  // Validated + saved → existing MCP coordination agent.
+  // Validated + saved → operational priority (raise-only) + broadcast alert to every eligible rescuer.
+  await deps.afterAssessment(inc.id, { status: 'completed', severity: final.severity, assessmentId }).catch(() => {});
+
+  // Then the existing MCP coordination agent (proximity-based offers, unchanged).
   const log = [];
   let coord;
   let conn;

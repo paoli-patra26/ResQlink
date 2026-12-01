@@ -1,6 +1,7 @@
 import { assertServerConfig, config, resolveAiProvider, resolveCoordinationProvider } from './config.js';
 import { createApp } from './app.js';
 import { recoverAssessments, startRecoverySweeper } from './agent/workflow.js';
+import { alertRecentIncidents } from './services/alerts.js';
 
 assertServerConfig();
 const assessment = resolveAiProvider();
@@ -18,4 +19,7 @@ createApp().listen(config.port, () => {
     .then((r) => console.log(`[startup] AI recovery: ${JSON.stringify(r)}`))
     .catch((e) => console.error('[startup] assessment recovery failed:', e.message));
   startRecoverySweeper();
+  alertRecentIncidents()
+    .then((n) => console.log(`[startup] alert re-check for ${n} recent incident(s)`))
+    .catch((e) => console.error('[startup] alert re-check failed:', e.message));
 });

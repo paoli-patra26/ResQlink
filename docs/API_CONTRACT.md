@@ -232,6 +232,82 @@ Nobody found → `200` with `"notified": 0, "reason": "NO_ELIGIBLE_RESCUERS" | "
 
 ---
 
+## 3b. Rescuer alerts, second opinions and operational priority (migration 0010)
+
+**In-app only.** Alerts are rows in `notifications`, delivered by Supabase Realtime and read with the existing `GET /api/me/notifications`. **There is no SMS, email or push.**
+
+### Alerts
+- **Who:** every rescuer who is **verified, active, opted in** and has a linked account. **There's no distance filter.**
+- **When:** as soon as the AI assessment finishes (completed, failed or skipped), or after **2 minutes** (`AI_ALERT_MAX_WAIT_MS`) if the AI is still running.
+- **Duplicates:** at most **one** `incident_alert` per rescuer per incident, plus one `incident_escalation` when the priority becomes **critical**.
+- **Not an assignment:** an alert never creates an assignment. Accepting a rescue is still `POST /api/rescue-assignments/:id/accept` on an offer.
+
+Notification row (as the frontend receives it via Realtime or `/me/notifications`):
+```json
+{ "id": "uuid", "type": "incident_alert", "incident_id": "uuid", "channel": "in_app", "read_at": null,
+  "title": "New incident: Medical attention · AI provisional HIGH",
+  "body": "Incident <uuid>\nArea: Dasarahalli, Bengaluru\nReport: Dog with head stuck in a jar… [number removed]\nAI provisional severity: HIGH · urgency: urgent\nVisible warning signs (AI-observed): entrapment\nCurrent priority: HIGH\nAI assessment is provisional and requires human verification.\nThis alert is not an assignment; accepting a rescue is a separate step.\nReview: /incidents/<uuid>/review" }
+```
+- **Content:** only the locality is included, never the street address. Phone numbers and emails typed into the description are replaced with `[number removed]` / `[email removed]`.
+- **If the AI hasn't finished or failed,** the body says `AI assessment: pending` or `AI assessment: unavailable — assess from the report and photos`.
+- **Escalations** use `type: "incident_escalation"` and the title `ESCALATED to CRITICAL: …`.
+
+### `PATCH /api/rescuers/me/alerts` (signed-in user with a rescuer profile) — opt in or out
+Body `{ "incident_alerts_opt_in": true }` → `{ "id", "incident_alerts_opt_in", "verification_status", "is_active", "will_receive_alerts": true }`. The default is **off**, and only verified, active rescuers receive alerts.
+
+### Review page `/incidents/:id/review` (frontend route); what to call
+1. `GET /api/incidents/:id`: the report, photos (signed URLs for operators) and the `ai_assessment` sections.
+2. `GET /api/incidents/:id/priority`: the working priority and its history.
+3. `GET /api/incidents/:id/reviews`: rescuer opinions. **Blind:** a rescuer sees the others only after submitting their own; admins always see them.
+4. `POST /api/incidents/:id/reviews`: submit an opinion.
+
+### `POST /api/incidents/:id/reviews` (verified rescuer or admin; **not** on your own report; never the AI) → 201
+```json
+{ "severity": "low|medium|high|critical|unclear", "urgency": "routine|urgent|immediate|uncertain",
+  "opinion": "agree|underestimated|overestimated|cannot_determine", "explanation": "at least 10 characters" }
+```
+Response:
+```json
+{ "review": { "id": "uuid", "incident_id": "uuid", "ai_assessment_id": "uuid", "reviewer_user_id": "uuid", "rescuer_id": "uuid",
+              "severity": "high", "urgency": "urgent", "opinion": "underestimated", "explanation": "…", "created_at": "…" },
+  "priority": { "from": "medium", "to": "high", "changed": true, "outcome": "escalated" },
+  "message": "Priority raised." }
+```
+`outcome`:
+- `escalated` / `set`: the priority was raised or set.
+- `agreed`: same as now.
+- `downgrade_requires_admin`: the opinion is stored, but the priority isn't lowered.
+- `urgent_review_requested`: severity `unclear`; the incident is flagged.
+
+Each opinion is a separate record. The AI assessment is never changed.
+
+### `GET /api/incidents/:id/reviews` (verified rescuer or admin)
+`{ "data": [review…], "hidden_count": 0 }`. Before submitting your own: `{ "data": [], "hidden_count": 2, "note": "Submit your own review…" }`.
+
+### `GET /api/incidents/:id/priority` (verified rescuer or admin)
+```json
+{ "incident_id": "uuid", "operational_priority": "high", "source": "rescuer", "updated_at": "…", "needs_urgent_review": false,
+  "history": [ { "from_priority": null, "to_priority": "medium", "source": "ai", "ai_assessment_id": "uuid", "reason": "AI provisional severity medium", "created_at": "…" },
+               { "from_priority": "medium", "to_priority": "high", "source": "rescuer", "actor_id": "uuid", "rescuer_review_id": "uuid", "reason": "Rescuer review: underestimated", "created_at": "…" } ] }
+```
+**Rules:**
+- The priority starts from the AI's severity. The AI can only **raise** it.
+- Any verified rescuer can **raise** it immediately; a lower opinion is **never** applied.
+- `unclear` stays `unclear` with `needs_urgent_review: true`. It's never auto-converted to high.
+- AI failure → `needs_urgent_review: true` and no priority is invented.
+- Every change is a history row.
+
+### `POST /api/admin/incidents/:id/priority` (admin + MFA) — admin-confirmed priority, any direction
+Body `{ "priority": "medium", "reason": "Vet examined: superficial wound." }` → `{ "from": "high", "to": "medium", "changed": true }`. It's recorded with `source: "admin"`.
+
+### What the AI can't do (unchanged and tested)
+It can't submit reviews, set priority, verify, accept, mark rescued or close. Proximity-based dispatch offers (`notify_eligible_rescuers`) are unchanged, and separate from alerts.
+
+### Reporter phone numbers
+**They're not shared in this phase.** No endpoint, notification or log contains reporter contact details.
+
+---
+
 ## 4. Rescue assignments
 
 ### `GET /api/rescue-assignments` (auth) — rescuers see their own; admins see all

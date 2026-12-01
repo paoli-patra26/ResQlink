@@ -235,6 +235,22 @@ Keep `confidence_score` as the model's own number, and add a separate, code-calc
 - Use: never show it as a probability. Low evidence quality forces review and blocks LOW, as `cannot_determine` already does.
 - Tests to write first: a table of the input combinations above with the expected level and reasons, and a check that it never changes severity by itself.
 
+## Human-in-the-loop (migration 0010)
+- **After every assessment** (completed, failed or skipped), `services/triage.applyAiOutcome`:
+  - sets the operational priority from the AI severity. It's raise-only, and `unclear` → `needs_urgent_review`;
+  - or, on failure, flags the incident for urgent review;
+  - then broadcasts an in-app alert to every opted-in verified rescuer (`services/alerts.js`). There's no distance filter, and it's never an assignment.
+- **If the AI is slow,** a 2-minute fallback timer alerts anyway, and recent incidents are re-checked at startup. The dedupe key prevents duplicates.
+- **Rescuer second opinions** (`rescuer_reviews`) are stored separately. They can raise the priority immediately but never lower it; lowering is admin-only, with a reason. Every change is written to `incident_priority_events`.
+- **Data kept separate for future training:**
+  - the report (`incidents`);
+  - the AI result and visual observations (`ai_assessments`);
+  - each rescuer opinion (`rescuer_reviews`);
+  - admin-confirmed priority (`incident_priority_events` with `source = admin`);
+  - the working priority (`incidents.operational_priority`).
+
+See API_CONTRACT §3b.
+
 ## Testing
 - **Automated** (`npm test`): 55 tests in total, including 31 new vision and lifecycle tests with mocked models.
 - **Real OpenRouter image test** (needs the key; read-only):

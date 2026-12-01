@@ -58,6 +58,9 @@ export const config = {
   staleProcessingMinutes: Number(process.env.AI_STALE_PROCESSING_MINUTES || 15),
   recoveryMaxAutoRetries: Number(process.env.AI_RECOVERY_MAX_AUTO_RETRIES || 1),
   recoverySweepMs: Number(process.env.AI_RECOVERY_SWEEP_MS || 300_000),
+  // Broadcast alerts: alert even if the AI has not finished within this time; startup re-check window.
+  alertMaxWaitMs: Number(process.env.AI_ALERT_MAX_WAIT_MS || 120_000),
+  alertStartupSweepHours: Number(process.env.ALERT_STARTUP_SWEEP_HOURS || 6),
   visionMinIntervalMs: Number(process.env.AI_MIN_INTERVAL_MS || 4000),
   // Photos go to the AI unless the reporter declined (opt_out) / only if they agreed (opt_in).
   aiPhotoConsentMode: process.env.AI_PHOTO_CONSENT_MODE === 'opt_in' ? 'opt_in' : 'opt_out',

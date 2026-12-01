@@ -246,7 +246,7 @@ test('an invalid response can never become a (low-severity) assessment: workflow
   wf.setAgentDepsForTests({
     store, getIncident: async () => INC(), loadImages: async () => ({ images: IMG, skipped: [] }),
     assessVision: async () => ({ ok: false, code: 'invalid_output', reason: 'Model output failed validation', attempts: [{ model: NEMO, ok: true }, { model: NEMO, ok: true, repair: true }] }),
-    connectMcp: async () => { throw new Error('coordination must not run'); }, audit: async () => {}, log: () => {}, now: () => T0,
+    connectMcp: async () => { throw new Error('coordination must not run'); }, audit: async () => {}, log: () => {}, now: () => T0, afterAssessment: async () => {},
   });
   const q = await wf.queueAssessment('inc-1');
   await wf.drainAgentQueue();
@@ -305,6 +305,7 @@ function setupRecovery({ store, getIncident = async (id) => INC({ id }), assessR
     assessVision: async () => { modelCalls += 1; return assessResult ?? { ok: true, output: OUT(), model: NEMO, attempts: [{ model: NEMO, ok: true }] }; },
     connectMcp: async () => ({ mcp: { listTools: async () => ({ tools: [] }), callTool: async () => ({ structuredContent: {} }) }, close: async () => {} }),
     coordinate: async () => ({ summary: 'ok', complete: true }), audit: async () => {}, log: () => {}, now: () => T0,
+    afterAssessment: async () => {},
   });
   return { calls: () => modelCalls };
 }

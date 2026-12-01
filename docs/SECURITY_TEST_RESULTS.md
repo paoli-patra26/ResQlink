@@ -178,3 +178,33 @@ All of these pass:
 - **Live DB (read-only):** the new store queries (`findStaleProcessing`, `pendingRows`, `usageRows`, `countInterrupted`) run against Supabase. The existing real assessment's usage reads 3 calls, 2× 429 and 1 Nemotron success, which matches the test run.
 
 **Still not verified with a real model:** that the free models return `visual_red_flags` and `image_quality` correctly, and that cooldowns behave as expected against live 429s.
+
+## 2026-12-01: Broadcast alerts, rescuer second opinions, operational priority (mocked)
+`npm test` passes **121/121**: the 99 previous tests plus 22 new ones in `test/triage.test.js`. **No real notifications were sent.** Fake repositories model the DB rules (eligibility filter, unique `dedupe_key`).
+- **Alerts:**
+  - all eligible rescuers are alerted regardless of distance (next door, 300 km away, or no location);
+  - nobody else is: not the unverified, inactive, opted-out, unlinked, suspended or the reporter;
+  - each rescuer gets one alert even across fallback timer, AI completion and startup re-check;
+  - escalation is a separate alert, once each;
+  - the content has the ID, category, locality, description, AI severity/urgency, warning signs, the provisional note and the review link;
+  - **no street address, phone number or email** (redacted even when typed into the description);
+  - AI pending or failed → the alert still goes out with that status;
+  - alert errors never throw into incident creation;
+  - an alert never creates an assignment, and the dispatch tools are unchanged.
+- **Priority:**
+  - the AI sets the initial priority and the change is recorded;
+  - AI failure → urgent review flag, no invented priority;
+  - a rescuer review is stored separately and linked to the AI result;
+  - escalation medium → high is applied and recorded; agreement makes no change; → critical sends an escalation alert;
+  - a lower opinion is stored but not applied;
+  - `unclear` stays unclear and flagged; a rescuer's "low" on an unclear case isn't applied; "high" resolves it;
+  - the AI only raises; the admin can set any priority with a reason;
+  - concurrent changes re-decide instead of overwriting.
+- **Permissions:**
+  - the AI agent, normal users and unverified rescuers can't review or set priority; rescuers can't set priority directly;
+  - a reporter can't review their own report;
+  - reviews are blind until you submit your own;
+  - validation rejects short explanations and unknown values.
+- **Workflow:** the priority and alert hook runs after completed, failed and skipped assessments.
+
+**Not yet verified live:** these tests need migration 0010 applied. There are 0 verified, linked rescuers in the database, so a live broadcast would currently reach nobody.

@@ -13,6 +13,8 @@ import * as notifications from '../services/notifications.js';
 import * as admin from '../services/admin.js';
 import { uploadImage } from '../services/uploads.js';
 import { getAiUsage, queueAssessment, requestAgentRun } from '../agent/workflow.js';
+import * as triage from '../services/triage.js';
+import { scheduleAlertFallback } from '../services/alerts.js';
 import { SYMPTOM_KEYS, SYMPTOM_LABELS } from '../lib/symptoms.js';
 
 export const AI_PHOTO_DISCLOSURE = 'To help rescuers prioritise, your photos and description (without your name or contact details) are sent to an external AI service (OpenRouter, using free AI models) for an automated, provisional assessment. Free AI providers may store or use this data to improve their models. Do not include people, faces, number plates or addresses in photos. You can choose not to share photos with the AI; your report will still be saved and seen by rescuers.';
@@ -94,6 +96,8 @@ export function apiRouter() {
     const inc = await incidents.createIncident(req.actor, req.body);
     let ai = { status: 'not_queued' };
     try { ai = await queueAssessment(inc.id, req.actor); } catch (e) { console.error('[agent] could not queue assessment:', e.message); }
+    // Alert every eligible rescuer even if the AI is slow or fails (no-op if already alerted).
+    scheduleAlertFallback(inc.id);
     return { ...incidents.toPublicIncident(inc, req.actor), ai_assessment_status: ai.status, ai_assessment_id: ai.assessment_id ?? null };
   }));
   r.get('/incidents/:id', h((req) => incidents.getIncident(req.actor, req.params.id)));
@@ -103,6 +107,10 @@ export function apiRouter() {
   // Admin-only re-run (failed/skipped or changed inputs); cached otherwise. GET never triggers a model call.
   r.post('/incidents/:id/assessment', requireAuth, agentLimiter, h((req) => requestAgentRun(req.actor, req.params.id)));
   r.get('/incidents/:id/assessments', requireAuth, h((req) => incidents.listAssessments(req.actor, req.params.id)));
+  // Human-in-the-loop: rescuer second opinions + operational priority (verified rescuers / admins).
+  r.post('/incidents/:id/reviews', requireAuth, writeLimiter, c((req) => triage.submitReview(req.actor, req.params.id, req.body)));
+  r.get('/incidents/:id/reviews', requireAuth, h((req) => triage.listReviews(req.actor, req.params.id)));
+  r.get('/incidents/:id/priority', requireAuth, h((req) => triage.getPriority(req.actor, req.params.id)));
   r.post('/incidents/:id/notify-rescuers', requireAuth, notifyLimiter, h((req) =>
     assignments.notifyEligibleRescuers(req.actor, { ...req.body, incident_id: req.params.id })));
   r.get('/incidents/:id/nearby', requireAuth, h(async (req) => {
@@ -127,6 +135,7 @@ export function apiRouter() {
   r.post('/rescuers/apply', requireAuth, writeLimiter, c((req) => rescuers.applyAsRescuer(req.actor, req.body)));
   r.get('/rescuers/me', requireAuth, h(async (req) => ({ rescuer: await rescuers.getOwnRescuer(req.actor) })));
   r.patch('/rescuers/me', requireAuth, writeLimiter, h((req) => rescuers.updateOwnRescuer(req.actor, req.body)));
+  r.patch('/rescuers/me/alerts', requireAuth, writeLimiter, h((req) => triage.setAlertOptIn(req.actor, req.body)));
   r.post('/rescuers/search', requireAuth, h((req) => rescuers.findEligibleRescuers(req.actor, req.body)));
   r.get('/rescuers/:id', h((req) => rescuers.getRescuer(req.actor, req.params.id)));
 
@@ -167,6 +176,8 @@ export function apiRouter() {
   a.patch('/localities/:id', h((req) => localities.reviewLocality(req.actor, req.params.id, req.body)));
   // OpenRouter usage from recorded attempts (no keys, prompts or images) + current model cooldowns.
   a.get('/ai-usage', h((req) => getAiUsage(req.actor, req.query)));
+  // Admin-confirmed priority (any direction, with a reason; recorded in the priority history).
+  a.post('/incidents/:id/priority', h((req) => triage.adminSetPriority(req.actor, req.params.id, req.body)));
   a.get('/audit-logs', h((req) => admin.listAuditLogs(req.actor, req.query)));
   a.post('/facilities', c((req) => facilities.createFacility(req.actor, req.body)));
   a.patch('/facilities/:id', h((req) => facilities.updateFacility(req.actor, req.params.id, req.body)));
