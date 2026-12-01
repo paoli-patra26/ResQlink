@@ -1,0 +1,3754 @@
+{
+ "note": "SYNTHETIC, UNVERIFIED test labels exported from public.synthetic_test_incidents. Not real incidents, not veterinarian-confirmed. Used only to test deterministic rules offline.",
+ "exported_rows": 200,
+ "rows": [
+  {
+   "synthetic_incident_id": "SYN-0001",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0002",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0003",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0004",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0005",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0006",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0007",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0008",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0009",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0010",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0011",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0012",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "partial",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "partially_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0013",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0014",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0015",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "contradiction",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0016",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0017",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0018",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "serious_not_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0019",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0020",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0021",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "stable_with_symptom",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0022",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0023",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0024",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "unknown",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "insufficient_info",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0025",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0026",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0027",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0028",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0029",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0030",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0031",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0032",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0033",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0034",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0035",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0036",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0037",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0038",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0039",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "partial",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "partially_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0040",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0041",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0042",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "contradiction",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0043",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0044",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0045",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "serious_not_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0046",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0047",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0048",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "stable_with_symptom",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0049",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0050",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0051",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "unknown",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "insufficient_info",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0052",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0053",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0054",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0055",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0056",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0057",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0058",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0059",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0060",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0061",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0062",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0063",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0064",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0065",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0066",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "partial",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "partially_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0067",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0068",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0069",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "contradiction",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0070",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0071",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0072",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "serious_not_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0073",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0074",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0075",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "stable_with_symptom",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0076",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0077",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0078",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "unknown",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "insufficient_info",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0079",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0080",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0081",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0082",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0083",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0084",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0085",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0086",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0087",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0088",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0089",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0090",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0091",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0092",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0093",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "partial",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "partially_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0094",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0095",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0096",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "contradiction",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0097",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0098",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0099",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "serious_not_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0100",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0101",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0102",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "stable_with_symptom",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0103",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0104",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0105",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "unknown",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "insufficient_info",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0106",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0107",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0108",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0109",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0110",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0111",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0112",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0113",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0114",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0115",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0116",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0117",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0118",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0119",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0120",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "partial",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "partially_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0121",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0122",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0123",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "contradiction",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0124",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0125",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0126",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "serious_not_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0127",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0128",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0129",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "stable_with_symptom",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0130",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0131",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0132",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "unknown",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "insufficient_info",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0133",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0134",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0135",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0136",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0137",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0138",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0139",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0140",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0141",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0142",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0143",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0144",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0145",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0146",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0147",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "partial",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "partially_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0148",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0149",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0150",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "contradiction",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0151",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0152",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0153",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "serious_not_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0154",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0155",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0156",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "stable_with_symptom",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0157",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0158",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0159",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "unknown",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "insufficient_info",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0160",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0161",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0162",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0163",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0164",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0165",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0166",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0167",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0168",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0169",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0170",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0171",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0172",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0173",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0174",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "partial",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "partially_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0175",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0176",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0177",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "contradiction",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0178",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0179",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0180",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "serious_not_visible",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0181",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0182",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0183",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "stable_with_symptom",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0184",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0185",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0186",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Entrapment in drain/fencing"
+   ],
+   "image_quality": "unknown",
+   "visual_red_flags": [
+    "trapped_animal"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "insufficient_info",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0187",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Thermal or chemical burns"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "burn_lesions"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0188",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Severe dehydration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "lethargy"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0189",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Generalized weakness"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "weak_posture"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0190",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Laboured breathing / respiratory distress"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "open_mouth_breathing"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0191",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Collapsed / unresponsive appearance"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "unresponsive"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0192",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Active traffic / highway danger"
+   ],
+   "image_quality": "poor",
+   "visual_red_flags": [
+    "roadway_hazard"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "poor_quality",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0193",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Bleeding + suspected fracture + shock"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "shock_risk"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0194",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [],
+   "image_quality": "clear",
+   "visual_red_flags": [],
+   "provisional_severity": "unclear",
+   "provisional_urgency": "uncertain",
+   "medical_attention_recommendation": "Unsure",
+   "requires_human_review": true,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0195",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Superficial wound"
+   ],
+   "image_quality": "night_dark",
+   "visual_red_flags": [
+    "minor_abrasion"
+   ],
+   "provisional_severity": "low",
+   "provisional_urgency": "routine",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "night_time",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0196",
+   "incident_category": "suspected_cruelty",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Deep laceration"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "deep_wound"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0197",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "abandonment",
+   "reported_symptoms": [
+    "Visible bleeding"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "active_bleeding"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0198",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "lost",
+   "reported_symptoms": [
+    "Heavy arterial/continuous bleeding"
+   ],
+   "image_quality": "blurry",
+   "visual_red_flags": [
+    "heavy_bleeding"
+   ],
+   "provisional_severity": "critical",
+   "provisional_urgency": "immediate",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": true,
+   "difficult_case_type": "blurry",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0199",
+   "incident_category": "abandonment_lost_found",
+   "incident_subtype": "found",
+   "reported_symptoms": [
+    "Suspected limb fracture"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "limb_deformity"
+   ],
+   "provisional_severity": "high",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  },
+  {
+   "synthetic_incident_id": "SYN-0200",
+   "incident_category": "medical_attention",
+   "incident_subtype": null,
+   "reported_symptoms": [
+    "Difficulty walking / limping"
+   ],
+   "image_quality": "clear",
+   "visual_red_flags": [
+    "mobility_impairment"
+   ],
+   "provisional_severity": "medium",
+   "provisional_urgency": "urgent",
+   "medical_attention_recommendation": "Yes",
+   "requires_human_review": false,
+   "difficult_case_type": "none",
+   "source": "synthetic",
+   "verification_status": "synthetic_unverified"
+  }
+ ]
+}

@@ -251,6 +251,11 @@ Keep `confidence_score` as the model's own number, and add a separate, code-calc
 
 See API_CONTRACT §3b.
 
+## Synthetic dataset (`synthetic_test_incidents`)
+- **Contents:** 200 rows, **0 images** (only placeholder text), all dogs, generated from one seed. Every label is a fixed lookup of 15 symptom phrases.
+- **Unsuitable for:** fine-tuning or example retrieval, because answers would leak through the symptom text and there's no visual content.
+- **Used for:** offline tests of the deterministic rules only (see SECURITY_TEST_RESULTS, "Offline rule tests"). It isn't part of any prompt or memory.
+
 ## Testing
 - **Automated** (`npm test`): 55 tests in total, including 31 new vision and lifecycle tests with mocked models.
 - **Real OpenRouter image test** (needs the key; read-only):

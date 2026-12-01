@@ -244,3 +244,22 @@ All of these pass:
 - AI content analysis degrades gracefully on timeout/error: **PASS**
 - Concurrent submissions from same IP accurately counted: **PASS**
 - Unauthorized users rejected from `/api/admin/suspicious-activity` (`401`/`403`): **PASS**
+
+## 2026-12-01: Offline rule tests on the 200 SYNTHETIC incidents (no AI, no DB)
+- **Source:** `public.synthetic_test_incidents`, exported read-only by `backend/scripts/export-synthetic-fixtures.js` to `backend/test/fixtures/synthetic-incidents.json` (labels and structure only, 108 KB). These labels are **synthetic and unverified**, so they're used to build inputs, never as ground truth.
+- **What's tested:** `backend/test/synthetic-rules.test.js` tests **our code rules (`finalize.js`), not the AI model**. The dataset's vocabulary is mapped to ours; it's documented in the test, and 6 dataset flags with no visible-sign equivalent are left unmapped.
+- **Results:** `npm test` passes **153/153**.
+  - **AI agrees with the label:** the rules never lower a label, keep unclear, and make critical immediate.
+  - **Review policy:** every high/critical/unclear case requires review. **55 synthetic rows say "no review"**; our policy overrides them.
+  - **Photo quality:** poor or limited photos never end as LOW/ROUTINE.
+- **AI under-calls everything as low/routine:**
+  - heavy bleeding and collapse/unresponsive → **critical/immediate**;
+  - fracture, entrapment, traffic and breathing difficulty → **high**;
+  - bleeding, laceration and burns → **medium** (synthetic label: high);
+  - all of these with human review.
+- **Known gaps** (pinned by the test, so any change must be deliberate): with a good photo, confidence ≥ 0.7 and no mapped sign, the rules allow LOW for:
+  - "generalised weakness";
+  - "severe dehydration";
+  - a report with **no symptom at all**.
+
+  In these cases we currently rely on the AI and on rescuers' second opinions. Proposed fixes, not applied: add `unusual_weakness` to the reporter floor list, and block LOW when the report is incomplete (`completeness_status = Insufficient`).
