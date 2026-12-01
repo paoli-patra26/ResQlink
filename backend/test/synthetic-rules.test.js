@@ -137,10 +137,38 @@ test('KNOWN GAPS (documented, not silently accepted): presentations our code rul
     const f = run(r, 'low', 'routine', 0.9);
     if (f.severity === 'low') gaps.add(`${r.reported_symptoms.join(' + ')} (synthetic label ${r.provisional_severity})`);
   }
-  // Exact list on purpose: if a rule change closes or opens a gap, this test fails and the list must be updated deliberately.
-  assert.deepEqual([...gaps].sort(), [
-    ' (synthetic label unclear)',                       // no symptom and no visible sign at all → AI "low" passes the LOW guard
-    'Generalized weakness (synthetic label medium)',    // unusual_weakness is not in the reporter floor lists
-    'Severe dehydration (synthetic label medium)',      // mapped to unusual_weakness, same reason
-  ], 'gap list changed — review the rules and update this list deliberately');
+  // Exact list on purpose: if a rule change opens a gap again, this test fails and must be reviewed deliberately.
+  // Closed on 2026-12-01: weakness / dehydration (unusual_weakness floor) and no-symptom reports (no-condition-info LOW blocker).
+  assert.deepEqual([...gaps].sort(), [], 'gap list changed — review the rules and update this list deliberately');
+});
+
+test('GAP FIXES: weakness/dehydration ≥ medium/urgent + review; no-symptom report → unclear/uncertain + review', () => {
+  for (const r of ROWS.filter((x) => /weakness|dehydration/i.test(x.reported_symptoms.join(' ')))) {
+    const f = run(r, 'low', 'routine', 0.95);
+    assert.ok(atLeast(f.severity, 'medium'), r.synthetic_incident_id);
+    assert.equal(f.urgency_level, 'urgent', r.synthetic_incident_id);
+    assert.equal(f.requires_human_review, true, r.synthetic_incident_id);
+  }
+  for (const r of ROWS.filter((x) => x.reported_symptoms.length === 0)) {
+    const f = run(r, 'low', 'routine', 0.95);
+    assert.deepEqual([f.severity, f.urgency_level, f.requires_human_review], ['unclear', 'uncertain', true], r.synthetic_incident_id);
+    assert.ok(f.safety_adjustments.some((s) => /no condition information in the report/.test(s)) || QUALITY_MAP[r.image_quality] !== 'good');
+  }
+});
+
+test('GAP FIXES do not over-block: a healthy found dog (reporter says no medical help needed, clear photo) can still be LOW', () => {
+  const r = { synthetic_incident_id: 'TEST-FOUND', incident_category: 'abandonment_lost_found', incident_subtype: 'found', reported_symptoms: [], image_quality: 'clear', visual_red_flags: [] };
+  const { flags, quality, inc } = toInputs(r);
+  const base = {
+    animal_type: 'Dog', animal_count: 1, image_observations: [], image_quality: quality, visual_red_flags: flags, evidence_comparison: [],
+    evidence_conflicts: [], unknown_information: [], incident_summary: 's', severity: 'low', urgency_level: 'routine', urgency_reason: 'r',
+    medical_attention: 'no', confidence_score: 0.9, recommended_assistance: [], missing_information: [], requires_human_review: false,
+  };
+  const ok = finalizeAssessment(base, { ...inc, medical_attention_required: 'No' }, { images: IMG, modelId: 't' });
+  assert.deepEqual([ok.severity, ok.urgency_level], ['low', 'routine']);
+  const stated = finalizeAssessment(base, { ...inc, injury_or_condition: 'Looks healthy, wagging tail, wearing a collar' }, { images: IMG, modelId: 't' });
+  assert.equal(stated.severity, 'low', 'a stated condition also counts as condition information');
+  const incomplete = finalizeAssessment(base, { ...inc, medical_attention_required: 'No', completeness_status: 'Insufficient' }, { images: IMG, modelId: 't' });
+  assert.deepEqual([incomplete.severity, incomplete.urgency_level], ['unclear', 'uncertain'], 'an incomplete report blocks LOW');
+  assert.ok(incomplete.safety_adjustments.some((s) => /report marked incomplete/.test(s)));
 });

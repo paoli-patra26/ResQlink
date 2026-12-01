@@ -263,3 +263,9 @@ All of these pass:
   - a report with **no symptom at all**.
 
   In these cases we currently rely on the AI and on rescuers' second opinions. Proposed fixes, not applied: add `unusual_weakness` to the reporter floor list, and block LOW when the report is incomplete (`completeness_status = Insufficient`).
+
+### Gaps closed (same day)
+- `unusual_weakness` (weakness / dehydration) added to the reporter floor list: it now gives at least **medium/urgent** with human review.
+- **LOW is blocked when the report has no condition information.** That means no symptom answered, no stated condition, and the reporter didn't say "no medical help needed". It's also blocked when the report is marked incomplete. Those cases become **unclear/uncertain** with human review.
+- **No over-blocking:** a healthy found dog (the reporter says no medical help needed, or describes the condition, and the photo is clear) can still be LOW.
+- `npm test`: **155/155**. The pinned known-gap list in `synthetic-rules.test.js` is now **empty**.

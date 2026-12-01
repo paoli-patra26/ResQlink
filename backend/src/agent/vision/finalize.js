@@ -8,7 +8,8 @@ const URG_RANK = { routine: 1, urgent: 2, immediate: 3 };
 // ---- Deterministic rules (code-enforced; the model can raise but never lower below a floor) ----
 // Reporter answers ("yes") → floors.
 export const REPORTER_CRITICAL_FLAGS = ['unresponsive', 'difficulty_breathing'];                 // ≥ high / urgent
-export const REPORTER_SERIOUS_FLAGS = ['visible_bleeding', 'possible_fracture', 'trapped', 'environmental_danger', 'difficulty_walking']; // ≥ medium / urgent
+// unusual_weakness added after the synthetic-dataset rule tests (weakness / dehydration could otherwise end as LOW).
+export const REPORTER_SERIOUS_FLAGS = ['visible_bleeding', 'possible_fracture', 'trapped', 'environmental_danger', 'difficulty_walking', 'unusual_weakness']; // ≥ medium / urgent
 // Visual red flags seen in the photo ("present") → floors.
 export const VISUAL_CRITICAL = ['heavy_bleeding', 'unresponsive_appearance'];                     // ≥ critical / immediate
 export const VISUAL_HIGH = ['entrapment', 'exposed_bone_or_open_fracture', 'abnormal_limb_position', 'unable_to_stand', 'immediate_environmental_hazard']; // ≥ high / urgent
@@ -116,6 +117,7 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   // 4) LOW / ROUTINE need positive evidence: a good photo, no red flags (reported or visual), no conflicts,
   //    reporter not asking for medical help, and confidence ≥ LOW_MIN_CONFIDENCE. Otherwise → unclear / uncertain.
   const conflicts = a.evidence_conflicts.length > 0 || a.evidence_comparison.some((c) => c.image_shows === 'possibly_conflicting');
+  const noConditionInfo = Object.keys(symptoms).length === 0 && !(inc.injury_or_condition ?? '').trim() && inc.medical_attention_required !== 'No';
   const lowBlockers = [
     textOnly && 'no photograph',
     !textOnly && imageQuality !== 'good' && `image quality ${imageQuality}`,
@@ -124,6 +126,10 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     yes.some((k) => REPORTER_CRITICAL_FLAGS.includes(k) || REPORTER_SERIOUS_FLAGS.includes(k)) && 'reported red flags',
     conflicts && 'conflicting evidence',
     inc.medical_attention_required === 'Yes' && 'reporter says medical attention is required',
+    // LOW needs some information about the animal's condition from the report: an answered symptom question,
+    // a stated condition, or the reporter saying no medical help is needed. Otherwise "low" is just absence of data.
+    noConditionInfo && 'no condition information in the report',
+    inc.completeness_status === 'Insufficient' && 'report marked incomplete',
     a.confidence_score < LOW_MIN_CONFIDENCE && `confidence ${a.confidence_score} < ${LOW_MIN_CONFIDENCE}`,
   ].filter(Boolean);
   if (lowBlockers.length) {

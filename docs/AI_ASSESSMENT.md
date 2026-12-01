@@ -79,14 +79,14 @@ The server then adds `reporter_reported_symptoms` and `reported_description` (ta
 | Rule | Trigger | Effect |
 |---|---|---|
 | Reporter critical flags | reporter "yes" to unresponsive or difficulty breathing | at least **high / urgent** |
-| Reporter serious flags | reporter "yes" to bleeding, possible fracture, trapped, environmental danger or difficulty walking | at least **medium / urgent** |
+| Reporter serious flags | reporter "yes" to bleeding, possible fracture, trapped, environmental danger, difficulty walking or **unusual weakness** | at least **medium / urgent** |
 | Visual critical | photo `present`: heavy_bleeding or unresponsive_appearance | at least **critical / immediate** |
 | Visual high | photo `present`: entrapment, exposed_bone_or_open_fracture, abnormal_limb_position, unable_to_stand or immediate_environmental_hazard | at least **high / urgent** |
 | Visual medium | photo `present`: visible_bleeding or open_wound | at least **medium / urgent** |
 | Critical → immediate | severity is critical | urgency = immediate |
 | Report vs photo | reporter answered "no" but the matching visual flag is `present` | a neutral conflict is added, which triggers human review |
 | Medical attention | AI says "no" but the reporter says Yes **or** any visual flag is present | becomes "unsure" |
-| **LOW / ROUTINE guard** | the model says low or routine | allowed **only if** there is a photo **and** image_quality = good **and** no visual flags **and** no reported red flags **and** no conflicts **and** the reporter isn't asking for medical help **and** confidence ≥ 0.7 (`LOW_MIN_CONFIDENCE`). Otherwise low → **unclear** and routine → **uncertain**, with the reasons recorded. |
+| **LOW / ROUTINE guard** | the model says low or routine | allowed **only if** there is a photo **and** image_quality = good **and** no visual flags **and** no reported red flags **and** no conflicts **and** the reporter isn't asking for medical help **and** confidence ≥ 0.7 (`LOW_MIN_CONFIDENCE`) **and** the report contains condition information (an answered symptom, a stated condition, or the reporter saying no medical help is needed) **and** the report isn't marked incomplete. Otherwise low → **unclear** and routine → **uncertain**, with the reasons recorded. |
 | Text-only | no photo was analysed | flags are forced to `no_image` (an invented "present" is removed and can't raise anything) and image_quality = no_image |
 | Human review | text-only, any conflict, any safety adjustment, any visual flag present, image quality poor or limited, confidence < 0.6 (`REVIEW_BELOW_CONFIDENCE`), unclear or critical severity, uncertain urgency | `requires_human_review = true` |
 
