@@ -1,6 +1,6 @@
 // Multimodal assessment, fallback, safety rules, rescuer summary and lifecycle.
 // Deterministic: fake fetch for OpenRouter, fake store/MCP for the workflow. No network, no real key, no DB.
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.SUPABASE_URL ||= 'https://example.supabase.co';
@@ -15,6 +15,9 @@ const { photoConsentAllows, loadIncidentImages } = await import('../src/agent/vi
 const { presentAssessment } = await import('../src/agent/vision/view.js');
 const { inputHash } = await import('../src/agent/vision/store.js');
 const wf = await import('../src/agent/workflow.js');
+const { resetCooldownsForTests } = await import('../src/agent/vision/cooldown.js');
+// Cooldowns are process-wide; isolate tests from each other's 429s.
+beforeEach(() => resetCooldownsForTests());
 
 // Test-only settings (each test file runs in its own process).
 Object.assign(config, {

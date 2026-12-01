@@ -199,7 +199,14 @@ Each item has the same shape as `ai_assessment` below, plus `coordination`, `att
   "admin_confirmed": { "verification_status": "Unverified", "verified_at": null, "rescue_status": "Reported" },
   "can_retry": false, "failure_reason": null }
 ```
-Operators also get `coordination { status, summary, tool_calls }`, `attempts` and `skipped_media`. Render the four sections separately: AI fields are **never** admin-verified facts.
+Operators also get:
+- `coordination { status, summary, tool_calls }` and `skipped_media`;
+- `attempts [{ model, at, ok, kind, status, repair, ms, finish_reason, cooldown_until }]`;
+- `usage { total_calls, calls_per_model, rate_limited_429, repair_requests, successful_calls, failed_calls, skipped_for_cooldown, duration_ms }`.
+
+`requires_human_review` is always `true` for high, critical and unclear severity and for uncertain urgency.
+
+`assessment_status` can go back from `processing` to `pending` when every free model is cooling down (the `failure_reason` explains why). Render the four sections separately: AI fields are **never** admin-verified facts.
 
 ### `GET /api/incidents/:id/nearby?skills=medical_rescue` (verified rescuer / admin)
 ```json
@@ -403,6 +410,16 @@ Flow: upload first → send the returned `id` in `media_ids` (incidents/listings
 - `PATCH /api/admin/rescuers/:id/verification` — `{ "verification_status": "Verified"|"Rejected"|"Suspended"|"Pending", "note": "…" }` (Verified also grants role `rescuer`; cannot verify yourself)
 - `GET /api/admin/audit-logs?action=&entity_type=&entity_id=&channel=api|mcp|agent|import&page=`
 - Facilities/listings: §7, §9.
+
+### `GET /api/admin/ai-usage?days=7` (admin + MFA) — OpenRouter usage from recorded attempts
+```json
+{ "window_days": 7, "assessments": 4, "completed": 3, "failed": 1, "skipped": 0, "in_progress": 0,
+  "total_calls": 6, "rate_limited_429": 2, "repair_requests": 0, "average_calls_per_completed": 1.33,
+  "calls_per_model": { "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": { "calls": 4, "successful": 3, "failed": 1, "rate_limited_429": 0, "repairs": 0 } },
+  "per_assessment": [ { "assessment_id": "uuid", "incident_id": "uuid", "status": "completed", "model_used": "…:free", "total_calls": 1, "rate_limited_429": 0, "repair_requests": 0, "duration_ms": 31000, "created_at": "…" } ],
+  "cooldowns": [ { "model": "google/gemma-4-26b-a4b-it:free", "since": "…", "until": "…", "status": 429, "reason": "rate_limited" } ],
+  "note": "Counts are HTTP requests sent by this backend. Whether each request … counts against the OpenRouter free allowance is not confirmed by the provider." }
+```
 
 ### Locality reference points (admin)
 Used only to draw an approximate circle for incidents that name a locality but have no coordinates. **Only `Verified` entries are used.**

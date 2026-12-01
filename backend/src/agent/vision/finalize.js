@@ -23,6 +23,10 @@ const REPORT_VS_PHOTO = {
   difficulty_walking: ['unable_to_stand'],
   environmental_danger: ['immediate_environmental_hazard'],
 };
+// A "present" sign that logically implies another (heavy bleeding ⇒ bleeding; exposed bone ⇒ open wound).
+const VISUAL_IMPLIES = [['heavy_bleeding', 'visible_bleeding'], ['exposed_bone_or_open_fracture', 'open_wound']];
+// Severities/urgencies that ALWAYS need human review in the pilot (never lowered because of it).
+export const REVIEW_SEVERITIES = ['critical', 'high', 'unclear'];
 // LOW severity / ROUTINE urgency are only allowed with positive evidence.
 export const LOW_MIN_CONFIDENCE = 0.7;
 // Below this, human review is always required.
@@ -62,6 +66,14 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   if (textOnly && VISUAL_FLAG_KEYS.some((k) => a.visual_red_flags[k] === 'present')) adjustments.push('Removed visual red flags: no photograph was analysed.');
   const imageQuality = textOnly ? 'no_image' : a.image_quality === 'no_image' ? 'poor' : a.image_quality;
   const present = VISUAL_FLAG_KEYS.filter((k) => flags[k] === 'present');
+  const undetermined = VISUAL_FLAG_KEYS.filter((k) => flags[k] === 'cannot_determine');
+
+  // Internally contradictory flags from the model → recorded as a conflict (human review); floors still apply.
+  for (const [strong, weak] of VISUAL_IMPLIES) {
+    if (flags[strong] === 'present' && flags[weak] !== 'present') {
+      a.evidence_conflicts.push(`AI visual flags are inconsistent: ${VISUAL_FLAG_LABELS[strong]} marked present but ${VISUAL_FLAG_LABELS[weak]} marked ${flags[weak].replace(/_/g, ' ')}.`);
+    }
+  }
 
   // Reporter answered "no" but the photo appears to show the matching sign → conflict (never an accusation).
   for (const [symptom, visual] of Object.entries(REPORT_VS_PHOTO)) {
@@ -108,6 +120,7 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
     textOnly && 'no photograph',
     !textOnly && imageQuality !== 'good' && `image quality ${imageQuality}`,
     present.length && 'visual red flags present',
+    undetermined.length && `visual signs could not be determined (${undetermined.map((k) => k.replace(/_/g, ' ')).join(', ')})`,
     yes.some((k) => REPORTER_CRITICAL_FLAGS.includes(k) || REPORTER_SERIOUS_FLAGS.includes(k)) && 'reported red flags',
     conflicts && 'conflicting evidence',
     inc.medical_attention_required === 'Yes' && 'reporter says medical attention is required',
@@ -121,8 +134,8 @@ export function finalizeAssessment(model, inc, { images = [], modelId, responseM
   // 5) Human review triggers.
   const review = a.requires_human_review || textOnly || conflicts || adjustments.length > 0
     || a.confidence_score < REVIEW_BELOW_CONFIDENCE || ['poor', 'limited'].includes(imageQuality) || present.length > 0
-    || ['unclear', 'critical'].includes(a.severity) || a.urgency_level === 'uncertain';
-  if (review && !a.requires_human_review) adjustments.push('Human review required by policy (text-only, conflict, safety adjustment, visual red flag, image quality, low confidence, unclear or critical).');
+    || REVIEW_SEVERITIES.includes(a.severity) || a.urgency_level === 'uncertain';
+  if (review && !a.requires_human_review) adjustments.push('Human review required by policy (text-only, conflict, safety adjustment, visual red flag, image quality, low confidence, or high/critical/unclear severity / uncertain urgency).');
   a.requires_human_review = review;
 
   const result = {

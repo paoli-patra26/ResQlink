@@ -1,6 +1,7 @@
 import { SYMPTOM_KEYS } from '../../lib/symptoms.js';
+import { attemptsForOperators, usageFromAttempts } from './usage.js';
 
-export const ASSESSMENT_COLUMNS = 'id, status, provider, model, severity, urgency, urgency_level, medical_attention, urgency_reason, confidence, requires_human_review, recommended_help_types, missing_information, rescuer_summary, assessment_mode, images_analysed, output, error, coordination_status, coordination_summary, tool_calls, started_at, completed_at, created_at, updated_at';
+export const ASSESSMENT_COLUMNS = 'id, status, provider, model, severity, urgency, urgency_level, medical_attention, urgency_reason, confidence, requires_human_review, recommended_help_types, missing_information, rescuer_summary, assessment_mode, images_analysed, output, error, coordination_status, coordination_summary, tool_calls, attempts, started_at, completed_at, created_at, updated_at';
 
 const STATUS = { succeeded: 'completed' }; // legacy value
 
@@ -68,7 +69,8 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
   if (status === 'failed' || status === 'skipped') out.failure_reason = row.error ?? null;
   if (operatorView) {
     out.coordination = { status: row.coordination_status ?? null, summary: row.coordination_summary ?? null, tool_calls: row.tool_calls ?? [] };
-    out.attempts = (o.attempts ?? row.attempts ?? []).map((a) => ({ model: a.model, ok: a.ok, kind: a.kind ?? null, status: a.status ?? null, repair: !!a.repair }));
+    out.attempts = attemptsForOperators(row.attempts ?? []);
+    out.usage = usageFromAttempts(row.attempts ?? [], { startedAt: row.started_at, completedAt: row.completed_at });
     out.skipped_media = o.skipped_media ?? [];
   }
   return out;

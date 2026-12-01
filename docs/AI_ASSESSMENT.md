@@ -162,7 +162,78 @@ The incident's `rescue_status`, `verification_status`, category, subtype and des
 2. The repair request now keeps the original text, images and previous reply.
 3. The prompt now treats entrapment (head stuck in a container, entangled, stuck in a drain) as at least urgent. Before this, the model rated it "routine".
 
-**Limits to plan for:** OpenRouter free-tier keys get **50 free-model requests a day**. One assessment uses 1–5 requests; with both Gemma endpoints rate-limited, each one currently costs 3. Both Gemma free endpoints returned 429 throughout testing. Adding credit to the account raises the daily free limit, and the models stay free.
+**Limits to plan for:** OpenRouter publishes a daily request limit for free models on free-tier accounts. **We have not verified that limit from the API.** `/api/v1/key` returned `limit: 50, limit_remaining: 50`, which is most likely a credit limit and not a request counter. We also don't know whether a request answered with 429 counts against the allowance.
+- Both Gemma free endpoints returned 429 throughout testing.
+- With the per-model cooldown, a normal assessment costs **1 request** (Nemotron) while both Gemma models are cooling down, instead of 3 (see "Reliability").
+
+## Reliability: recovery, cooldown, usage, review (2026-12-01)
+
+### Per-model cooldown after a 429 (`agent/vision/cooldown.js`)
+- **When it starts:** a 429 puts that model in cooldown.
+  - The length is the provider's `Retry-After`, clamped to 30 s–60 min (`AI_MODEL_COOLDOWN_MIN_MS` / `_MAX_MS`).
+  - Without that header it's `AI_MODEL_COOLDOWN_MS`, 10 minutes by default.
+  - An existing longer cooldown is never shortened.
+- **While it's active:** the model is **skipped without sending a request**, and recorded as `kind: "skipped_cooldown"` with `cooldown_until`. The fallback order is otherwise unchanged, and nothing is disabled permanently.
+- **Logging:** each cooldown is logged as `[ai-cooldown] model=… error=rate_limited status=429 at=… cooldown_until=…`. The key is never logged.
+- **If every model is cooling down:** no request is sent (`all_models_cooling_down`).
+  - The assessment goes back to `pending` and is re-queued for when the earliest cooldown ends, at most `AI_MAX_DEFERRALS` (3) times. After that it's marked `failed`.
+  - The incident is never affected.
+- **What a cooldown can't change:** only `:free` models are ever called, and the `AI_MAX_CALLS_PER_ASSESSMENT` cap still applies.
+- **After a restart:** cooldowns live in memory and would be lost. At startup, `recoverAssessments` rebuilds them from 429s recorded in the attempt logs of recent assessments (each attempt now has an `at` timestamp). **No new table or migration is needed.** The only remaining gap: a 429 that happened during an assessment that never saved its attempts (the process died mid-run) isn't remembered.
+
+### Restart / stuck-job recovery (`workflow.recoverAssessments`, `startRecoverySweeper`)
+It runs at startup and then every `AI_RECOVERY_SWEEP_MS` (5 min).
+1. **`pending` rows are re-queued.** `claim()` (pending → processing in one guarded update) ensures each row is processed once, even if recovery runs twice.
+2. **`processing` rows older than `AI_STALE_PROCESSING_MINUTES` (15)** are marked `failed` with `Interrupted: still "processing" after 15 minutes…`.
+   - This also covers rows with no `started_at` that haven't been updated for 15 minutes.
+   - **Younger rows are left alone** because they may still be running. The periodic sweep picks them up if they really are stuck. (Before this fix, they stayed stuck for good.)
+   - The update only applies while the row is still `processing`, so a job that finished in the meantime is never overwritten.
+3. **At most `AI_RECOVERY_MAX_AUTO_RETRIES` (1) automatic retry per incident**, through the normal queue.
+   - The DB unique index guarantees there's never a second active row.
+   - There's no retry if the incident is unavailable or another assessment is already active.
+   - The reason is reported in `not_retried`.
+4. **History is preserved:** the interrupted row stays as `failed`, and the retry is a new row.
+
+### Usage tracking (`agent/vision/usage.js`)
+- **Per assessment:** every request is recorded in `ai_assessments.attempts` with:
+  - `model`, `at`, `ok`, `status` (HTTP), `kind`, `repair`, `ms`, `finish_reason`;
+  - cooldown skips are listed but **not counted as requests**.
+- **Operator view** (`GET /api/incidents/:id` and `/assessments`):
+  - `usage { total_calls, calls_per_model, rate_limited_429, repair_requests, successful_calls, failed_calls, skipped_for_cooldown, duration_ms }`;
+  - `attempts` (no prompts, images or keys).
+- **Admin summary:** `GET /api/admin/ai-usage?days=7` (admin with MFA). It returns:
+  - totals: `assessments`, `completed`, `failed`, `skipped`, `in_progress`, `total_calls`, `calls_per_model`, `rate_limited_429`, `repair_requests`, `average_calls_per_completed`;
+  - `per_assessment` rows;
+  - current `cooldowns`;
+  - a `note` that provider quota accounting isn't confirmed.
+- **Log line:** each finished assessment logs `[ai-usage] incident=… assessment=… result=… model=… calls=… per_model=… 429=… repairs=… skipped_cooldown=… duration_ms=…`.
+- **Not done:** no daily quota is assumed or invented.
+
+### Mandatory human review (pilot)
+- `requires_human_review` is **always true** for **high**, **critical** and **unclear** severity, and for **uncertain** urgency (`REVIEW_SEVERITIES` in `finalize.js`). This is on top of the existing triggers (visual flags, conflicts, text-only, image quality, confidence < 0.6, any safety adjustment).
+- **Review never lowers severity.**
+- The AI result never contains verification, rescue or assignment decisions; the API shows those only under `admin_confirmed`.
+
+### Structured visual fields: what happens with a real model reply
+| Reply | Handling |
+|---|---|
+| A flag or `image_quality` is missing | zod rejects it. **One repair request** goes to the same model, with the **full original text, images and previous reply**. Still invalid → assessment `failed` and no result is saved. **Never defaulted to `not_visible`.** |
+| Invalid value (e.g. `"maybe"`) | Same as above |
+| `cannot_determine` | No floor is applied, but a **LOW / ROUTINE result is blocked** (it becomes unclear/uncertain, and review is required) |
+| No image | Every flag is forced to `no_image`, so invented "present" flags are removed and can't raise anything |
+| Contradictory flags (heavy bleeding present but bleeding not; exposed bone present but open wound not) | Recorded as an "AI visual flags are inconsistent" conflict, so review is required. The higher floor still applies. |
+| Any invalid reply | **Can't become an assessment**, low or otherwise: no severity is saved and coordination doesn't run |
+
+### Proposal (not implemented): backend evidence-quality indicator
+Keep `confidence_score` as the model's own number, and add a separate, code-calculated `evidence_quality` (high / medium / low) with the reasons listed:
+- Start at high.
+- **No usable photo** → low.
+- `image_quality` poor → low; limited → at most medium.
+- ≥ 3 visual flags `cannot_determine` → at most medium; ≥ 5 → low.
+- Any conflict (report vs photo, or inconsistent flags) → at most medium.
+- **Missing critical report information** (no description detail, no animal type, no location) → at most medium.
+- Use: never show it as a probability. Low evidence quality forces review and blocks LOW, as `cannot_determine` already does.
+- Tests to write first: a table of the input combinations above with the expected level and reasons, and a check that it never changes severity by itself.
 
 ## Testing
 - **Automated** (`npm test`): 55 tests in total, including 31 new vision and lifecycle tests with mocked models.

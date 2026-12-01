@@ -18,6 +18,11 @@ import { loadIncidentImages } from './vision/images.js';
 import { buildVisionPrompt } from './vision/prompt.js';
 import { ModelAssessmentSchema, legacyUrgencyLevel } from './vision/schema.js';
 import { createStore, inputHash } from './vision/store.js';
+import { cooldownSnapshot, seedCooldownsFromAttempts } from './vision/cooldown.js';
+import { summariseUsage, usageFromAttempts, usageLogLine } from './vision/usage.js';
+import { requireAdmin } from '../lib/actor.js';
+import { parse } from '../lib/validate.js';
+import { z } from 'zod';
 
 /*
  * Incident AI lifecycle
@@ -194,12 +199,16 @@ let deps = {
   connectMcp: agentMcp,
   coordinate: coordinateValidated,
   audit,
+  schedule: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
+  now: () => Date.now(),
+  log: (line) => console.log(line),
 };
 /** Test hook: replace collaborators (DB store, model calls, MCP). */
 export function setAgentDepsForTests(patch) { deps = { ...deps, ...patch }; }
 
 // Serial queue: one assessment at a time, spaced out, to respect free-model rate limits.
 let chain = Promise.resolve();
+const deferrals = new Map(); // assessmentId → times deferred in this process
 let lastStart = 0;
 function enqueue(job) {
   chain = chain.then(async () => {
@@ -254,17 +263,43 @@ export async function processAssessment(assessmentId) {
   const hash = inputHash(inc, await deps.store.mediaIds(inc.id).catch(() => []));
 
   const result = provider === 'openrouter' ? await deps.assessVision(inc, images) : await deps.assessAnthropic(inc, images);
+  const logUsage = (status) => deps.log(usageLogLine({
+    incidentId: inc.id, assessmentId, status, model: result.ok ? result.model : null,
+    usage: usageFromAttempts(result.attempts ?? [], { startedAt: row.started_at, completedAt: new Date(deps.now()).toISOString() }),
+  }));
+
+  // Every free model is cooling down after 429s: no request was sent. Put the row back in the queue for when the
+  // earliest cooldown ends (bounded by AI_MAX_DEFERRALS), instead of failing at once or hammering the provider.
+  if (!result.ok && result.code === 'all_models_cooling_down') {
+    const n = (deferrals.get(assessmentId) ?? 0) + 1;
+    if (n <= config.visionMaxDeferrals) {
+      deferrals.set(assessmentId, n);
+      const wait = Math.max(1000, (Date.parse(result.retry_at) || deps.now()) - deps.now());
+      await deps.store.update(assessmentId, {
+        status: 'pending', error: `Deferred ${n}/${config.visionMaxDeferrals}: ${result.reason}`,
+        attempts: [...(row.attempts ?? []), ...result.attempts],
+      });
+      deps.schedule(() => enqueue(() => processAssessment(assessmentId)), wait);
+      logUsage('deferred');
+      return { status: 'deferred', retry_in_ms: wait };
+    }
+    deferrals.delete(assessmentId);
+  }
   if (!result.ok) {
     await done({
       status: 'failed', provider, model: result.attempts?.at(-1)?.model ?? null, error: result.reason,
-      attempts: result.attempts ?? [], input_hash: hash, images_analysed: 0,
+      attempts: [...(row.attempts ?? []), ...(result.attempts ?? [])], input_hash: hash, images_analysed: 0,
       recommended_help_types: ruleHelp, missing_information: inc.missing_information ?? [], requires_human_review: true,
       coordination_status: 'skipped', coordination_summary: NOT_RUN,
     }).catch((e) => console.error('[agent] could not record failure:', e.message));
+    logUsage('failed');
+    deferrals.delete(assessmentId);
     await deps.audit({ ...AGENT_ACTOR }, 'agent.assessment', 'incident', inc.id, { status: 'failed', code: result.code, assessment_id: assessmentId }).catch(() => {});
     return { status: 'failed', code: result.code };
   }
 
+  logUsage('completed');
+  deferrals.delete(assessmentId);
   const final = finalizeAssessment(result.output, inc, { images, modelId: result.model, responseModel: result.responseModel });
   final.skipped_media = skipped;
   try {
@@ -275,7 +310,7 @@ export async function processAssessment(assessmentId) {
       requires_human_review: final.requires_human_review, recommended_help_types: final.recommended_assistance,
       missing_information: final.missing_information, rescuer_summary: final.incident_summary,
       assessment_mode: final.assessment_mode, images_analysed: final.images_analysed, input_hash: hash,
-      attempts: result.attempts ?? [], output: final, error: null, coordination_status: 'pending',
+      attempts: [...(row.attempts ?? []), ...(result.attempts ?? [])], output: final, error: null, coordination_status: 'pending',
     });
   } catch (e) {
     // Persistence failed: do NOT coordinate on an unsaved result. The incident itself is untouched.
@@ -325,9 +360,65 @@ export async function requestAgentRun(actor, incidentId) {
   return queueAssessment(incidentId, actor, { hash });
 }
 
-/** On startup: mark interrupted runs failed and re-queue pending ones. */
-export async function recoverAssessments() {
-  const pending = await deps.store.recover();
-  for (const p of pending) enqueue(() => processAssessment(p.id));
-  return pending.length;
+/**
+ * Restart / stuck-job recovery. Safe to run at startup and periodically.
+ *  1. 'pending' rows (queued before a restart) are re-queued; claim() makes sure only one worker processes each.
+ *  2. 'processing' rows older than AI_STALE_PROCESSING_MINUTES (15) are marked failed ("Interrupted…"). Younger ones are
+ *     left alone (they may still be running) and are re-checked by the periodic sweep. A row that finished meanwhile is untouched.
+ *  3. Each interrupted incident gets at most AI_RECOVERY_MAX_AUTO_RETRIES (1) automatic retry, through the normal queue
+ *     (DB unique index → never two active rows), and only if the incident still exists.
+ *  4. Model cooldowns are rebuilt from 429s recorded in recent attempt logs (the in-memory state is lost on restart).
+ */
+export async function recoverAssessments({ requeuePending = true, seedCooldowns = true } = {}) {
+  const now = deps.now();
+  const out = { requeued_pending: 0, interrupted: 0, retried: 0, not_retried: [] };
+  if (requeuePending) {
+    for (const p of await deps.store.pendingRows()) { enqueue(() => processAssessment(p.id)); out.requeued_pending += 1; }
+  }
+  const cutoff = new Date(now - config.staleProcessingMinutes * 60_000).toISOString();
+  for (const row of await deps.store.findStaleProcessing(cutoff)) {
+    const marked = await deps.store.markInterrupted(row.id,
+      `Interrupted: still "processing" after ${config.staleProcessingMinutes} minutes (backend restarted or the job stopped). No result was saved.`);
+    if (!marked) continue; // finished or changed in the meantime
+    out.interrupted += 1;
+    let reason = null;
+    try {
+      if ((await deps.store.countInterrupted(row.incident_id)) > config.recoveryMaxAutoRetries) reason = 'automatic retry limit reached';
+      else {
+        let exists = true;
+        try { await deps.getIncident(row.incident_id); } catch { exists = false; }
+        if (!exists) reason = 'incident unavailable';
+        else {
+          const q = await queueAssessment(row.incident_id, null);
+          if (q.status !== 'pending') reason = 'another assessment is already active';
+        }
+      }
+    } catch (e) { reason = `retry failed: ${e.message}`; }
+    if (reason) out.not_retried.push({ assessment_id: row.id, incident_id: row.incident_id, reason });
+    else out.retried += 1;
+  }
+  if (seedCooldowns) {
+    try {
+      seedCooldownsFromAttempts(await deps.store.usageRows(new Date(now - config.modelCooldownMaxMs).toISOString(), 200), now);
+    } catch (e) { console.error('[agent] could not rebuild model cooldowns:', e.message); }
+  }
+  if (out.interrupted || out.requeued_pending) console.warn(`[agent] recovery: ${JSON.stringify(out)}`);
+  return out;
+}
+
+/** Periodic stale-job sweep (does not re-queue pending rows: those are already in this process's queue). */
+export function startRecoverySweeper() {
+  const t = setInterval(() => {
+    recoverAssessments({ requeuePending: false, seedCooldowns: false }).catch((e) => console.error('[agent] recovery sweep failed:', e.message));
+  }, config.recoverySweepMs);
+  t.unref?.();
+  return t;
+}
+
+/** Admin: OpenRouter usage derived from recorded attempts, plus current model cooldowns. */
+export async function getAiUsage(actor, query) {
+  requireAdmin(actor);
+  const q = parse(z.object({ days: z.coerce.number().int().min(1).max(90).default(7) }), query);
+  const rows = await deps.store.usageRows(new Date(deps.now() - q.days * 86_400_000).toISOString());
+  return { window_days: q.days, ...summariseUsage(rows), cooldowns: cooldownSnapshot(deps.now()) };
 }

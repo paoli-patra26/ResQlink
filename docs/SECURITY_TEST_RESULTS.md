@@ -146,3 +146,35 @@ All of these pass:
 - **Schema:** missing flags, wrong values or a missing key are rejected.
 
 **Not yet tested:** how well the real free models fill in `visual_red_flags`. That needs one real run, about 3 OpenRouter requests.
+
+## 2026-12-01: Recovery, 429 cooldown, usage tracking, mandatory review (mocked)
+`npm test` passes **99/99**: the 69 previous tests plus 30 new ones in `test/reliability.test.js`. No OpenRouter calls.
+- **Cooldown:**
+  - a 429 → the next assessment skips that model with no request (1 request instead of 3);
+  - after the cooldown expires, the model is tried again in its usual order;
+  - Retry-After is clamped, and an existing cooldown is never shortened;
+  - the log line has the model, error, time and expiry, but no key;
+  - all models cooling → no request, then deferred (back to pending) at most N times, then failed;
+  - cooldowns never introduce a paid model and never break the call cap;
+  - cooldowns are rebuilt from recorded 429s after a restart.
+- **Recovery:**
+  - a row stuck for 40 min → failed "Interrupted", history kept, one retry through the queue;
+  - a 5-min-old processing row isn't touched;
+  - a row with no start time is handled;
+  - two concurrent recoveries → one interruption and one retry;
+  - an incident that already has an active row → no retry (unique index);
+  - the retry limit is respected;
+  - incident unavailable → no retry;
+  - media unavailable on the retry → text-only, incident kept;
+  - pending rows are processed exactly once.
+- **Usage:** per-assessment totals, per model, 429s, repairs and duration. Cooldown skips aren't counted as requests. The summary totals carry the quota caveat. The log line has no key or image data. Operators only, and the admin endpoint is admin-only.
+- **Review:** high (no flags, confidence 0.9), critical and uncertain urgency all require review, with no severity lowered. The assessment carries no verification or rescue fields.
+- **Visual fields:**
+  - a missing flag → repair with the full text and image context → still missing → failed (never defaulted);
+  - an invalid value is repaired and accepted when valid;
+  - an invalid reply never becomes an assessment (no severity, no coordination);
+  - `cannot_determine` blocks LOW;
+  - contradictory flags → conflict and review.
+- **Live DB (read-only):** the new store queries (`findStaleProcessing`, `pendingRows`, `usageRows`, `countInterrupted`) run against Supabase. The existing real assessment's usage reads 3 calls, 2× 429 and 1 Nemotron success, which matches the test run.
+
+**Still not verified with a real model:** that the free models return `visual_red_flags` and `image_quality` correctly, and that cooldowns behave as expected against live 429s.

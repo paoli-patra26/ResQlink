@@ -12,7 +12,7 @@ import * as adoptions from '../services/adoptions.js';
 import * as notifications from '../services/notifications.js';
 import * as admin from '../services/admin.js';
 import { uploadImage } from '../services/uploads.js';
-import { queueAssessment, requestAgentRun } from '../agent/workflow.js';
+import { getAiUsage, queueAssessment, requestAgentRun } from '../agent/workflow.js';
 import { SYMPTOM_KEYS, SYMPTOM_LABELS } from '../lib/symptoms.js';
 
 export const AI_PHOTO_DISCLOSURE = 'To help rescuers prioritise, your photos and description (without your name or contact details) are sent to an external AI service (OpenRouter, using free AI models) for an automated, provisional assessment. Free AI providers may store or use this data to improve their models. Do not include people, faces, number plates or addresses in photos. You can choose not to share photos with the AI; your report will still be saved and seen by rescuers.';
@@ -165,6 +165,8 @@ export function apiRouter() {
   a.get('/localities', h((req) => localities.listLocalities(req.actor, req.query)));
   a.post('/localities', c((req) => localities.createLocality(req.actor, req.body)));
   a.patch('/localities/:id', h((req) => localities.reviewLocality(req.actor, req.params.id, req.body)));
+  // OpenRouter usage from recorded attempts (no keys, prompts or images) + current model cooldowns.
+  a.get('/ai-usage', h((req) => getAiUsage(req.actor, req.query)));
   a.get('/audit-logs', h((req) => admin.listAuditLogs(req.actor, req.query)));
   a.post('/facilities', c((req) => facilities.createFacility(req.actor, req.body)));
   a.patch('/facilities/:id', h((req) => facilities.updateFacility(req.actor, req.params.id, req.body)));

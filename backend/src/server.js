@@ -1,6 +1,6 @@
 import { assertServerConfig, config, resolveAiProvider, resolveCoordinationProvider } from './config.js';
 import { createApp } from './app.js';
-import { recoverAssessments } from './agent/workflow.js';
+import { recoverAssessments, startRecoverySweeper } from './agent/workflow.js';
 
 assertServerConfig();
 const assessment = resolveAiProvider();
@@ -15,6 +15,7 @@ if (!config.requireAdminMfa) console.warn('[startup] REQUIRE_ADMIN_MFA=false: ad
 createApp().listen(config.port, () => {
   console.log(`ResQLink API on http://localhost:${config.port}/api  |  MCP on http://localhost:${config.port}/mcp`);
   recoverAssessments()
-    .then((n) => { if (n) console.log(`[startup] re-queued ${n} pending AI assessment(s)`); })
+    .then((r) => console.log(`[startup] AI recovery: ${JSON.stringify(r)}`))
     .catch((e) => console.error('[startup] assessment recovery failed:', e.message));
+  startRecoverySweeper();
 });

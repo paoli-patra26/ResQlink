@@ -2,6 +2,7 @@ import { config, isFreeModel } from '../../config.js';
 import { openrouterChat, OpenRouterError } from '../openrouter.js';
 import { ModelAssessmentSchema } from './schema.js';
 import { buildRepairPrompt, buildVisionPrompt } from './prompt.js';
+import { cooldownFor, markRateLimited } from './cooldown.js';
 
 /**
  * Multimodal assessment with OpenRouter FREE models.
@@ -14,10 +15,12 @@ import { buildRepairPrompt, buildVisionPrompt } from './prompt.js';
  *    other models would fail the same way and it would waste the free quota.
  *  - Invalid JSON / schema failure: ONE repair request to the same model, then fail (no fallback).
  *  - Hard cap of config.visionMaxHttpCalls requests per assessment. Non-":free" ids are never called.
+ *  - A 429 puts that model in cooldown (cooldown.js); while cooling down it is skipped without any request.
+ *    If every model is cooling down, no request is made and code 'all_models_cooling_down' is returned.
  *
  * Returns { ok: true, output, model, responseModel, attempts } | { ok: false, code, reason, attempts }.
  */
-export async function assessWithFreeVisionModels(inc, images, { fetchImpl, models = config.visionModels, backoffMs = 1500 } = {}) {
+export async function assessWithFreeVisionModels(inc, images, { fetchImpl, models = config.visionModels, backoffMs = 1500, now = () => Date.now() } = {}) {
   const attempts = [];
   let calls = 0;
   const prompt = buildVisionPrompt(inc, images.length);
@@ -27,7 +30,13 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
 
   for (const model of models) {
     if (!isFreeModel(model)) {
-      attempts.push({ model, ok: false, kind: 'refused_paid_model' });
+      attempts.push({ model, ok: false, kind: 'refused_paid_model', at: new Date(now()).toISOString() });
+      continue;
+    }
+    const cd = cooldownFor(model, now());
+    if (cd) {
+      // No request: this model was rate-limited recently.
+      attempts.push({ model, ok: false, kind: 'skipped_cooldown', at: new Date(now()).toISOString(), cooldown_until: new Date(cd.until).toISOString() });
       continue;
     }
     const jsonMode = config.visionJsonModeModels.includes(model);
@@ -47,13 +56,14 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
     for (let attempt = 0; attempt < 2 && !res; attempt++) {
       if (calls >= config.visionMaxHttpCalls) return { ok: false, code: 'call_cap', reason: 'Per-assessment request cap reached', attempts };
       calls += 1;
-      const started = Date.now();
+      const started = now();
       try {
         res = await openrouterChat(request([{ role: 'user', content }]), { fetchImpl, maxAttempts: 1, timeoutMs: config.visionTimeoutMs });
-        attempts.push({ model, ok: true, ms: Date.now() - started, response_model: res.model ?? null, cost: res.usage?.cost ?? null, finish_reason: res.choices?.[0]?.finish_reason ?? null });
+        attempts.push({ model, ok: true, at: new Date(started).toISOString(), ms: now() - started, response_model: res.model ?? null, cost: res.usage?.cost ?? null, finish_reason: res.choices?.[0]?.finish_reason ?? null });
       } catch (e) {
         const err = e instanceof OpenRouterError ? e : new OpenRouterError('Unexpected error', 0, 'unknown');
-        attempts.push({ model, ok: false, status: err.status || null, kind: err.kind, ms: Date.now() - started, message: err.message.slice(0, 160) });
+        attempts.push({ model, ok: false, at: new Date(started).toISOString(), status: err.status || null, kind: err.kind, ms: now() - started, message: err.message.slice(0, 160), ...(err.retryAfterMs ? { retry_after_ms: err.retryAfterMs } : {}) });
+        if (err.kind === 'rate_limited') markRateLimited(model, { retryAfterMs: err.retryAfterMs, now: now(), status: err.status || 429 });
         lastFailure = { code: err.kind, reason: `${model}: ${err.kind}${err.status ? ` (${err.status})` : ''}` };
         if (['auth', 'payment', 'invalid_request', 'too_large', 'unknown'].includes(err.kind)) {
           return { ok: false, code: err.kind, reason: `Request rejected (${err.kind}${err.status ? ` ${err.status}` : ''}); no fallback for this error`, attempts };
@@ -71,7 +81,7 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
     let parsed = validate(first.text);
     if (!parsed.ok && calls < config.visionMaxHttpCalls) {
       calls += 1;
-      const started = Date.now();
+      const started = now();
       try {
         // Repair keeps the full context (same text + images, the previous reply), so a cut-off answer can be completed.
         const issues = first.truncated ? ['the reply was cut off before the JSON was complete; return the complete JSON, more concisely', ...parsed.issues] : parsed.issues;
@@ -80,17 +90,21 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
           { role: 'assistant', content: first.text.slice(0, 8000) || '(empty reply)' },
           { role: 'user', content: buildRepairPrompt(first.text, issues) },
         ]), { fetchImpl, maxAttempts: 1, timeoutMs: config.visionTimeoutMs });
-        attempts.push({ model, ok: true, repair: true, ms: Date.now() - started, response_model: repair.model ?? null, finish_reason: repair.choices?.[0]?.finish_reason ?? null });
+        attempts.push({ model, ok: true, repair: true, at: new Date(started).toISOString(), ms: now() - started, response_model: repair.model ?? null, finish_reason: repair.choices?.[0]?.finish_reason ?? null });
         parsed = validate(extractContent(repair).text);
         if (parsed.ok) res = repair;
       } catch (e) {
-        attempts.push({ model, ok: false, repair: true, kind: e.kind ?? 'unknown', status: e.status ?? null });
+        attempts.push({ model, ok: false, repair: true, at: new Date(started).toISOString(), kind: e.kind ?? 'unknown', status: e.status ?? null });
       }
     }
     if (!parsed.ok) {
       return { ok: false, code: 'invalid_output', reason: `Model output failed validation: ${parsed.issues.slice(0, 3).join('; ')}`, attempts };
     }
     return { ok: true, output: parsed.data, model, responseModel: res.model ?? null, attempts };
+  }
+  if (calls === 0 && attempts.some((a) => a.kind === 'skipped_cooldown')) {
+    const retryAt = attempts.filter((a) => a.cooldown_until).map((a) => a.cooldown_until).sort()[0];
+    return { ok: false, code: 'all_models_cooling_down', reason: `All free models are cooling down after rate limits; earliest retry ${retryAt}`, retry_at: retryAt, attempts };
   }
   return { ok: false, ...lastFailure, attempts };
 }

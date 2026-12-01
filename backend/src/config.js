@@ -48,6 +48,16 @@ export const config = {
   visionMaxImageBytes: Number(process.env.AI_MAX_IMAGE_BYTES || 4_500_000),
   visionMaxTokens: Number(process.env.AI_VISION_MAX_TOKENS || 12000),
   visionMaxHttpCalls: Number(process.env.AI_MAX_CALLS_PER_ASSESSMENT || 5),
+  // Per-model cooldown after a 429 (in-memory; rebuilt from recent attempt logs after a restart).
+  modelCooldownMs: Number(process.env.AI_MODEL_COOLDOWN_MS || 600_000),
+  modelCooldownMinMs: Number(process.env.AI_MODEL_COOLDOWN_MIN_MS || 30_000),
+  modelCooldownMaxMs: Number(process.env.AI_MODEL_COOLDOWN_MAX_MS || 3_600_000),
+  // When every model is cooling down: put the assessment back in the queue (bounded), not fail at once.
+  visionMaxDeferrals: Number(process.env.AI_MAX_DEFERRALS || 3),
+  // Restart recovery: a 'processing' row older than this is treated as interrupted; at most this many automatic retries per incident.
+  staleProcessingMinutes: Number(process.env.AI_STALE_PROCESSING_MINUTES || 15),
+  recoveryMaxAutoRetries: Number(process.env.AI_RECOVERY_MAX_AUTO_RETRIES || 1),
+  recoverySweepMs: Number(process.env.AI_RECOVERY_SWEEP_MS || 300_000),
   visionMinIntervalMs: Number(process.env.AI_MIN_INTERVAL_MS || 4000),
   // Photos go to the AI unless the reporter declined (opt_out) / only if they agreed (opt_in).
   aiPhotoConsentMode: process.env.AI_PHOTO_CONSENT_MODE === 'opt_in' ? 'opt_in' : 'opt_out',

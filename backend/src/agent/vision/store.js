@@ -65,13 +65,43 @@ export function createStore(client = () => db()) {
       if (error) throw new Error(`Could not save assessment: ${error.code ?? 'db error'}`);
       return data;
     },
-    /** After a restart: processing rows are interrupted (failed); pending rows are returned to be re-queued. */
-    async recover(staleMinutes = 15) {
-      const cutoff = new Date(Date.now() - staleMinutes * 60_000).toISOString();
-      await client().from('ai_assessments')
-        .update({ status: 'failed', error: 'Interrupted (server restarted during assessment)', coordination_status: 'skipped', updated_at: new Date().toISOString() })
-        .eq('status', 'processing').lt('started_at', cutoff);
-      const { data } = await client().from('ai_assessments').select('id, incident_id').eq('status', 'pending').limit(100);
+    // ---- Recovery (see workflow.recoverAssessments) ----
+    /** Rows still 'processing' that started before the cutoff (or have no start time and were last touched before it). */
+    async findStaleProcessing(cutoffIso) {
+      const { data, error } = await client().from('ai_assessments').select('id, incident_id, started_at, updated_at, attempts')
+        .eq('status', 'processing')
+        .or(`started_at.lt.${cutoffIso},and(started_at.is.null,updated_at.lt.${cutoffIso})`)
+        .limit(100);
+      if (error) throw new Error('Could not list stale assessments');
+      return data ?? [];
+    },
+    /** processing → failed, only if it is STILL processing (a worker that finished meanwhile wins). */
+    async markInterrupted(id, error) {
+      const now = new Date().toISOString();
+      const { data, error: e } = await client().from('ai_assessments')
+        .update({ status: 'failed', error, coordination_status: 'skipped', coordination_summary: 'Coordination not run: the assessment was interrupted.', completed_at: now, updated_at: now })
+        .eq('id', id).eq('status', 'processing').select('id, incident_id').maybeSingle();
+      if (e) throw new Error('Could not mark assessment interrupted');
+      return data;
+    },
+    /** How many runs for this incident ended as "Interrupted" (bounds automatic retries). */
+    async countInterrupted(incidentId) {
+      const { count, error } = await client().from('ai_assessments').select('id', { count: 'exact', head: true })
+        .eq('incident_id', incidentId).eq('status', 'failed').like('error', 'Interrupted%');
+      if (error) throw new Error('Could not count interrupted assessments');
+      return count ?? 0;
+    },
+    async pendingRows() {
+      const { data, error } = await client().from('ai_assessments').select('id, incident_id').eq('status', 'pending').limit(100);
+      if (error) throw new Error('Could not list pending assessments');
+      return data ?? [];
+    },
+    /** Attempt logs of recent runs (for rebuilding model cooldowns after a restart, and usage summaries). */
+    async usageRows(sinceIso, limit = 500) {
+      const { data, error } = await client().from('ai_assessments')
+        .select('id, incident_id, status, provider, model, attempts, started_at, completed_at, created_at, updated_at')
+        .gte('created_at', sinceIso).order('created_at', { ascending: false }).limit(limit);
+      if (error) throw new Error('Could not load AI usage');
       return data ?? [];
     },
   };
