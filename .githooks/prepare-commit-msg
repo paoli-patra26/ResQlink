@@ -1,0 +1,3 @@
+#!/bin/sh
+# Git prepare-commit-msg hook: classifies staged changes with wHACKiest conventions
+node "$(git rev-parse --show-toplevel)/scripts/whackiest-commit.mjs" "$1" "$2"

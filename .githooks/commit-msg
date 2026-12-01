@@ -1,0 +1,14 @@
+#!/bin/sh
+# Git commit-msg hook: enforces <prefix>: <description> using wHACKiest prefixes
+MSG_FILE="$1"
+node -e '
+import("node:fs").then(async ({ default: fs }) => {
+  const { isValidWhackiestMessage } = await import("./scripts/whackiest-commit.mjs");
+  const msg = fs.readFileSync(process.argv[1], "utf8");
+  if (!isValidWhackiestMessage(msg)) {
+    console.error("\n[wHACKiest] Commit message must start with <prefix>: <description>");
+    console.error("Valid prefixes: whack, unbreak, polish, brainwave, experiment, blueprint, scribble, tune, checkpoint\n");
+    process.exit(1);
+  }
+});
+' "$MSG_FILE"
