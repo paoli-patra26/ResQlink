@@ -63,6 +63,21 @@ export default function ProfilePage() {
         }
       />
 
+      <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ButtonLink to="/report" variant="primary" className="justify-between">
+          Report an animal <Siren className="size-4" aria-hidden />
+        </ButtonLink>
+        <ButtonLink to="/map" variant="secondary" className="justify-between">
+          Browse rescue cases <MapPin className="size-4" aria-hidden />
+        </ButtonLink>
+        <ButtonLink to="/adopt?type=adoption" variant="ghost" className="justify-between">
+          Adoption listings <HandHeart className="size-4" aria-hidden />
+        </ButtonLink>
+        <ButtonLink to="/adopt?type=foster" variant="ghost" className="justify-between">
+          Foster care &amp; shelters <ClipboardList className="size-4" aria-hidden />
+        </ButtonLink>
+      </div>
+
       <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
         <section aria-labelledby="my-reports-title">
           <MyReports userId={user.id} />

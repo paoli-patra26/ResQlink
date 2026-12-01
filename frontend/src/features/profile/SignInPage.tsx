@@ -9,7 +9,10 @@ import { Segmented } from '@/components/ui/Controls';
 import { cn } from '@/lib/cn';
 
 type Mode = 'signin' | 'signup';
+type AccountType = 'citizen' | 'worker';
 type FieldId = 'name' | 'email' | 'password';
+
+const WORKER_SIGNUP_INTENT_KEY = 'resqlink.signup.worker_intent';
 
 /** Only allow same-origin, app-relative redirects (no protocol-relative "//evil.com"). */
 function safeNext(raw: string | null): string | null {
@@ -27,17 +30,41 @@ export default function SignInPage() {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function LiveAuthForm() {
-  const { signIn, signUp, resendConfirmation, user } = useAuth();
+  const { signIn, signUp, resendConfirmation, user, can } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = safeNext(params.get('next')) ?? '/me';
+  const explicitNext = safeNext(params.get('next'));
+  const initialMode: Mode = params.get('mode') === 'signup' ? 'signup' : 'signin';
 
-  // Once a session exists (sign-in, or sign-up without email confirmation), continue.
+  // Role-based redirect after authentication.
   useEffect(() => {
-    if (user) navigate(next, { replace: true });
-  }, [user, next, navigate]);
+    if (!user) return;
+    if (explicitNext) {
+      navigate(explicitNext, { replace: true });
+      return;
+    }
+    if (user.role === 'admin') {
+      navigate('/admin', { replace: true });
+      return;
+    }
+    if (can('rescuer')) {
+      navigate('/reports', { replace: true });
+      return;
+    }
+    try {
+      if (localStorage.getItem(WORKER_SIGNUP_INTENT_KEY) === '1' && !user.verification) {
+        localStorage.removeItem(WORKER_SIGNUP_INTENT_KEY);
+        navigate('/rescuers/apply', { replace: true });
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    navigate('/me', { replace: true });
+  }, [user, explicitNext, can, navigate]);
 
-  const [mode, setMode] = useState<Mode>('signin');
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [accountType, setAccountType] = useState<AccountType>('citizen');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -72,10 +99,20 @@ function LiveAuthForm() {
       if (mode === 'signin') {
         await signIn(email.trim(), password);
       } else {
+        try {
+          if (accountType === 'worker') localStorage.setItem(WORKER_SIGNUP_INTENT_KEY, '1');
+          else localStorage.removeItem(WORKER_SIGNUP_INTENT_KEY);
+        } catch {
+          // ignore storage errors
+        }
         const res = await signUp(email.trim(), password, name.trim());
         setPassword('');
         if (res.needsEmailConfirmation) {
-          setNotice('Account created. Check your inbox for the confirmation link, then sign in.');
+          setNotice(
+            accountType === 'worker'
+              ? 'Account created. Confirm your email, sign in, and complete your Animal Welfare Worker verification.'
+              : 'Account created. Check your inbox for the confirmation link, then sign in.',
+          );
           setMode('signin');
         } else {
           setNotice('Account created. Signing you in…');
@@ -157,9 +194,42 @@ function LiveAuthForm() {
             </div>
           )}
           {mode === 'signup' && (
-            <Field label="Your name" htmlFor="auth-name" error={errors.name}>
-              <Input id="auth-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={describedBy('name')} />
-            </Field>
+            <>
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-bold">Account type</span>
+                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Account type">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={accountType === 'citizen'}
+                    onClick={() => setAccountType('citizen')}
+                    className={cn(
+                      'rounded-[var(--radius-input)] border-2 p-3.5 text-left transition-colors',
+                      accountType === 'citizen' ? 'border-ink bg-peach' : 'border-line bg-bg hover:border-ink',
+                    )}
+                  >
+                    <div className="font-bold">Ordinary Citizen</div>
+                    <p className="mt-0.5 text-xs text-ink-muted">Report incidents, track rescues, adopt or foster pets.</p>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={accountType === 'worker'}
+                    onClick={() => setAccountType('worker')}
+                    className={cn(
+                      'rounded-[var(--radius-input)] border-2 p-3.5 text-left transition-colors',
+                      accountType === 'worker' ? 'border-ink bg-pistachio' : 'border-line bg-bg hover:border-ink',
+                    )}
+                  >
+                    <div className="font-bold">Animal Welfare Worker</div>
+                    <p className="mt-0.5 text-xs text-ink-muted">Rescuer, vet, or shelter. Requires admin verification.</p>
+                  </button>
+                </div>
+              </div>
+              <Field label="Your name" htmlFor="auth-name" error={errors.name}>
+                <Input id="auth-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={describedBy('name')} />
+              </Field>
+            </>
           )}
           <Field label="Email" htmlFor="auth-email" error={errors.email}>
             <Input

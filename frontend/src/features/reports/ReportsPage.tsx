@@ -8,6 +8,7 @@ import type { Incident, Severity } from '@/types/domain';
 import { useAuth } from '@/services/auth';
 import { useIncidents } from '@/services/queries';
 import { DemoBadge, SeverityBadge, StatusBadge, OriginTag } from '@/components/ui/Badge';
+import { ButtonLink } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Card';
 import { Chip, ClearChip, Segmented } from '@/components/ui/Controls';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
@@ -77,7 +78,20 @@ export default function ConsolePage() {
             ? `Signed in as ${user?.name}. Review priority, release cases to verified rescuers, and assign them.`
             : `Signed in as ${user?.name}, verified rescuer. Accept a released case to take it; once a case is yours, nobody else can take it over.`
         }
-        actions={<DemoBadge source={q.data?.source} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink to="/report" variant="primary" size="sm">
+              Report an animal
+            </ButtonLink>
+            <ButtonLink to="/adopt" variant="ghost" size="sm">
+              Adoption &amp; foster
+            </ButtonLink>
+            <ButtonLink to="/facilities" variant="ghost" size="sm">
+              Shelters &amp; vets
+            </ButtonLink>
+            <DemoBadge source={q.data?.source} />
+          </div>
+        }
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4" role="tablist" aria-label="Queues">

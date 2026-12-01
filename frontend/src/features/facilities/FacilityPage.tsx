@@ -1,6 +1,6 @@
-import { useParams } from 'react-router';
-import { Clock, ExternalLink, Globe, MapPin, Navigation, Phone, Siren } from 'lucide-react';
-import { useFacility } from '@/services/queries';
+import { Link, useParams } from 'react-router';
+import { Clock, ExternalLink, Globe, Heart, MapPin, Navigation, Phone, Siren } from 'lucide-react';
+import { useAdoptions, useFacility } from '@/services/queries';
 import { FACILITY_TYPE } from '@/config/status';
 import { cn } from '@/lib/cn';
 import { Badge, DemoBadge, VerifiedBadge } from '@/components/ui/Badge';
@@ -24,6 +24,7 @@ const linkBtn =
 export default function FacilityPage() {
   const { id } = useParams();
   const q = useFacility(id);
+  const adoptionsQ = useAdoptions();
 
   if (q.isPending) return <DetailSkeleton />;
   if (q.isError)
@@ -135,6 +136,49 @@ export default function FacilityPage() {
             ) : (
               <p className="mt-3 text-ink-muted">Services haven't been listed yet.</p>
             )}
+          </section>
+
+          <section aria-labelledby="facility-animals-heading" className="mt-8">
+            <SectionLabel>Pets &amp; Shelters</SectionLabel>
+            <h2 id="facility-animals-heading" className="mt-2 text-2xl font-semibold">
+              Animals available near {f.locality}
+            </h2>
+            {(() => {
+              const nearby = (adoptionsQ.data?.data ?? []).filter(
+                (l) => l.status === 'available' && l.locality.toLowerCase() === f.locality.toLowerCase(),
+              );
+              if (!nearby.length) {
+                return (
+                  <p className="mt-3 text-sm text-ink-muted">
+                    No active adoption or foster listings in {f.locality} right now.{' '}
+                    <Link to="/adopt" className="font-bold text-ink underline underline-offset-2">
+                      Browse all available animals
+                    </Link>
+                    .
+                  </p>
+                );
+              }
+              return (
+                <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {nearby.slice(0, 4).map((l) => (
+                    <li key={l.id}>
+                      <Link
+                        to={`/adopt/${l.id}`}
+                        className="flex items-center gap-3 rounded-2xl border-2 border-ink/20 bg-surface p-3 transition-colors hover:border-ink"
+                      >
+                        <Heart className="size-4 shrink-0 text-terracotta" aria-hidden />
+                        <div className="min-w-0">
+                          <p className="truncate font-bold">{l.name || l.breed || l.animalType}</p>
+                          <p className="text-xs text-ink-muted">
+                            {l.listingType === 'foster' ? 'Foster care' : 'Adoption'} · {l.locality}
+                          </p>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              );
+            })()}
           </section>
         </div>
       </div>

@@ -72,7 +72,7 @@ function Profile({ id }: { id?: string }) {
       <BackLink to="/adopt">Back to all animals</BackLink>
       <div className="mt-4 grid gap-8 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
         <div className="lg:sticky lg:top-24 lg:self-start">
-          <Photo photo={photo} priority className="aspect-[4/5] rounded-[var(--radius-card)] border-2 border-ink shadow-[var(--shadow-pop-lg)]" sizes="(min-width: 1024px) 50vw, 100vw" />
+          <Photo photo={photo} priority fit="contain" fallbackTone="bg-surface" className="aspect-[4/5] rounded-[var(--radius-card)] border-2 border-ink bg-surface shadow-[var(--shadow-pop-lg)]" sizes="(min-width: 1024px) 50vw, 100vw" />
           {l.photos.length > 1 && (
             <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
               {l.photos.map((p, i) => (

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { MapPin } from 'lucide-react';
 import { useAdoptions } from '@/services/queries';
 import { ACTIVE_ANIMALS, animalLabel } from '@/config/status';
@@ -19,7 +19,11 @@ type TypeFilter = 'all' | AdoptionListing['listingType'];
 
 export default function AdoptPage() {
   const q = useAdoptions();
-  const [type, setType] = useState<TypeFilter>('all');
+  const [params] = useSearchParams();
+  const initialType = params.get('type');
+  const [type, setType] = useState<TypeFilter>(
+    initialType === 'adoption' || initialType === 'foster' || initialType === 'rehoming' ? initialType : 'all',
+  );
   const [animal, setAnimal] = useState<AnimalType | null>(null);
   const [age, setAge] = useState<AgeBand | null>(null);
   const [locality, setLocality] = useState('');
