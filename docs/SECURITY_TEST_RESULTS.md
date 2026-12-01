@@ -1,14 +1,33 @@
 # ResQLink Security Test Results
 
-## 2026-12-01: backend (database + unit + MCP)
+## Automated Backend & Security Suite (`cd backend && npm test`)
+**Executed:** `2026-12-01` — **29/29 tests PASS** (`test/mcp.test.js`, `test/unit.test.js`, `test/security.test.js`).
 
-### Automated (`cd backend && npm test`): 13/13 pass
-- MCP: a normal user is refused (FORBIDDEN) on notify, verify, status change, accept and rescuer search. Each denial is audited.
-- MCP: the AI agent identity is refused on verify, status change and accept.
-- MCP: out-of-range coordinates are rejected.
-- Public incident view leaves out the reporter ID and review notes, and rounds sensitive locations. The reporter still sees their own exact location.
-- Input cleaning strips `<script>`. A lat without a lng is rejected.
-- Importer: rejects invalid coordinates, half coordinate pairs, unknown categories and missing keys. Never upgrades a location to Exact when there are no coordinates.
+| No. | Scenario | Method | Expected | Actual / Status |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | Normal user accesses admin endpoint (`setUserRole`) | Automated unit/service test (`security.test.js`) | `403 Forbidden` | **PASS** (`403 FORBIDDEN`) |
+| 2 | Normal user attempts to verify incident/rescuer | Automated unit/service test (`security.test.js`, `mcp.test.js`) | Rejected (`403`) | **PASS** (`403 FORBIDDEN`) |
+| 3 | User attempts to change role to `admin` | Automated unit/service test (`security.test.js`) | Rejected (`403`) | **PASS** (`403 FORBIDDEN`) |
+| 4 | User accesses another user's private incident/contact | DB RLS + `toPublicIncident` unit test (`unit.test.js`) | Reporter/private fields hidden | **PASS** (shaping); **NOT RUN** over live HTTP without `.env` |
+| 5 | Unverified rescuer accepts an assignment | Automated unit/service test (`security.test.js`) | Rejected (`403`) | **PASS** (`403 FORBIDDEN`) |
+| 6 | Rescuer modifies another rescuer's availability | Service ownership check (`rescuers.js` uses `actor.userId`) | Rejected / impossible | **NOT RUN** (no live DB write test in `security.test.js`) |
+| 7 | Unauthenticated user calls protected `/mcp` tool | Automated HTTP test (`security.test.js`) | `401` JSON-RPC error | **PASS** (`401`, code `-32001`) |
+| 8 | Two rescuers accept same assignment simultaneously | DB transaction test (`SECURITY_TEST_RESULTS` 2026-12-01) | Only one succeeds | **PASS** (DB-level verified; HTTP concurrency **NOT RUN** without live `.env`) |
+| 9 | Malicious file upload (HTML/XSS disguised as `.jpg`) | Automated service test (`security.test.js`) | Rejected (`400`) | **PASS** (`400 VALIDATION_ERROR`) |
+| 10 | Oversized file upload (`> 5 MB`) | Automated service test (`security.test.js`) | Rejected (`400`) | **PASS** (`400 VALIDATION_ERROR`) |
+| 11 | SQL injection / PostgREST filter injection | Parameterised Supabase client + `ilike` escaping | Safely handled | **PASS** (code-verified; live DB fuzz **NOT RUN** without `.env`) |
+| 12 | Stored XSS payload (`<script>`, control chars) | Automated unit test (`security.test.js`, `unit.test.js`) | Stripped (`cleanText`) | **PASS** |
+| 13 | Excessive incident report submissions | `reportLimiter` (10/hr) configured on `POST /incidents` | `429` | **NOT RUN** (live HTTP burst against `/incidents` needs auth + DB) |
+| 14 | Unauthorised retrieval of reporter phone number | `private_contacts` RLS + `toPublicIncident` | Denied | **PASS** (shaping + RLS verified; live HTTP **NOT RUN**) |
+| 15 | Unauthorised access to private adoption info | No adoption applicant data stored (Google Form only) | Denied / N/A | **PASS** |
+| 16 | Burst of API requests / concurrency saturation | Automated `concurrencyGuard` test (`security.test.js`) | `503 SERVICE_BUSY` / `429` | **PASS** (`503 SERVICE_BUSY`) |
+| 17 | Excessive concurrent/repeated MCP calls | Automated `checkLimit` test (`security.test.js`) | `429 RATE_LIMITED` | **PASS** (`429 RATE_LIMITED`) |
+| 18 | DB connection exhaustion simulation | Server timeouts + `concurrencyGuard` | Controlled failure | **NOT RUN** (no live DB pool saturation test) |
+| 19 | Repeated notification requests | `notifyLimiter` + `ALREADY_DISPATCHED` guard (`assignments.js`) | Duplicate prevented | **NOT RUN** (requires live DB) |
+| 20 | AI service unavailable during incident submission | `assess()` returns `{ ok: false }` (`workflow.js`) | Report still saved | **PASS** (code-verified fire-and-forget + fallback) |
+| 21 | Invalid or expired JWT | `authenticate` (`auth.js`) calls `auth.getUser` | `401` rejected | **NOT RUN** over live HTTP (needs Supabase URL/key in `.env`) |
+| 22 | WebSocket access without valid auth | N/A (backend uses Supabase Realtime, no custom WS server) | N/A | **NOT RUN** (N/A) |
+| 23 | Untrusted URL supplied to external-fetching endpoint | No server-side URL-fetching endpoint exists | SSRF N/A | **PASS** (verified no `fetch(userUrl)` in backend) |
 
 ### Database (run in a rolled-back transaction on the live project; no data left behind)
 | Test | Expected | Result |
@@ -94,3 +113,9 @@ All of these pass:
 - Live: OpenRouter's unauthenticated response (`{"error":{"message","code":401}}`) matches the client's error handling.
 
 **Not yet tested:** a real OpenRouter call with a key, which is pending the key in `backend/.env`.
+
+### Additional Hardening Tests Passing (`security.test.js`)
+- Admin without `aal2` MFA blocked from creating MCP API keys (`403 FORBIDDEN`).
+- Upload `purpose` path-traversal (`../../etc`) rejected (`400 VALIDATION_ERROR`).
+- Malformed JSON body returns structured `400` with no stack trace or internal paths.
+- Security headers (`x-powered-by` absent, `x-content-type-options: nosniff`) verified via HTTP.

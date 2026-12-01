@@ -3,10 +3,21 @@ import helmet from 'helmet';
 import cors from 'cors';
 import { config } from './config.js';
 import { authenticate } from './middleware/auth.js';
-import { globalLimiter } from './middleware/rateLimit.js';
+import { concurrencyGuard, globalLimiter, mcpLimiter } from './middleware/rateLimit.js';
 import { apiRouter } from './routes/index.js';
 import { mcpRouter } from './mcp/http.js';
 import { AppError } from './lib/errors.js';
+
+function requestTimeout(ms) {
+  return (req, res, next) => {
+    res.setTimeout(ms, () => {
+      if (!res.headersSent) {
+        res.status(504).json({ error: { code: 'REQUEST_TIMEOUT', message: 'Request timed out' } });
+      }
+    });
+    next();
+  };
+}
 
 export function createApp() {
   const app = express();
@@ -16,7 +27,7 @@ export function createApp() {
   app.use(express.json({ limit: '200kb' }));
 
   // MCP endpoint: server-to-server (Claude, MCP Inspector). Own key auth; no browser CORS.
-  app.use('/mcp', globalLimiter, mcpRouter());
+  app.use('/mcp', concurrencyGuard(25), mcpLimiter, requestTimeout(45_000), mcpRouter());
 
   app.use('/api', cors({
     origin: (origin, cb) => cb(null, !origin || config.corsOrigins.includes(origin)),
@@ -25,7 +36,7 @@ export function createApp() {
     allowedHeaders: ['Authorization', 'Content-Type'],
     maxAge: 600,
   }));
-  app.use('/api', authenticate, globalLimiter, apiRouter());
+  app.use('/api', concurrencyGuard(100), authenticate, globalLimiter, requestTimeout(30_000), apiRouter());
 
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
 

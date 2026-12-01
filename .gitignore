@@ -4,4 +4,5 @@ node_modules/
 !.env.example
 *.log
 import-reports/
+seed_data.sql
 .DS_Store
