@@ -1,0 +1,9 @@
+:root { --app-bg: #ffffff; --app-text: #1d2430; --app-border: #dfe3e8; --app-muted: #5b6676; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --app-bg: #14171c; --app-text: #e7eaee; --app-border: #2e343e; --app-muted: #9aa4b2; } }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--app-bg); color: var(--app-text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.app { height: 100dvh; display: flex; flex-direction: column; }
+.app-header { display: flex; align-items: baseline; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--app-border); }
+.app-header h1 { margin: 0; font-size: 18px; }
+.app-sub { color: var(--app-muted); font-size: 14px; }
+.app-main { flex: 1; min-height: 0; }
