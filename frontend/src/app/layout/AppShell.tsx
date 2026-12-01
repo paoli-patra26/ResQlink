@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react';
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { motion } from 'motion/react';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import { Bell, ChevronDown, FlaskConical, HeartHandshake, Home, LayoutGrid, LogOut, Map, Menu, MessagesSquare, Plus, ShieldCheck, Siren, User, X } from 'lucide-react';
@@ -24,10 +24,11 @@ const NAV = [
 
 export function AppShell() {
   useDemoSync();
-  const { user, isDemo } = useAuth();
+  const { user, isDemo, loading } = useAuth();
   useRealtimeNotifications(isDemo ? undefined : user?.id);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const fullBleed = pathname.startsWith('/map');
+  const needsLogin = !loading && !user && pathname !== '/signin';
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only z-[2000] rounded-lg bg-ink px-4 py-2 font-bold text-bg focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
@@ -37,7 +38,7 @@ export function AppShell() {
       <TopNav />
       <main id="main" className={cn('flex-1', !fullBleed && 'pb-24 lg:pb-0')}>
         <Suspense fallback={<PageFallback />}>
-          <Outlet />
+          {loading ? <PageFallback /> : needsLogin ? <Navigate to={`/signin?next=${encodeURIComponent(pathname + search)}`} replace /> : <Outlet />}
         </Suspense>
       </main>
       {!fullBleed && <Footer />}

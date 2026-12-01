@@ -125,7 +125,9 @@ export const incidentsService = {
     ),
 
   create: (draft: IncidentDraft, reporterId: string) =>
-    (authIsLiveUser() && !env.isMocked('incidents') ? liveCreate(draft, reporterId) : pick(
+    reporterId === 'anonymous'
+      ? Promise.reject(new Error('Please sign in to send a report.'))
+      : (authIsLiveUser() && !env.isMocked('incidents') ? liveCreate(draft, reporterId) : pick(
       'incidents',
       () => liveIncidents.create(draft) as Promise<CreatedIncident>,
       async () => {
