@@ -7,6 +7,7 @@ import { concurrencyGuard, globalLimiter, mcpLimiter } from './middleware/rateLi
 import { apiRouter } from './routes/index.js';
 import { mcpRouter } from './mcp/http.js';
 import { AppError } from './lib/errors.js';
+import { metricsMiddleware } from './lib/metrics.js';
 
 function requestTimeout(ms) {
   return (req, res, next) => {
@@ -36,6 +37,7 @@ export function createApp() {
     allowedHeaders: ['Authorization', 'Content-Type'],
     maxAge: 600,
   }));
+  app.use('/api', metricsMiddleware);
   app.use('/api', concurrencyGuard(100), authenticate, globalLimiter, requestTimeout(30_000), apiRouter());
 
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
