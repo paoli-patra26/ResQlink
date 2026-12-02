@@ -20,6 +20,22 @@ function requestTimeout(ms) {
   };
 }
 
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  if (config.corsOrigins.some((allowed) => {
+    if (allowed === origin) return true;
+    if (allowed.includes('*')) {
+      const pattern = new RegExp(`^${allowed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+')}$`);
+      return pattern.test(origin);
+    }
+    return false;
+  })) return true;
+  if (config.nodeEnv === 'production' && /^https:\/\/([a-z0-9-]+\.)?(resqlink\.xyz|vercel\.app)$/i.test(origin)) {
+    return true;
+  }
+  return false;
+}
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -31,7 +47,7 @@ export function createApp() {
   app.use('/mcp', concurrencyGuard(25), mcpLimiter, requestTimeout(45_000), mcpRouter());
 
   app.use('/api', cors({
-    origin: (origin, cb) => cb(null, !origin || config.corsOrigins.includes(origin)),
+    origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
     credentials: false,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type'],

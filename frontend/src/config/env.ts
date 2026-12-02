@@ -49,8 +49,9 @@ function parsePrefill(value: string | undefined): Record<string, string> | null 
 
 const apiBase = (raw.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 /** hybrid: real records + retained demo records without a real equivalent · live: real only · demo: demo only */
-const dataMode = (['hybrid', 'live', 'demo'].includes(raw.VITE_DATA_MODE) ? raw.VITE_DATA_MODE : 'hybrid') as 'hybrid' | 'live' | 'demo';
-const mocks = parseMocks(raw.VITE_USE_MOCKS);
+const defaultDataMode = raw.PROD ? 'live' : 'hybrid';
+const dataMode = (['hybrid', 'live', 'demo'].includes(raw.VITE_DATA_MODE) ? raw.VITE_DATA_MODE : defaultDataMode) as 'hybrid' | 'live' | 'demo';
+const mocks = parseMocks(raw.VITE_USE_MOCKS ?? (raw.PROD ? 'none' : 'all'));
 
 export const env = {
   apiBaseUrl: apiBase,
@@ -61,7 +62,7 @@ export const env = {
   /** Keep demo records alongside real ones (only when the domain is live). */
   keepDemo: dataMode === 'hybrid',
   dataMode,
-  anyMocked: mocks.size > 0 || !apiBase || dataMode !== 'live',
+  anyMocked: dataMode === 'demo' || (!raw.PROD && (mocks.size > 0 || !apiBase || dataMode !== 'live')),
   mapTileUrl: raw.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   mapCenter: parseCenter(raw.VITE_MAP_CENTER),
   adoptionFormUrl: raw.VITE_ADOPTION_FORM_URL ?? '',

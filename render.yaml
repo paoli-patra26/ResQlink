@@ -13,7 +13,7 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: CORS_ORIGINS
-        value: https://resqlink.xyz,https://www.resqlink.xyz
+        value: https://resqlink.xyz,https://www.resqlink.xyz,https://*.vercel.app
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY

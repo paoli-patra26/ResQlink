@@ -34,7 +34,7 @@ export function AppShell() {
       <a href="#main" className="sr-only z-[2000] rounded-lg bg-ink px-4 py-2 font-bold text-bg focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
         Skip to content
       </a>
-      {env.anyMocked && <DemoStrip />}
+      {(isDemo || env.anyMocked) && <DemoStrip />}
       <TopNav />
       <main id="main" className={cn('flex-1', !fullBleed && 'pb-24 lg:pb-0')}>
         <Suspense fallback={<PageFallback />}>

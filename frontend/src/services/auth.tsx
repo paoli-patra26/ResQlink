@@ -97,7 +97,7 @@ const refreshListeners = new Set<() => void>();
 export const requestAuthRefresh = () => refreshListeners.forEach((l) => l());
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const isDemo = !supabase;
+  const isDemo = !supabase && !import.meta.env.PROD && env.dataMode !== 'live';
   const [persona, setPersona] = useState<PersonaKey>(() => {
     try {
       const p = localStorage.getItem(PERSONA_KEY) as PersonaKey | null;
@@ -108,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
   const [demoTick, setDemoTick] = useState(0);
   const [liveUser, setUser] = useState<CurrentUser | null>(null);
-  const [loading, setLoading] = useState(!isDemo);
+  const [loading, setLoading] = useState(Boolean(supabase));
   useEffect(() => (isDemo ? onDemoChange(() => setDemoTick((t) => t + 1)) : undefined), [isDemo]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const user = useMemo(() => (isDemo ? withDemoVerification(DEMO_PERSONAS[persona]) : liveUser), [isDemo, persona, liveUser, demoTick]);
