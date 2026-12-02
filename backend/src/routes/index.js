@@ -45,7 +45,8 @@ export function apiRouter() {
   const r = Router();
 
   // ---- health / meta ----
-  r.get('/health', h(async () => ({ status: 'ok', time: new Date().toISOString() })));
+  // `commit` (set by Render on every deploy) shows which backend build is live.
+  r.get('/health', h(async () => ({ status: 'ok', time: new Date().toISOString(), commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null })));
   r.get('/meta', h(async () => ({
     incident_categories: incidents.CATEGORIES,
     incident_category_labels: incidents.CATEGORY_LABELS,
