@@ -404,7 +404,7 @@ test('nearby rescuer release: all severities (critical/high/medium/low), unclear
 // The real alert repo (createAlertRepo) against a fake Supabase client, so the
 // queries it builds are checked, not just a hand-written stand-in for them.
 // ---------------------------------------------------------------------------
-function fakeSupabase(tables, rpcRows) {
+function fakeSupabase(tables, rpcRows, rpcError = null) {
   const rpcCalls = [];
   const builder = (table) => {
     let rows = [...(tables[table] ?? [])];
@@ -427,7 +427,10 @@ function fakeSupabase(tables, rpcRows) {
     };
     return q;
   };
-  const client = { from: builder, rpc: async (name, params) => { rpcCalls.push({ name, params }); return { data: rpcRows, error: null }; } };
+  const client = {
+    from: builder,
+    rpc: async (name, params) => { rpcCalls.push({ name, params }); return rpcError ? { data: null, error: rpcError } : { data: rpcRows, error: null }; },
+  };
   return { client: () => client, rpcCalls };
 }
 
@@ -477,4 +480,49 @@ test('real alert repo: nearby recipients respect the opt-in; no coordinates fall
   assert.equal(unlocated.reason, 'no_coordinates_citywide');
   assert.deepEqual(tables.notifications.map((n) => n.recipient_id).sort(), ['u1', 'u5']);
   assert.equal(fake.rpcCalls.length, searchesBefore, 'no proximity search without coordinates');
+});
+
+test('wider fallback: coordinates but no opted-in rescuer covers them → all opted-in rescuers, recorded as a fallback; a failed search never falls back', async () => {
+  const rescuerRows = [
+    { id: 'r1', user_id: 'u1', ...ELIGIBLE() },
+    { id: 'r2', user_id: 'u2', ...ELIGIBLE({ incident_alerts_opt_in: false }) },
+    { id: 'r3', user_id: 'u3', ...ELIGIBLE() },
+    { id: 'r4', user_id: 'reporter-1', ...ELIGIBLE() },
+    { id: 'r5', user_id: 'u5', ...ELIGIBLE() },
+    { id: 'r6', user_id: 'u6', ...ELIGIBLE({ is_active: false }) },
+  ];
+  const profiles = [
+    { id: 'u1', role: 'rescuer' }, { id: 'u2', role: 'rescuer' }, { id: 'u3', role: 'rescuer', is_suspended: true },
+    { id: 'reporter-1', role: 'rescuer' }, { id: 'u5', role: 'admin' }, { id: 'u6', role: 'rescuer' },
+  ];
+  const audits = [];
+  const run = async (rpcRows, rpcError = null) => {
+    const tables = { incidents: [INCIDENT({ latitude: 12.97, longitude: 77.59 })], ai_assessments: [], rescuers: rescuerRows, profiles, notifications: [] };
+    alerts.setAlertDepsForTests({ repo: alerts.createAlertRepo(fakeSupabase(tables, rpcRows, rpcError).client), log: () => {}, audit: async (...a) => { audits.push(a[4]); } });
+    const r = await alerts.safeBroadcast(INC_ID);
+    return { r, sent: tables.notifications };
+  };
+
+  // Nobody in range at all → wider fallback to every opted-in, verified, active, non-suspended rescuer except the reporter.
+  const empty = await run([]);
+  assert.deepEqual([empty.r.delivery, empty.r.reason, empty.r.nearby_reason], ['wider_fallback', 'wider_fallback', 'none_in_range']);
+  assert.deepEqual(empty.sent.map((n) => n.recipient_id).sort(), ['u1', 'u5']);
+  assert.ok(empty.sent.every((n) => n.body.includes("no opted-in rescuer's service area covers this location") && !/nearby|\bkm\b/i.test(n.body)));
+  assert.deepEqual([audits.at(-1).delivery, audits.at(-1).nearby_reason], ['wider_fallback', 'none_in_range']);
+
+  // Only an opted-out rescuer in range → still a fallback, and the opted-out rescuer is never alerted.
+  const optedOut = await run([{ rescuer_id: 'r2', user_id: 'u2' }]);
+  assert.deepEqual([optedOut.r.delivery, optedOut.r.nearby_reason], ['wider_fallback', 'none_opted_in']);
+  assert.ok(!optedOut.sent.some((n) => n.recipient_id === 'u2'));
+
+  // A real nearby match → no fallback, no fallback note.
+  const near = await run([{ rescuer_id: 'r1', user_id: 'u1' }]);
+  assert.deepEqual([near.r.delivery, near.r.reason], ['nearby', 'ok']);
+  assert.deepEqual(near.sent.map((n) => n.recipient_id), ['u1']);
+  assert.ok(!near.sent[0].body.includes('Sent to all opted-in rescuers'));
+
+  // The nearby search FAILED (db error) → no fallback, nothing sent, the error is surfaced.
+  const failed = await run(null, { code: '57014' });
+  assert.match(failed.r.error, /Could not list nearby alert recipients/);
+  assert.equal(failed.sent.length, 0);
 });

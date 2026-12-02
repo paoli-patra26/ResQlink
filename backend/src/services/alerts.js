@@ -5,7 +5,9 @@
  *    non-suspended rescuer/admin account (never the reporter), narrowed by location:
  *      · incident has coordinates → only those who are available, have free capacity and whose own
  *        service_radius_km covers the incident (find_eligible_rescuers);
- *      · no coordinates → nobody can be judged "nearby", so every such rescuer is alerted rather than no one.
+ *      · no coordinates → nobody can be judged "nearby", so every such rescuer is alerted rather than no one;
+ *      · coordinates but no opted-in rescuer covers them → wider fallback to every such rescuer (recorded as
+ *        delivery=wider_fallback, never as a nearby match). A FAILED nearby search never falls back: it throws.
  *  - An alert is information only: it never creates a rescue_assignment and never means the rescuer accepted the case.
  *    Proximity-based offers (services/assignments.js → notify_eligible_rescuers) are unchanged.
  *  - One alert per rescuer per incident (and one escalation): enforced by notifications.dedupe_key (unique).
@@ -160,17 +162,42 @@ export function buildAlertContent(inc, assessment, kind = 'new') {
   return { title: clip(title, 140), body: lines.join('\n'), ai_status: status };
 }
 
-/**
- * Who receives the alert. With coordinates: opted-in rescuers whose service radius covers the incident.
- * Without coordinates nobody can be judged "nearby" (locality centres are never used for dispatch decisions),
- * so every opted-in rescuer is alerted instead of the incident silently reaching no one.
- */
-async function selectRecipients(inc) {
-  if (inc.latitude != null && inc.longitude != null) return deps.repo.nearbyRecipients(inc);
+/** Every opted-in, verified, active rescuer with an alertable account, minus the reporter. */
+async function citywideRecipients(inc) {
   const all = await deps.repo.eligibleRecipients();
   const recipients = all.filter((r) => r.user_id !== inc.reporter_id);
-  return { recipients, excludedCount: all.length - recipients.length, reason: 'no_coordinates_citywide' };
+  return { recipients, excludedCount: all.length - recipients.length };
 }
+
+/**
+ * Who receives the alert, and how they were chosen (`delivery`):
+ *  - nearby:                  opted-in rescuers whose service radius covers the incident's coordinates;
+ *  - wider_fallback:          the incident has coordinates but no opted-in rescuer covers it, so every opted-in
+ *                             rescuer is alerted instead of nobody (they are NOT claimed to be nearby);
+ *  - no_coordinates_citywide: nobody can be judged "nearby" without coordinates (locality centres are never used
+ *                             for dispatch decisions), so every opted-in rescuer is alerted;
+ *  - none:                    no eligible opted-in rescuer exists at all.
+ * A failed nearby search throws (no fallback): a database error is not the same as "nobody nearby".
+ */
+async function selectRecipients(inc) {
+  if (inc.latitude != null && inc.longitude != null) {
+    const near = await deps.repo.nearbyRecipients(inc);
+    if (near.recipients?.length) return { ...near, delivery: 'nearby' };
+    const wide = await citywideRecipients(inc);
+    return wide.recipients.length
+      ? { ...wide, reason: 'wider_fallback', delivery: 'wider_fallback', nearbyReason: near.reason }
+      : { ...wide, reason: 'no_eligible_recipients', delivery: 'none', nearbyReason: near.reason };
+  }
+  const wide = await citywideRecipients(inc);
+  return wide.recipients.length
+    ? { ...wide, reason: 'no_coordinates_citywide', delivery: 'no_coordinates_citywide' }
+    : { ...wide, reason: 'no_eligible_recipients', delivery: 'none' };
+}
+
+const DELIVERY_NOTE = {
+  wider_fallback: 'Sent to all opted-in rescuers: no opted-in rescuer\'s service area covers this location.',
+  no_coordinates_citywide: 'Sent to all opted-in rescuers: this report has no map coordinates.',
+};
 
 /**
  * Send (or re-send safely) the alert for one incident to every eligible rescuer (nearby when located).
@@ -184,28 +211,34 @@ export async function broadcastIncidentAlert(incidentId, { kind = 'new' } = {}) 
   const assessment = await deps.repo.latestAssessment(incidentId);
   const content = buildAlertContent(inc, assessment, kind);
 
-  const { recipients = [], excludedCount = 0, reason: selectionReason = 'ok' } = await selectRecipients(inc);
+  const selection = await selectRecipients(inc);
+  const { excludedCount = 0, reason: selectionReason = 'ok', delivery, nearbyReason = null } = selection;
+  // One row per account, even if a user were linked to more than one rescuer record.
+  const recipients = [...new Map((selection.recipients ?? []).map((r) => [r.user_id, r])).values()];
+  const body = DELIVERY_NOTE[delivery] ? `${content.body}\n${DELIVERY_NOTE[delivery]}` : content.body;
 
   const rows = recipients.map((r) => ({
     recipient_id: r.user_id,
     type,
     title: content.title,
-    body: content.body,
+    body,
     incident_id: inc.id,
     channel: 'in_app',
     dedupe_key: `${type}:${inc.id}:${r.user_id}`,
   }));
   const created = await deps.repo.insertAlerts(rows);
-  deps.log(`[alerts] incident=${inc.id} release=${kind} ai=${content.ai_status} eligible=${recipients.length} excluded=${excludedCount} created=${created} reason=${selectionReason}`);
+  deps.log(`[alerts] incident=${inc.id} release=${kind} ai=${content.ai_status} delivery=${delivery} eligible=${recipients.length} excluded=${excludedCount} created=${created} reason=${selectionReason}${nearbyReason ? ` nearby_reason=${nearbyReason}` : ''}`);
   await deps.audit(AGENT_ACTOR, 'alert.broadcast', 'incident', inc.id, {
     kind,
     ai_status: content.ai_status,
+    delivery,
     eligible_count: recipients.length,
     excluded_count: excludedCount,
     created_count: created,
     reason: selectionReason,
+    ...(nearbyReason ? { nearby_reason: nearbyReason } : {}),
   }).catch(() => {});
-  return { recipients: recipients.length, excluded: excludedCount, created, ai_status: content.ai_status, reason: selectionReason };
+  return { recipients: recipients.length, excluded: excludedCount, created, ai_status: content.ai_status, reason: selectionReason, delivery, nearby_reason: nearbyReason };
 }
 
 /** Never let alert problems break the caller (incident creation, assessment). */
