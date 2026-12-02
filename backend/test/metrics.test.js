@@ -59,6 +59,27 @@ test('metrics: real actions become activity events and ids are normalised', () =
   assert.equal(normalizePath('/api/incidents/4dcc8c56-03c3-4399-a0d5-8eb64259a856?x=1'), '/api/incidents/:id');
 });
 
+test('metrics: automatic refreshes stay in totals, failures and latency but are split from user traffic', () => {
+  resetForTests();
+  const now = Date.now();
+  record({ method: 'GET', url: '/api/incidents/4dcc8c56-03c3-4399-a0d5-8eb64259a856', status: 200, ms: 10, userId: 'u', at: now - 1000 });
+  record({ method: 'GET', url: '/api/incidents/4dcc8c56-03c3-4399-a0d5-8eb64259a856', status: 200, ms: 30, userId: 'u', automatic: true, at: now - 900 });
+  record({ method: 'GET', url: '/api/me/notifications', status: 503, ms: 50, userId: 'u', automatic: true, at: now - 800 });
+  const s = snapshot(now);
+  assert.equal(s.totals.requests, 3);
+  assert.equal(s.totals.user, 1);
+  assert.equal(s.totals.automatic, 2);
+  assert.equal(s.totals.failed, 1);
+  assert.equal(s.window.requestsPerMinute, 3);
+  assert.equal(s.window.userRequestsPerMinute, 1);
+  assert.equal(s.window.automaticPerMinute, 2);
+  assert.equal(s.window.avgMs, 30);
+  assert.equal(s.series.reduce((a, b) => a + b.automatic, 0), 2);
+  assert.deepEqual(s.endpoints.find((e) => e.path === '/api/incidents/:id'), { ...s.endpoints.find((e) => e.path === '/api/incidents/:id'), count: 2, automatic: 1 });
+  assert.deepEqual(s.activity.map((e) => e.type), ['api_error', 'incident_viewed']);
+  assert.equal(s.recentErrors[0].automatic, true);
+});
+
 function runGuard(actor) {
   return new Promise((resolve) => requireAdminRoute({ actor, originalUrl: '/api/admin/metrics' }, {}, (err) => resolve(err ?? null)));
 }
@@ -80,14 +101,16 @@ test('metrics: real HTTP requests through the app are measured; the metrics endp
   try {
     assert.equal((await fetch(`${base}/api/health`)).status, 200);
     assert.equal((await fetch(`${base}/api/no-such-route`)).status, 404);
+    assert.equal((await fetch(`${base}/api/health`, { headers: { 'X-ResQLink-Trigger': 'auto' } })).status, 200);
     assert.equal((await fetch(`${base}/api/admin/metrics`)).status, 401);
     assert.equal((await fetch(`${base}/api/admin/metrics`, { headers: { Authorization: 'Bearer not-a-real-token' } })).status, 401);
     await new Promise((r) => setTimeout(r, 50));
     const s = snapshot();
-    assert.equal(s.totals.requests, 2);
+    assert.equal(s.totals.requests, 3);
+    assert.equal(s.totals.automatic, 1);
     assert.equal(s.totals.failed, 1);
-    assert.ok(s.window.avgMs >= 0 && s.window.samples === 2);
-    assert.ok(s.endpoints.some((e) => e.path === '/api/health' && e.count === 1));
+    assert.ok(s.window.avgMs >= 0 && s.window.samples === 3);
+    assert.ok(s.endpoints.some((e) => e.path === '/api/health' && e.count === 2 && e.automatic === 1));
   } finally {
     server.close();
   }

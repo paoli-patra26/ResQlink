@@ -34,7 +34,7 @@ export function createApp() {
     origin: (origin, cb) => cb(null, !origin || config.corsOrigins.includes(origin)),
     credentials: false,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Authorization', 'Content-Type'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'X-ResQLink-Trigger'],
     maxAge: 600,
   }));
   app.use('/api', metricsMiddleware);
