@@ -1,8 +1,11 @@
 /**
  * Broadcast incident alerts (in-app notifications via the existing `notifications` table + Supabase Realtime).
  *
- *  - Recipients: EVERY rescuer who is verified, active, opted in (incident_alerts_opt_in) and has a linked,
- *    non-suspended rescuer/admin account. NO distance filter.
+ *  - Recipients: rescuers who are verified, active, opted in (incident_alerts_opt_in) and have a linked,
+ *    non-suspended rescuer/admin account (never the reporter), narrowed by location:
+ *      · incident has coordinates → only those who are available, have free capacity and whose own
+ *        service_radius_km covers the incident (find_eligible_rescuers);
+ *      · no coordinates → nobody can be judged "nearby", so every such rescuer is alerted rather than no one.
  *  - An alert is information only: it never creates a rescue_assignment and never means the rescuer accepted the case.
  *    Proximity-based offers (services/assignments.js → notify_eligible_rescuers) are unchanged.
  *  - One alert per rescuer per incident (and one escalation): enforced by notifications.dedupe_key (unique).
@@ -35,6 +38,14 @@ export const redactContacts = (s) => String(s ?? '').replace(EMAIL_RE, '[email r
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 export function createAlertRepo(client = () => db()) {
+  /** Keep rescuers whose linked account is a non-suspended rescuer/admin profile. */
+  async function withAlertableAccount(rs) {
+    const linked = rs.filter((r) => r.user_id);
+    if (!linked.length) return [];
+    const { data: ps } = await client().from('profiles').select('id, role, is_suspended').in('id', linked.map((r) => r.user_id));
+    const ok = new Set((ps ?? []).filter((p) => !p.is_suspended && ['rescuer', 'admin'].includes(p.role)).map((p) => p.id));
+    return linked.filter((r) => ok.has(r.user_id));
+  }
   return {
     async loadIncident(id) {
       const { data, error } = await client().from('incidents')
@@ -48,7 +59,7 @@ export function createAlertRepo(client = () => db()) {
         .eq('incident_id', id).order('created_at', { ascending: false }).limit(1);
       return data?.[0] ?? null;
     },
-    /** Nearby verified, available rescuers with free capacity inside their configured service_radius_km. */
+    /** Opted-in, verified, available rescuers with free capacity whose service_radius_km covers the incident. */
     async nearbyRecipients(inc) {
       if (inc?.latitude == null || inc?.longitude == null) {
         return { recipients: [], excludedCount: 0, reason: 'no_incident_coordinates' };
@@ -64,20 +75,22 @@ export function createAlertRepo(client = () => db()) {
       });
       if (error) throw new Error(`Could not list nearby alert recipients: ${error.code ?? 'db error'}`);
       if (!rs?.length) return { recipients: [], excludedCount: 0, reason: 'none_in_range' };
-      const { data: ps } = await client().from('profiles').select('id, role, is_suspended').in('id', rs.map((r) => r.user_id));
-      const ok = new Set((ps ?? []).filter((p) => !p.is_suspended && ['rescuer', 'admin'].includes(p.role)).map((p) => p.id));
-      const recipients = rs.filter((r) => ok.has(r.user_id) && r.user_id !== inc.reporter_id);
-      return { recipients, excludedCount: rs.length - recipients.length, reason: recipients.length ? 'ok' : 'none_eligible_profile' };
+      // find_eligible_rescuers knows nothing about the alert opt-in (it also serves dispatch), so apply it here.
+      const { data: opted, error: optError } = await client().from('rescuers').select('id')
+        .in('id', rs.map((r) => r.rescuer_id)).eq('incident_alerts_opt_in', true);
+      if (optError) throw new Error(`Could not check alert opt-in: ${optError.code ?? 'db error'}`);
+      const optedIn = new Set((opted ?? []).map((r) => r.id));
+      const willing = rs.filter((r) => optedIn.has(r.rescuer_id));
+      const recipients = (await withAlertableAccount(willing)).filter((r) => r.user_id !== inc.reporter_id);
+      const reason = recipients.length ? 'ok' : willing.length ? 'none_eligible_profile' : 'none_opted_in';
+      return { recipients, excludedCount: rs.length - recipients.length, reason };
     },
     /** Verified + active + opted-in rescuers with a linked, non-suspended rescuer/admin account. */
     async eligibleRecipients() {
       const { data: rs, error } = await client().from('rescuers').select('id, user_id')
         .eq('verification_status', 'Verified').eq('is_active', true).eq('incident_alerts_opt_in', true).not('user_id', 'is', null);
       if (error) throw new Error(`Could not list alert recipients: ${error.code ?? 'db error'}`);
-      if (!rs?.length) return [];
-      const { data: ps } = await client().from('profiles').select('id, role, is_suspended').in('id', rs.map((r) => r.user_id));
-      const ok = new Set((ps ?? []).filter((p) => !p.is_suspended && ['rescuer', 'admin'].includes(p.role)).map((p) => p.id));
-      return rs.filter((r) => ok.has(r.user_id));
+      return withAlertableAccount(rs ?? []);
     },
     /** Insert, silently skipping rows whose dedupe_key already exists. Returns how many were new. */
     async insertAlerts(rows) {
@@ -148,7 +161,19 @@ export function buildAlertContent(inc, assessment, kind = 'new') {
 }
 
 /**
- * Send (or re-send safely) the alert for one incident to every eligible nearby rescuer.
+ * Who receives the alert. With coordinates: opted-in rescuers whose service radius covers the incident.
+ * Without coordinates nobody can be judged "nearby" (locality centres are never used for dispatch decisions),
+ * so every opted-in rescuer is alerted instead of the incident silently reaching no one.
+ */
+async function selectRecipients(inc) {
+  if (inc.latitude != null && inc.longitude != null) return deps.repo.nearbyRecipients(inc);
+  const all = await deps.repo.eligibleRecipients();
+  const recipients = all.filter((r) => r.user_id !== inc.reporter_id);
+  return { recipients, excludedCount: all.length - recipients.length, reason: 'no_coordinates_citywide' };
+}
+
+/**
+ * Send (or re-send safely) the alert for one incident to every eligible rescuer (nearby when located).
  * Idempotent: already-alerted rescuers are skipped by the dedupe key.
  */
 export async function broadcastIncidentAlert(incidentId, { kind = 'new' } = {}) {
@@ -159,19 +184,7 @@ export async function broadcastIncidentAlert(incidentId, { kind = 'new' } = {}) 
   const assessment = await deps.repo.latestAssessment(incidentId);
   const content = buildAlertContent(inc, assessment, kind);
 
-  let recipients = [];
-  let excludedCount = 0;
-  let selectionReason = 'ok';
-  if (typeof deps.repo.nearbyRecipients === 'function') {
-    const res = await deps.repo.nearbyRecipients(inc);
-    recipients = res.recipients ?? [];
-    excludedCount = res.excludedCount ?? 0;
-    selectionReason = res.reason ?? 'ok';
-  } else {
-    const all = await deps.repo.eligibleRecipients();
-    recipients = all.filter((r) => r.user_id !== inc.reporter_id);
-    excludedCount = all.length - recipients.length;
-  }
+  const { recipients = [], excludedCount = 0, reason: selectionReason = 'ok' } = await selectRecipients(inc);
 
   const rows = recipients.map((r) => ({
     recipient_id: r.user_id,

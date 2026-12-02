@@ -251,7 +251,7 @@ Keep `confidence_score` as the model's own number, and add a separate, code-calc
 - **After every assessment** (completed, failed or skipped), `services/triage.applyAiOutcome`:
   - sets the operational priority from the AI severity. It's raise-only, and `unclear` → `needs_urgent_review`;
   - or, on failure, flags the incident for urgent review;
-  - then broadcasts an in-app alert to every opted-in verified rescuer (`services/alerts.js`). There's no distance filter, and it's never an assignment.
+  - then broadcasts an in-app alert to opted-in verified rescuers (`services/alerts.js`): those whose service radius covers the incident, or every one of them when the incident has no coordinates. It's never an assignment.
 - **If the AI is slow,** a 2-minute fallback timer alerts anyway, and recent incidents are re-checked at startup. The dedupe key prevents duplicates.
 - **Rescuer second opinions** (`rescuer_reviews`) are stored separately. They can raise the priority immediately but never lower it; lowering is admin-only, with a reason. Every change is written to `incident_priority_events`.
 - **Data kept separate for future training:**

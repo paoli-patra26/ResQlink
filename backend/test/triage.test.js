@@ -56,13 +56,13 @@ function setupAlerts(opts) {
   return repo;
 }
 
-test('broadcast reaches ALL eligible rescuers regardless of distance (no location used at all)', async () => {
-  // r1 is next door, r2 is 300 km away, r3 has no location: all must be alerted.
+test('an incident without coordinates reaches ALL eligible rescuers city-wide (nobody can be judged nearby)', async () => {
+  // r1 is next door, r2 is 300 km away, r3 has no location: with no incident coordinates all must be alerted.
   const rescuers = [RESCUER(1, ELIGIBLE({ latitude: 13.04, longitude: 77.51 })), RESCUER(2, ELIGIBLE({ latitude: 15.3, longitude: 75.1 })), RESCUER(3, ELIGIBLE())];
   const profiles = { u1: { role: 'rescuer' }, u2: { role: 'rescuer' }, u3: { role: 'rescuer' } };
   const repo = setupAlerts({ rescuers, profiles, incident: INCIDENT(), assessment: COMPLETED_AI });
   const r = await alerts.broadcastIncidentAlert(INC_ID);
-  assert.deepEqual([r.recipients, r.created], [3, 3]);
+  assert.deepEqual([r.recipients, r.created, r.reason], [3, 3, 'no_coordinates_citywide']);
   assert.deepEqual(repo.notifications.map((n) => n.recipient_id).sort(), ['u1', 'u2', 'u3']);
   assert.ok(repo.notifications.every((n) => n.type === 'incident_alert' && n.channel === 'in_app' && n.incident_id === INC_ID));
 });
@@ -337,7 +337,7 @@ test('the AI workflow calls the priority/alert hook after completed, failed and 
   assert.deepEqual(calls, ['completed:medium', 'failed']);
 });
 
-test('nearby rescuer release: all severities (critical/high/medium/low), unclear/failed AI, outside radius/unavailable excluded, no nearby rescuers retained', async () => {
+test('nearby rescuer release: all severities (critical/high/medium/low), unclear/failed AI, outside radius/unavailable excluded, no coordinates → city-wide', async () => {
   const notifications = [];
   const seenKeys = new Set();
   const nearbyPool = [
@@ -359,6 +359,7 @@ test('nearby rescuer release: all severities (critical/high/medium/low), unclear
         const recipients = nearbyPool.filter((r) => r.is_available && r.distance_km <= r.service_radius_km && r.active_assignments < r.capacity);
         return { recipients, excludedCount: nearbyPool.length - recipients.length, reason: recipients.length ? 'ok' : 'none_in_range' };
       },
+      async eligibleRecipients() { return nearbyPool; },
       async insertAlerts(rows) {
         let added = 0;
         for (const r of rows) {
@@ -389,9 +390,91 @@ test('nearby rescuer release: all severities (critical/high/medium/low), unclear
   assert.equal(notifications.length, 1);
   assert.match(notifications[0].body, /Severity assessment unavailable — manual assessment required/);
 
-  // No coordinates → 0 false nearby notifications
+  // No coordinates → nobody can be judged nearby, so every opted-in rescuer is alerted instead of no one.
+  seenKeys.clear();
+  notifications.length = 0;
   incCoords = { latitude: null, longitude: null };
   const noCoords = await alerts.broadcastIncidentAlert(INC_ID);
-  assert.equal(noCoords.recipients, 0);
-  assert.equal(noCoords.reason, 'no_incident_coordinates');
+  assert.equal(noCoords.recipients, 3);
+  assert.equal(noCoords.reason, 'no_coordinates_citywide');
+  assert.deepEqual(notifications.map((n) => n.recipient_id).sort(), ['u-busy', 'u-far', 'u-near']);
+});
+
+// ---------------------------------------------------------------------------
+// The real alert repo (createAlertRepo) against a fake Supabase client, so the
+// queries it builds are checked, not just a hand-written stand-in for them.
+// ---------------------------------------------------------------------------
+function fakeSupabase(tables, rpcRows) {
+  const rpcCalls = [];
+  const builder = (table) => {
+    let rows = [...(tables[table] ?? [])];
+    const done = () => Promise.resolve({ data: rows, error: null });
+    const q = {
+      select: () => q,
+      eq: (col, v) => { rows = rows.filter((r) => r[col] === v); return q; },
+      in: (col, vs) => { rows = rows.filter((r) => vs.includes(r[col])); return q; },
+      not: (col, op, v) => { if (op === 'is' && v === null) rows = rows.filter((r) => r[col] != null); return q; },
+      order: () => q,
+      limit: (n) => { rows = rows.slice(0, n); return q; },
+      upsert: (inserted) => {
+        const fresh = inserted.filter((n) => !tables.notifications.some((x) => x.dedupe_key === n.dedupe_key));
+        tables.notifications.push(...fresh);
+        rows = fresh;
+        return q;
+      },
+      maybeSingle: () => Promise.resolve({ data: rows[0] ?? null, error: null }),
+      then: (ok, fail) => done().then(ok, fail),
+    };
+    return q;
+  };
+  const client = { from: builder, rpc: async (name, params) => { rpcCalls.push({ name, params }); return { data: rpcRows, error: null }; } };
+  return { client: () => client, rpcCalls };
+}
+
+test('real alert repo: nearby recipients respect the opt-in; no coordinates falls back to every opted-in rescuer', async () => {
+  const rescuerRows = [
+    { id: 'r1', user_id: 'u1', ...ELIGIBLE() }, // nearby, opted in → alerted
+    { id: 'r2', user_id: 'u2', ...ELIGIBLE({ incident_alerts_opt_in: false }) }, // nearby, opted OUT → never alerted
+    { id: 'r3', user_id: 'u3', ...ELIGIBLE() }, // nearby, opted in, suspended account → never alerted
+    { id: 'r4', user_id: 'reporter-1', ...ELIGIBLE() }, // nearby, but is the reporter → never alerted
+    { id: 'r5', user_id: 'u5', ...ELIGIBLE() }, // opted in but outside every radius → only in the city-wide fallback
+  ];
+  const tables = {
+    incidents: [INCIDENT({ latitude: 12.97, longitude: 77.59 })],
+    ai_assessments: [],
+    rescuers: rescuerRows,
+    profiles: [
+      { id: 'u1', role: 'rescuer' }, { id: 'u2', role: 'rescuer' }, { id: 'u3', role: 'rescuer', is_suspended: true },
+      { id: 'reporter-1', role: 'rescuer' }, { id: 'u5', role: 'admin' },
+    ],
+    notifications: [],
+  };
+  // What find_eligible_rescuers returns for the incident's point (distance/availability/capacity already applied in SQL).
+  const inRange = ['r1', 'r2', 'r3', 'r4'].map((id) => ({ rescuer_id: id, user_id: rescuerRows.find((r) => r.id === id).user_id }));
+  const fake = fakeSupabase(tables, inRange);
+  const repo = alerts.createAlertRepo(fake.client);
+
+  const nearby = await repo.nearbyRecipients(tables.incidents[0]);
+  assert.deepEqual(nearby.recipients.map((r) => r.user_id), ['u1']);
+  assert.deepEqual([nearby.excludedCount, nearby.reason], [3, 'ok']);
+  assert.equal(fake.rpcCalls[0].name, 'find_eligible_rescuers');
+  assert.deepEqual([fake.rpcCalls[0].params.p_lat, fake.rpcCalls[0].params.p_lng, fake.rpcCalls[0].params.p_require_available], [12.97, 77.59, true]);
+
+  // Everyone in range opted out → nobody alerted, and the reason says why.
+  const optedOut = await alerts.createAlertRepo(fakeSupabase({ ...tables, rescuers: rescuerRows.map((r) => ({ ...r, incident_alerts_opt_in: false })) }, inRange).client)
+    .nearbyRecipients(tables.incidents[0]);
+  assert.deepEqual([optedOut.recipients.length, optedOut.reason], [0, 'none_opted_in']);
+
+  alerts.setAlertDepsForTests({ repo, log: () => {}, audit: async () => {} });
+  const located = await alerts.broadcastIncidentAlert(INC_ID);
+  assert.deepEqual([located.recipients, located.created, located.reason], [1, 1, 'ok']);
+  assert.deepEqual(tables.notifications.map((n) => n.recipient_id), ['u1']);
+
+  tables.notifications.length = 0;
+  tables.incidents[0] = INCIDENT({ latitude: null, longitude: null });
+  const searchesBefore = fake.rpcCalls.length;
+  const unlocated = await alerts.broadcastIncidentAlert(INC_ID);
+  assert.equal(unlocated.reason, 'no_coordinates_citywide');
+  assert.deepEqual(tables.notifications.map((n) => n.recipient_id).sort(), ['u1', 'u5']);
+  assert.equal(fake.rpcCalls.length, searchesBefore, 'no proximity search without coordinates');
 });

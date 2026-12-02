@@ -238,7 +238,9 @@ Nobody found → `200` with `"notified": 0, "reason": "NO_ELIGIBLE_RESCUERS" | "
 **In-app only.** Alerts are rows in `notifications`, delivered by Supabase Realtime and read with the existing `GET /api/me/notifications`. **There is no SMS, email or push.**
 
 ### Alerts
-- **Who:** every rescuer who is **verified, active, opted in** and has a linked account. **There's no distance filter.**
+- **Who:** rescuers who are **verified, active, opted in** and have a linked, non-suspended account (never the reporter), narrowed by location:
+  - **Incident has coordinates:** only rescuers who are **available**, have **free capacity**, and whose own `service_radius_km` covers the incident (`find_eligible_rescuers`).
+  - **No coordinates:** nobody can be judged nearby, so **every** such rescuer is alerted rather than no one.
 - **When:** as soon as the AI assessment finishes (completed, failed or skipped), or after **2 minutes** (`AI_ALERT_MAX_WAIT_MS`) if the AI is still running.
 - **Duplicates:** at most **one** `incident_alert` per rescuer per incident, plus one `incident_escalation` when the priority becomes **critical**.
 - **Not an assignment:** an alert never creates an assignment. Accepting a rescue is still `POST /api/rescue-assignments/:id/accept` on an offer.
