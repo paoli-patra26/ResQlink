@@ -5,7 +5,7 @@ import { me as fetchMe } from './api/live';
 import type { CurrentUser, Role } from '@/types/domain';
 import { env } from '@/config/env';
 import { useQueryClient } from '@tanstack/react-query';
-import { asAutomatic, queryAuthRejected, setTokenGetter } from './http';
+import { ApiError, asAutomatic, queryAuthRejected, setTokenGetter } from './http';
 import { setDemoActor } from '@/mocks/actor';
 import { demoDb, onDemoChange } from '@/mocks/store';
 
@@ -149,7 +149,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const m = await meFor(s!.access_token, force);
         return { ...base, ...m, name: m.name || base.name, role: m.role ?? 'user' } as CurrentUser;
-      } catch {
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          await sb.auth.signOut({ scope: 'local' });
+          return null;
+        }
         return { ...base, role: 'user' as Role, verification: undefined }; // API down: least privilege
       }
     };
