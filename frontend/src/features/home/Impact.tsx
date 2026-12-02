@@ -43,7 +43,13 @@ export function Impact() {
                   {t.label}
                 </dt>
                 <dd className="mt-6 font-display text-5xl leading-none font-semibold tracking-tight md:mt-10 md:text-7xl">
-                  {isLoading || !data ? <Skeleton className="h-12 w-24 md:h-16 md:w-32" /> : <Counter value={data.data[t.key]} />}
+                  {isLoading || !data ? (
+                    <Skeleton className="h-12 w-24 md:h-16 md:w-32" />
+                  ) : data.data[t.key] == null ? (
+                    <span aria-label="Not available yet">—</span>
+                  ) : (
+                    <Counter value={data.data[t.key] as number} />
+                  )}
                 </dd>
               </Reveal>
             ))}

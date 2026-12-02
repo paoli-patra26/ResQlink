@@ -283,7 +283,9 @@ export const statsService = {
   summary: () =>
     // Computed from the same merged lists every page uses, so numbers always agree with the map and lists.
     (async () => {
-      const [inc, res, lf, camp] = await Promise.all([incidentsService.list({ status: 'all' }), rescuersService.list(), lostFoundService.list(), donationsService.campaigns()]);
+      // No backend implements /campaigns yet: its failure must not blank the real statistics. It is shown as
+      // unavailable (null), never as a made-up number.
+      const [inc, res, lf, camp] = await Promise.all([incidentsService.list({ status: 'all' }), rescuersService.list(), lostFoundService.list(), donationsService.campaigns().catch(() => null)]);
       const all = inc.data;
       const stats: ImpactStats = {
         animalsHelped: all.filter((i) => !INCIDENT_STATUS[i.status].active).length,
@@ -291,7 +293,7 @@ export const statsService = {
         completedRescues: all.filter((i) => i.status === 'resolved').length,
         volunteers: res.data.filter((r) => r.verification === 'verified' || r.verified).length,
         reunions: lf.data.filter((l) => l.status === 'reunited').length,
-        activeCampaigns: camp.data.length,
+        activeCampaigns: camp ? camp.data.length : null,
       };
       return { data: stats, source: inc.source };
     })(),

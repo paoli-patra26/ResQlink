@@ -415,7 +415,8 @@ export interface ImpactStats {
   completedRescues: number;
   volunteers: number;
   reunions: number;
-  activeCampaigns: number;
+  /** null when the campaigns API is unavailable (never a made-up number). */
+  activeCampaigns: number | null;
 }
 
 export interface ActivityItem {
