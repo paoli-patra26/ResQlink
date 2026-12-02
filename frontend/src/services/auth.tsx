@@ -94,6 +94,17 @@ const PERSONA_KEY = 'resqlink.demo.persona';
 
 /** Ask the provider to re-read the server's view of the user (role, verification) after a change. */
 const refreshListeners = new Set<() => void>();
+let meCache: { token: string; at: number; p: ReturnType<typeof fetchMe> } | null = null;
+const meFor = (token: string, force: boolean) => {
+  if (force || !meCache || meCache.token !== token || Date.now() - meCache.at > 15_000) {
+    const p = fetchMe();
+    meCache = { token, at: Date.now(), p };
+    p.catch(() => {
+      if (meCache?.p === p) meCache = null;
+    });
+  }
+  return meCache.p;
+};
 export const requestAuthRefresh = () => refreshListeners.forEach((l) => l());
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -130,11 +141,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         : null;
     // The server decides role and verification (GET /api/me); the session only says who is signed in.
-    const resolve = async (s: Parameters<typeof toUser>[0]) => {
+    const resolve = async (s: Parameters<typeof toUser>[0], force = false) => {
       const base = toUser(s);
       if (!base || !env.apiBaseUrl) return base;
       try {
-        const m = await fetchMe();
+        const m = await meFor(s!.access_token, force);
         return { ...base, ...m, name: m.name || base.name, role: m.role ?? 'user' } as CurrentUser;
       } catch {
         return { ...base, role: 'user' as Role, verification: undefined }; // API down: least privilege
@@ -144,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(await resolve(data.session));
       setLoading(false);
     });
-    const onRefresh = () => void sb.auth.getSession().then(async ({ data }) => setUser(await resolve(data.session)));
+    const onRefresh = () => void sb.auth.getSession().then(async ({ data }) => setUser(await resolve(data.session, true)));
     refreshListeners.add(onRefresh);
     const { data } = sb.auth.onAuthStateChange((e, s) => {
       if (e === 'INITIAL_SESSION') return;

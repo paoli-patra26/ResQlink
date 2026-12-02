@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { env } from '@/config/env';
+import { ApiError } from './http';
 import { onDemoChange } from '@/mocks/store';
 import { supabase } from './api/supabase';
 import { requestAuthRefresh } from './auth';
@@ -54,6 +55,9 @@ export function useDemoSync() {
   useEffect(() => onEstimatesUpdated(() => qc.invalidateQueries({ predicate: (q) => ['incidents', 'incident', 'lostFound', 'facilities', 'community', 'adoptions', 'stats'].includes(String(q.queryKey[0])) })), [qc]);
 }
 
+const authRejected = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 403);
+const poll = (q: { state: { error: unknown } }) => (authRejected(q.state.error) ? false : env.livePollMs);
+
 /* Incidents & case workflow */
 export const useIncidents = (f: IncidentFilters = {}) => useQuery({ queryKey: ['incidents', f], queryFn: () => incidentsService.list(f) });
 export const useIncident = (caseId?: string, live = false) =>
@@ -61,7 +65,7 @@ export const useIncident = (caseId?: string, live = false) =>
     queryKey: ['incident', caseId],
     queryFn: () => incidentsService.get(caseId!),
     enabled: Boolean(caseId),
-    refetchInterval: live ? env.livePollMs : false,
+    refetchInterval: live ? poll : false,
     refetchIntervalInBackground: false,
   });
 export const useTimeline = (caseId?: string, live = false) =>
@@ -69,7 +73,7 @@ export const useTimeline = (caseId?: string, live = false) =>
     queryKey: ['timeline', caseId],
     queryFn: () => incidentsService.timeline(caseId!),
     enabled: Boolean(caseId),
-    refetchInterval: live ? env.livePollMs : false,
+    refetchInterval: live ? poll : false,
   });
 export const useMyReports = (userId?: string) =>
   useQuery({ queryKey: ['incidents', 'mine', userId], queryFn: () => incidentsService.mine(userId!), enabled: Boolean(userId) });
@@ -217,7 +221,7 @@ export const useCampaign = (id?: string) => useQuery({ queryKey: ['campaign', id
 export const useStartCheckout = () => useMutation({ mutationFn: ({ id, amount }: { id: string; amount: number }) => donationsService.startCheckout(id, amount) });
 
 /* Platform */
-export const useNotifications = (enabled = true) => useQuery({ queryKey: ['notifications'], queryFn: notificationsService.list, enabled, refetchInterval: env.livePollMs });
+export const useNotifications = (enabled = true) => useQuery({ queryKey: ['notifications'], queryFn: notificationsService.list, enabled, refetchInterval: poll });
 export function useMarkNotificationRead() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => notificationsService.markRead(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }) });
@@ -227,4 +231,4 @@ export function useMarkAllRead() {
   return useMutation({ mutationFn: notificationsService.markAllRead, onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }) });
 }
 export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: statsService.summary });
-export const useActivity = () => useQuery({ queryKey: ['activity'], queryFn: activityService.feed, refetchInterval: env.livePollMs });
+export const useActivity = () => useQuery({ queryKey: ['activity'], queryFn: activityService.feed, refetchInterval: poll });
