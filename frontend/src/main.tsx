@@ -4,13 +4,13 @@ import { RouterProvider } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { AuthProvider } from '@/services/auth';
-import { asAutomatic } from '@/services/http';
+import { ApiError, asAutomatic } from '@/services/http';
 import { router } from '@/app/router';
 import '@/design/base.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
+    queries: { staleTime: 30_000, retry: (n, e) => n < 1 && !(e instanceof ApiError && e.status >= 400 && e.status < 500), refetchOnWindowFocus: false },
     mutations: { retry: 0 },
   },
 });
