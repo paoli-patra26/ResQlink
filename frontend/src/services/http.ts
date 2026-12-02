@@ -52,7 +52,19 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
   try {
     const res = await fetch(url, { method: opts.method ?? 'GET', headers, body, signal: controller.signal });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
+    let data: any = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        if (!res.ok) throw new ApiError(`Server returned ${res.status} (non-JSON response).`, res.status, 'bad_gateway');
+        throw new ApiError(
+          'Received a non-JSON response from the API. Check that VITE_API_BASE_URL points to your Render backend (/api).',
+          res.status,
+          'invalid_response',
+        );
+      }
+    }
     if (!res.ok) {
       // Contract: { error: { code, message, details: [{ field, message }] } }
       const err = data?.error && typeof data.error === 'object' ? data.error : data;
