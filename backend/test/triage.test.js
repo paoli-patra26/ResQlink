@@ -336,3 +336,62 @@ test('the AI workflow calls the priority/alert hook after completed, failed and 
   Object.assign(config, savedProvider);
   assert.deepEqual(calls, ['completed:medium', 'failed']);
 });
+
+test('nearby rescuer release: all severities (critical/high/medium/low), unclear/failed AI, outside radius/unavailable excluded, no nearby rescuers retained', async () => {
+  const notifications = [];
+  const seenKeys = new Set();
+  const nearbyPool = [
+    { user_id: 'u-near', distance_km: 1.5, service_radius_km: 5, is_available: true, capacity: 2, active_assignments: 0 },
+    { user_id: 'u-far', distance_km: 12, service_radius_km: 5, is_available: true, capacity: 2, active_assignments: 0 },
+    { user_id: 'u-busy', distance_km: 1.0, service_radius_km: 5, is_available: false, capacity: 2, active_assignments: 0 },
+  ];
+  let currentAssessment = { status: 'completed', severity: 'low', urgency: 'routine', output: { ai_insight: { text: 'Dog resting calmly.' } } };
+  let incCoords = { latitude: 12.97, longitude: 77.59 };
+
+  alerts.setAlertDepsForTests({
+    log: () => {},
+    audit: async () => {},
+    repo: {
+      async loadIncident(id) { return { ...INCIDENT({ id, species: 'Dog', ...incCoords }) }; },
+      async latestAssessment() { return currentAssessment; },
+      async nearbyRecipients(inc) {
+        if (inc.latitude == null || inc.longitude == null) return { recipients: [], excludedCount: 0, reason: 'no_incident_coordinates' };
+        const recipients = nearbyPool.filter((r) => r.is_available && r.distance_km <= r.service_radius_km && r.active_assignments < r.capacity);
+        return { recipients, excludedCount: nearbyPool.length - recipients.length, reason: recipients.length ? 'ok' : 'none_in_range' };
+      },
+      async insertAlerts(rows) {
+        let added = 0;
+        for (const r of rows) {
+          if (!seenKeys.has(r.dedupe_key)) { seenKeys.add(r.dedupe_key); notifications.push(r); added += 1; }
+        }
+        return added;
+      },
+    },
+  });
+
+  for (const sev of ['low', 'medium', 'high', 'critical']) {
+    seenKeys.clear();
+    notifications.length = 0;
+    currentAssessment = { status: 'completed', severity: sev, urgency: sev === 'low' ? 'routine' : 'urgent', output: { ai_insight: { text: `Case ${sev}` } } };
+    const r = await alerts.broadcastIncidentAlert(INC_ID);
+    assert.equal(r.recipients, 1);
+    assert.equal(r.excluded, 2);
+    assert.equal(notifications[0].recipient_id, 'u-near');
+    assert.match(notifications[0].title, new RegExp(`AI provisional ${sev.toUpperCase()}`));
+  }
+
+  // Unclear / unknown severity & AI failure still release with manual assessment notice
+  seenKeys.clear();
+  notifications.length = 0;
+  currentAssessment = { status: 'completed', severity: 'unclear', urgency: 'uncertain', output: {} };
+  const unclearRes = await alerts.broadcastIncidentAlert(INC_ID);
+  assert.equal(unclearRes.ai_status, 'unavailable');
+  assert.equal(notifications.length, 1);
+  assert.match(notifications[0].body, /Severity assessment unavailable — manual assessment required/);
+
+  // No coordinates → 0 false nearby notifications
+  incCoords = { latitude: null, longitude: null };
+  const noCoords = await alerts.broadcastIncidentAlert(INC_ID);
+  assert.equal(noCoords.recipients, 0);
+  assert.equal(noCoords.reason, 'no_incident_coordinates');
+});

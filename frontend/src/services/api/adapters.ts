@@ -331,10 +331,13 @@ const NOTE_CAT: Record<string, NotificationCategory> = {
   rescue_request: 'volunteer',
   assignment_update: 'rescue',
   incident_update: 'rescue',
+  incident_alert: 'rescue',
+  incident_escalation: 'rescue',
   rescuer_verification: 'volunteer',
   system: 'community',
 };
 export function notificationFrom(a: ApiNotification): AppNotification {
+  const isRescuerAlert = a.type === 'incident_alert' || a.type === 'incident_escalation' || Boolean(a.assignment_id);
   return {
     id: a.id,
     category: NOTE_CAT[a.type] ?? 'community',
@@ -342,7 +345,7 @@ export function notificationFrom(a: ApiNotification): AppNotification {
     body: a.body,
     at: a.created_at,
     read: Boolean(a.read_at),
-    link: a.type === 'rescuer_verification' ? '/rescuers/apply' : a.incident_id ? (a.assignment_id ? `/reports/cases/${a.incident_id}` : `/cases/${a.incident_id}`) : '/notifications',
+    link: a.type === 'rescuer_verification' ? '/rescuers/apply' : a.incident_id ? (isRescuerAlert ? `/reports/cases/${a.incident_id}` : `/cases/${a.incident_id}`) : '/notifications',
   };
 }
 

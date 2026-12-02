@@ -13,6 +13,8 @@
  */
 import { config } from '../config.js';
 import { db } from '../supabase.js';
+import { audit } from '../lib/audit.js';
+import { AGENT_ACTOR } from '../lib/actor.js';
 import { categoryLabel, subtypeLabel } from '../lib/categories.js';
 
 export const AI_PROVISIONAL_NOTE = 'AI assessment is provisional and requires human verification.';
@@ -36,15 +38,36 @@ export function createAlertRepo(client = () => db()) {
   return {
     async loadIncident(id) {
       const { data, error } = await client().from('incidents')
-        .select('id, category, incident_subtype, description, area_locality, city, reporter_id, rescue_status, operational_priority, needs_urgent_review')
+        .select('id, category, incident_subtype, species, description, area_locality, city, latitude, longitude, reporter_id, rescue_status, operational_priority, needs_urgent_review, created_at')
         .eq('id', id).maybeSingle();
       if (error) throw new Error(`Could not load incident for alert: ${error.code ?? 'db error'}`);
       return data;
     },
     async latestAssessment(id) {
-      const { data } = await client().from('ai_assessments').select('id, status, severity, urgency, output')
+      const { data } = await client().from('ai_assessments').select('id, status, severity, urgency, error, output')
         .eq('incident_id', id).order('created_at', { ascending: false }).limit(1);
       return data?.[0] ?? null;
+    },
+    /** Nearby verified, available rescuers with free capacity inside their configured service_radius_km. */
+    async nearbyRecipients(inc) {
+      if (inc?.latitude == null || inc?.longitude == null) {
+        return { recipients: [], excludedCount: 0, reason: 'no_incident_coordinates' };
+      }
+      const { data: rs, error } = await client().rpc('find_eligible_rescuers', {
+        p_lat: inc.latitude,
+        p_lng: inc.longitude,
+        p_radius_km: 100,
+        p_skills: [],
+        p_roles: [],
+        p_require_available: true,
+        p_limit: 50,
+      });
+      if (error) throw new Error(`Could not list nearby alert recipients: ${error.code ?? 'db error'}`);
+      if (!rs?.length) return { recipients: [], excludedCount: 0, reason: 'none_in_range' };
+      const { data: ps } = await client().from('profiles').select('id, role, is_suspended').in('id', rs.map((r) => r.user_id));
+      const ok = new Set((ps ?? []).filter((p) => !p.is_suspended && ['rescuer', 'admin'].includes(p.role)).map((p) => p.id));
+      const recipients = rs.filter((r) => ok.has(r.user_id) && r.user_id !== inc.reporter_id);
+      return { recipients, excludedCount: rs.length - recipients.length, reason: recipients.length ? 'ok' : 'none_eligible_profile' };
     },
     /** Verified + active + opted-in rescuers with a linked, non-suspended rescuer/admin account. */
     async eligibleRecipients() {
@@ -71,19 +94,23 @@ export function createAlertRepo(client = () => db()) {
   };
 }
 
-let deps = { repo: createAlertRepo(), log: (l) => console.log(l), schedule: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; } };
+let deps = { repo: createAlertRepo(), audit, log: (l) => console.log(l), schedule: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; } };
 export function setAlertDepsForTests(patch) { deps = { ...deps, ...patch }; }
 
 export function aiStatusOf(row) {
   if (!row) return 'pending';
   if (['pending', 'processing'].includes(row.status)) return 'pending';
-  if (['completed', 'succeeded'].includes(row.status)) return 'available';
+  if (['completed', 'succeeded'].includes(row.status)) {
+    if (!row.severity || row.severity === 'unclear') return 'unavailable';
+    return 'available';
+  }
   return 'unavailable';
 }
 
 /** Title + body for one alert. Pure (no I/O) so it can be checked for leaks in tests. */
 export function buildAlertContent(inc, assessment, kind = 'new') {
   const cat = `${categoryLabel(inc.category)}${inc.incident_subtype ? ` (${subtypeLabel(inc.incident_subtype)})` : ''}`;
+  const animal = inc.species ? String(inc.species) : 'Animal';
   const status = aiStatusOf(assessment);
   const sev = status === 'available' ? assessment.severity : null;
   const urg = status === 'available' ? assessment.urgency : null;
@@ -92,14 +119,24 @@ export function buildAlertContent(inc, assessment, kind = 'new') {
     : [];
   const title = kind === 'escalation'
     ? `ESCALATED to CRITICAL: ${cat}`
-    : `New incident: ${cat}${sev ? ` · AI provisional ${sev.toUpperCase()}` : ''}`;
+    : status === 'available'
+      ? `New incident: ${cat} · AI provisional ${sev.toUpperCase()}`
+      : status === 'pending'
+        ? `New incident: ${cat}`
+        : `New incident: ${cat} · Severity assessment unavailable`;
+  const insight = status === 'available' ? assessment.output?.ai_insight?.text : null;
+  const summaryText = insight || redactContacts(inc.description ?? '').replace(/\s+/g, ' ').trim() || 'no description';
   const lines = [
     `Incident ${inc.id}`,
+    `Animal: ${animal} · Category: ${cat}`,
     `Area: ${inc.area_locality || 'locality not given'}${inc.city ? `, ${inc.city}` : ''}`,
-    `Report: ${clip(redactContacts(inc.description ?? '').replace(/\s+/g, ' ').trim() || 'no description', 280)}`,
+    inc.created_at ? `Reported: ${inc.created_at}` : null,
+    `Report: ${clip(summaryText, 280)}`,
     status === 'available'
       ? `AI provisional severity: ${sev?.toUpperCase() ?? 'n/a'} · urgency: ${urg ?? 'n/a'}`
-      : status === 'pending' ? 'AI assessment: pending' : 'AI assessment: unavailable — assess from the report and photos',
+      : status === 'pending'
+        ? 'AI assessment: pending'
+        : `AI assessment: unavailable — Severity assessment unavailable — manual assessment required${assessment?.error ? ` (${clip(String(assessment.error), 120)})` : ''}`,
     signs.length ? `Visible warning signs (AI-observed): ${signs.join(', ')}` : null,
     inc.operational_priority ? `Current priority: ${inc.operational_priority.toUpperCase()}` : null,
     inc.needs_urgent_review ? 'Needs urgent human review.' : null,
@@ -111,7 +148,7 @@ export function buildAlertContent(inc, assessment, kind = 'new') {
 }
 
 /**
- * Send (or re-send safely) the alert for one incident to every eligible rescuer.
+ * Send (or re-send safely) the alert for one incident to every eligible nearby rescuer.
  * Idempotent: already-alerted rescuers are skipped by the dedupe key.
  */
 export async function broadcastIncidentAlert(incidentId, { kind = 'new' } = {}) {
@@ -121,14 +158,41 @@ export async function broadcastIncidentAlert(incidentId, { kind = 'new' } = {}) 
   if (!inc) return { recipients: 0, created: 0, reason: 'incident_not_found' };
   const assessment = await deps.repo.latestAssessment(incidentId);
   const content = buildAlertContent(inc, assessment, kind);
-  const recipients = (await deps.repo.eligibleRecipients()).filter((r) => r.user_id !== inc.reporter_id);
+
+  let recipients = [];
+  let excludedCount = 0;
+  let selectionReason = 'ok';
+  if (typeof deps.repo.nearbyRecipients === 'function') {
+    const res = await deps.repo.nearbyRecipients(inc);
+    recipients = res.recipients ?? [];
+    excludedCount = res.excludedCount ?? 0;
+    selectionReason = res.reason ?? 'ok';
+  } else {
+    const all = await deps.repo.eligibleRecipients();
+    recipients = all.filter((r) => r.user_id !== inc.reporter_id);
+    excludedCount = all.length - recipients.length;
+  }
+
   const rows = recipients.map((r) => ({
-    recipient_id: r.user_id, type, title: content.title, body: content.body, incident_id: inc.id, channel: 'in_app',
+    recipient_id: r.user_id,
+    type,
+    title: content.title,
+    body: content.body,
+    incident_id: inc.id,
+    channel: 'in_app',
     dedupe_key: `${type}:${inc.id}:${r.user_id}`,
   }));
   const created = await deps.repo.insertAlerts(rows);
-  deps.log(`[alerts] incident=${inc.id} kind=${kind} ai=${content.ai_status} eligible=${recipients.length} created=${created}`);
-  return { recipients: recipients.length, created, ai_status: content.ai_status };
+  deps.log(`[alerts] incident=${inc.id} release=${kind} ai=${content.ai_status} eligible=${recipients.length} excluded=${excludedCount} created=${created} reason=${selectionReason}`);
+  await deps.audit(AGENT_ACTOR, 'alert.broadcast', 'incident', inc.id, {
+    kind,
+    ai_status: content.ai_status,
+    eligible_count: recipients.length,
+    excluded_count: excludedCount,
+    created_count: created,
+    reason: selectionReason,
+  }).catch(() => {});
+  return { recipients: recipients.length, excluded: excludedCount, created, ai_status: content.ai_status, reason: selectionReason };
 }
 
 /** Never let alert problems break the caller (incident creation, assessment). */
