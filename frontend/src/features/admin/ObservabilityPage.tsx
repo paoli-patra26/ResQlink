@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, AlertTriangle, ArrowLeft, Gauge, Timer, Users } from 'lucide-react';
@@ -68,19 +68,39 @@ function Stat({ icon, label, value, sub, tone = 'bg-surface' }: { icon: React.Re
   );
 }
 
+function isMfaError(e: unknown) {
+  return e instanceof ApiError && e.status === 403 && /multi-factor|aal2/i.test(e.message);
+}
+
+function connectionReason(e: unknown) {
+  if (!e) return 'Not connected';
+  if (!(e instanceof ApiError)) return `Unexpected error: ${(e as Error).message}`;
+  if (e.status === 401) return 'Not signed in or session expired. Sign in again as an admin.';
+  if (e.status === 403) return 'Admin role required.';
+  if (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504) return 'Cannot reach the ResQLink API server. Check that the backend is running on port 4000.';
+  if (e.status === 404) return 'The connected API server has no metrics endpoint. Restart the backend so it runs the latest version.';
+  return `Error ${e.status}: ${e.message}`;
+}
+
 export default function ObservabilityPage() {
   useEffect(() => {
     document.title = 'Observability · ResQLink';
   }, []);
+  const [mfaNeeded, setMfaNeeded] = useState(false);
   const q = useQuery({
     queryKey: ['observability'],
     queryFn: () => http<Metrics>('/admin/metrics'),
-    refetchInterval: 2500,
+    enabled: !mfaNeeded,
+    refetchInterval: mfaNeeded ? false : 2500,
     refetchIntervalInBackground: false,
     retry: false,
   });
   const m = q.data;
-  const mfa = q.error instanceof ApiError && q.error.status === 403 && /multi-factor/i.test(q.error.message);
+  useEffect(() => {
+    if (isMfaError(q.error)) setMfaNeeded(true);
+  }, [q.error]);
+  const live = Boolean(m) && !q.isError && !mfaNeeded;
+  const reason = mfaNeeded ? 'Two-factor verification required' : connectionReason(q.error);
 
   return (
     <div className="wrap pb-16">
@@ -96,17 +116,22 @@ export default function ObservabilityPage() {
         }
         lead="Real API traffic, errors, latency and activity measured on the server. Updates every 2.5 seconds; the dashboard's own polling is not counted."
         actions={
-          <span className={cn('inline-flex h-8 items-center gap-2 rounded-full border-2 px-3 text-xs font-extrabold', m && !q.isError ? 'border-ok-ink bg-pistachio text-ok-ink' : 'border-ink/30 bg-surface text-ink-muted')} role="status">
-            <span className={cn('size-2 rounded-full', m && !q.isError ? 'animate-pulse bg-ok-ink' : 'bg-ink/30')} />
-            {m && !q.isError ? 'Monitoring active' : 'Not connected'}
+          <span className={cn('inline-flex min-h-8 items-center gap-2 rounded-full border-2 px-3 py-1 text-xs font-extrabold', live ? 'border-ok-ink bg-pistachio text-ok-ink' : 'border-warn-ink bg-butter text-warn-ink')} role="status">
+            <span className={cn('size-2 shrink-0 rounded-full', live ? 'animate-pulse bg-ok-ink' : 'bg-warn-ink')} />
+            {live ? `Monitoring active · updated ${time(new Date(q.dataUpdatedAt).toISOString())}` : q.isPending && !mfaNeeded ? 'Connecting…' : reason}
           </span>
         }
       />
-      {mfa && <MfaPanel onVerified={() => void q.refetch()} />}
-      {q.isPending ? (
+      <MfaPanel
+        onVerified={() => {
+          setMfaNeeded(false);
+          void q.refetch();
+        }}
+      />
+      {mfaNeeded && !m ? null : q.isPending ? (
         <div className="grid gap-4 md:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div>
       ) : q.isError && !m ? (
-        !mfa && <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        <ErrorState error={new Error(reason)} onRetry={() => q.refetch()} />
       ) : m ? (
         <>
           <p className="mb-4 text-xs text-ink-muted">
