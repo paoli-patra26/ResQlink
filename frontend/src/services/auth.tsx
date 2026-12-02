@@ -4,7 +4,7 @@ import { supabase as sharedClient } from './api/supabase';
 import { me as fetchMe } from './api/live';
 import type { CurrentUser, Role } from '@/types/domain';
 import { env } from '@/config/env';
-import { setTokenGetter } from './http';
+import { asAutomatic, setTokenGetter } from './http';
 import { setDemoActor } from '@/mocks/actor';
 import { demoDb, onDemoChange } from '@/mocks/store';
 
@@ -146,9 +146,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const onRefresh = () => void sb.auth.getSession().then(async ({ data }) => setUser(await resolve(data.session)));
     refreshListeners.add(onRefresh);
-    const { data } = sb.auth.onAuthStateChange((_e, s) => {
+    const { data } = sb.auth.onAuthStateChange((e, s) => {
+      if (e === 'INITIAL_SESSION') return;
       // Defer out of the auth callback (supabase-js recommendation), then resolve the role.
-      setTimeout(() => void resolve(s).then(setUser), 0);
+      setTimeout(() => void asAutomatic(e === 'TOKEN_REFRESHED', () => resolve(s)).then(setUser), 0);
     });
     return () => {
       data.subscription.unsubscribe();

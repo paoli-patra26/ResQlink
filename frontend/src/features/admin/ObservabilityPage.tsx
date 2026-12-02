@@ -12,10 +12,10 @@ interface Point { t: string; requests: number; errors: number; avgMs: number; p9
 interface Evt { at: string; type: string; label: string; method: string; path: string; status: number; ms: number; role: string }
 interface Metrics {
   monitoring: { active: boolean; startedAt: string; uptimeSeconds: number; storage: string; windowMinutes: number };
-  totals: { requests: number; success: number; failed: number; errorRate: number };
-  window: { requestsPerMinute: number; failedLastMinute: number; errorRate5m: number; avgMs: number; p95Ms: number; samples: number };
+  totals: { requests: number; user?: number; automatic?: number; success: number; failed: number; errorRate: number };
+  window: { requestsPerMinute: number; userRequestsPerMinute?: number; automaticPerMinute?: number; failedLastMinute: number; errorRate5m: number; avgMs: number; p95Ms: number; samples: number };
   statusCodes: { code: number; count: number }[];
-  endpoints: { method: string; path: string; count: number; failed: number; avgMs: number; lastAt: string }[];
+  endpoints: { method: string; path: string; count: number; automatic?: number; failed: number; avgMs: number; lastAt: string }[];
   active: { users: number; devices: number; windowMinutes: number; lastActivityAt: string | null };
   series: Point[];
   activity: Evt[];
@@ -138,7 +138,7 @@ export default function ObservabilityPage() {
             Collecting since {new Date(m.monitoring.startedAt).toLocaleString()} ({m.monitoring.storage}).{q.isError ? ' Last refresh failed; showing the previous reading.' : ''}
           </p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat icon={<Activity className="size-4" aria-hidden />} label="Requests" value={m.totals.requests} sub={`${m.window.requestsPerMinute} in the last minute`} tone="bg-powder/50" />
+            <Stat icon={<Activity className="size-4" aria-hidden />} label="Requests" value={m.totals.requests} sub={`${m.totals.user ?? m.totals.requests} by users · ${m.totals.automatic ?? 0} auto-refresh · ${m.window.userRequestsPerMinute ?? m.window.requestsPerMinute} + ${m.window.automaticPerMinute ?? 0} last min`} tone="bg-powder/50" />
             <Stat icon={<AlertTriangle className="size-4" aria-hidden />} label="Failed" value={m.totals.failed} sub={`${m.totals.errorRate}% error rate · ${m.window.errorRate5m}% last 5 min`} tone="bg-rose/50" />
             <Stat icon={<Timer className="size-4" aria-hidden />} label="Latency" value={`${m.window.avgMs} ms`} sub={`p95 ${m.window.p95Ms} ms · ${m.window.samples} samples, last 5 min`} tone="bg-butter/60" />
             <Stat icon={<Users className="size-4" aria-hidden />} label="Active users" value={m.active.users} sub={`${m.active.devices} devices · last ${m.active.windowMinutes} min`} tone="bg-pistachio/50" />
@@ -264,7 +264,10 @@ export default function ObservabilityPage() {
                         <td className="p-2 pl-4 font-mono text-xs">
                           {e.method} {e.path}
                         </td>
-                        <td className="p-2 text-right tabular-nums">{e.count}</td>
+                        <td className="p-2 text-right tabular-nums">
+                          {e.count}
+                          {e.automatic ? <span className="block text-xs text-ink-muted">{e.automatic} auto</span> : null}
+                        </td>
                         <td className={cn('p-2 text-right tabular-nums', e.failed > 0 && 'font-bold text-danger-ink')}>{e.failed}</td>
                         <td className="p-2 text-right tabular-nums">{e.avgMs}</td>
                         <td className="p-2 pr-4 whitespace-nowrap tabular-nums">{time(e.lastAt)}</td>

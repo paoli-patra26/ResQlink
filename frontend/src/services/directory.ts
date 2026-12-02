@@ -305,11 +305,12 @@ export const activityService = {
 
 async function buildActivity(): Promise<ActivityItem[]> {
   {
+      const realP = env.isMocked('incidents') ? null : incidentsService.list({ status: 'all' });
       await delay(300);
       const db = demoDb();
       const items: ActivityItem[] = [];
       // Real reports first, then the demo timeline.
-      const real = env.isMocked('incidents') ? [] : (await incidentsService.list({ status: 'all' })).data.filter((i) => i.origin === 'supabase');
+      const real = realP ? (await realP).data.filter((i) => i.origin === 'supabase') : [];
       for (const inc of real) items.push({ id: `real-${inc.id}`, kind: 'report', text: `${inc.title ?? 'New report'} · ${inc.location.locality}`, at: inc.updatedAt, link: `/cases/${inc.caseId}`, locality: inc.location.locality });
       for (const inc of db.incidents) {
         for (const ev of db.timelines[inc.caseId] ?? []) {

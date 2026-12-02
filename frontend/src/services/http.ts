@@ -18,6 +18,17 @@ export function setTokenGetter(fn: TokenGetter) {
   getToken = fn;
 }
 
+let automatic = false;
+export function asAutomatic<T>(on: boolean, fn: () => T): T {
+  const prev = automatic;
+  automatic = on;
+  try {
+    return fn();
+  } finally {
+    automatic = prev;
+  }
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
@@ -27,6 +38,7 @@ interface RequestOptions {
 }
 
 export async function http<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const auto = automatic;
   if (!env.apiBaseUrl) throw new ApiError('The ResQLink API is not configured (VITE_API_BASE_URL).', 0, 'not_configured');
 
   // Relative bases ('/api') go through the Vite dev proxy; absolute ones are used as-is.
@@ -40,6 +52,7 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
   opts.signal?.addEventListener('abort', () => controller.abort());
 
   const headers: Record<string, string> = { Accept: 'application/json' };
+  if (auto) headers['X-ResQLink-Trigger'] = 'auto';
   const token = await getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   let body: BodyInit | undefined;
