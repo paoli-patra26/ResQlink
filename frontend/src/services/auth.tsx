@@ -4,7 +4,8 @@ import { supabase as sharedClient } from './api/supabase';
 import { me as fetchMe } from './api/live';
 import type { CurrentUser, Role } from '@/types/domain';
 import { env } from '@/config/env';
-import { asAutomatic, setTokenGetter } from './http';
+import { useQueryClient } from '@tanstack/react-query';
+import { asAutomatic, queryAuthRejected, setTokenGetter } from './http';
 import { setDemoActor } from '@/mocks/actor';
 import { demoDb, onDemoChange } from '@/mocks/store';
 
@@ -109,6 +110,7 @@ export const requestAuthRefresh = () => refreshListeners.forEach((l) => l());
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const isDemo = !supabase;
+  const qc = useQueryClient();
   const [persona, setPersona] = useState<PersonaKey>(() => {
     try {
       const p = localStorage.getItem(PERSONA_KEY) as PersonaKey | null;
@@ -160,13 +162,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = sb.auth.onAuthStateChange((e, s) => {
       if (e === 'INITIAL_SESSION') return;
       // Defer out of the auth callback (supabase-js recommendation), then resolve the role.
-      setTimeout(() => void asAutomatic(e === 'TOKEN_REFRESHED', () => resolve(s)).then(setUser), 0);
+      setTimeout(() => {
+        void asAutomatic(e === 'TOKEN_REFRESHED', () => resolve(s)).then(setUser);
+        if (s && (e === 'SIGNED_IN' || e === 'TOKEN_REFRESHED' || e === 'MFA_CHALLENGE_VERIFIED')) void qc.invalidateQueries({ predicate: (q) => queryAuthRejected(q.state) });
+      }, 0);
     });
     return () => {
       data.subscription.unsubscribe();
       refreshListeners.delete(onRefresh);
     };
-  }, []);
+  }, [qc]);
 
   const value = useMemo<AuthState>(
     () => ({

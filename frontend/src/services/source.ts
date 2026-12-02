@@ -1,4 +1,5 @@
 import { env, type Domain } from '@/config/env';
+import { isAuthRejection } from './http';
 
 export type Source = 'live' | 'mock' | 'mixed';
 /** Where ONE record came from. */
@@ -29,7 +30,7 @@ export async function hybrid<T extends { origin?: Origin }>(
   mock: () => Promise<T[]>,
   key: (t: T) => string,
   opts: { keepDemo?: boolean } = {},
-): Promise<Result<T[]> & { liveError?: string }> {
+): Promise<Result<T[]> & { liveError?: string; authRejected?: boolean }> {
   if (env.isMocked(domain)) return { data: structuredClone(await mock()).map((t) => ({ ...t, origin: 'demo' as const })), source: 'mock' };
   if (!env.keepDemo || opts.keepDemo === false) return { data: (await live()).map((t) => ({ ...t, origin: 'supabase' as const })), source: 'live' };
   const [l, m] = await Promise.allSettled([live(), mock()]);
@@ -42,6 +43,7 @@ export async function hybrid<T extends { origin?: Origin }>(
     data: [...real, ...kept],
     source: real.length && kept.length ? 'mixed' : real.length ? 'live' : 'mock',
     liveError: l.status === 'rejected' ? (l.reason as Error).message : undefined,
+    authRejected: l.status === 'rejected' && isAuthRejection(l.reason),
   };
 }
 

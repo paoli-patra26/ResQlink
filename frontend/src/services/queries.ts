@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { env } from '@/config/env';
-import { ApiError } from './http';
+import { queryAuthRejected } from './http';
 import { onDemoChange } from '@/mocks/store';
 import { supabase } from './api/supabase';
 import { requestAuthRefresh } from './auth';
@@ -55,8 +55,7 @@ export function useDemoSync() {
   useEffect(() => onEstimatesUpdated(() => qc.invalidateQueries({ predicate: (q) => ['incidents', 'incident', 'lostFound', 'facilities', 'community', 'adoptions', 'stats'].includes(String(q.queryKey[0])) })), [qc]);
 }
 
-const authRejected = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 403);
-const poll = (q: { state: { error: unknown } }) => (authRejected(q.state.error) ? false : env.livePollMs);
+const poll = (q: { state: { error: unknown; data?: unknown } }) => (queryAuthRejected(q.state) ? false : env.livePollMs);
 
 /* Incidents & case workflow */
 export const useIncidents = (f: IncidentFilters = {}) => useQuery({ queryKey: ['incidents', f], queryFn: () => incidentsService.list(f) });

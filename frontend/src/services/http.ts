@@ -18,6 +18,10 @@ export function setTokenGetter(fn: TokenGetter) {
   getToken = fn;
 }
 
+export const isAuthRejection = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 403);
+
+export const queryAuthRejected = (s: { error: unknown; data?: unknown }) => isAuthRejection(s.error) || Boolean((s.data as { authRejected?: boolean } | undefined)?.authRejected);
+
 let automatic = false;
 export function asAutomatic<T>(on: boolean, fn: () => T): T {
   const prev = automatic;
