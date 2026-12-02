@@ -100,7 +100,7 @@ export function metricsMiddleware(req, res, next) {
   const start = process.hrtime.bigint();
   res.on('finish', () => {
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
-    record({ method: req.method, url: req.originalUrl, status: res.statusCode, ms, userId: req.actor?.userId ?? null, role: req.actor?.role, userAgent: req.get('user-agent'), automatic: req.get(TRIGGER_HEADER) === 'auto' });
+    record({ method: req.method, url: req.originalUrl, status: res.statusCode, ms, userId: req.actor?.userId ?? null, role: req.actor?.role, userAgent: req.get('user-agent'), automatic: req.get(TRIGGER_HEADER) === 'auto' || req.query?._trigger === 'auto' });
   });
   next();
 }
