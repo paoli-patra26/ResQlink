@@ -1,20 +1,31 @@
 import { config } from '../config.js';
 import { AGENT_TOOLS } from '../mcp/server.js';
 
-/** Call one MCP tool and record it in the audit log of this run. */
-export async function callTool(mcp, name, args, log) {
+/**
+ * Call one MCP tool and record it in the audit log of this run. Never throws: a timeout, transport error,
+ * rejected arguments or an unreadable result is logged and returned as a failed call, so one bad tool call
+ * does not abort the rest of the coordination. A timed-out call may still finish in the background.
+ */
+export async function callTool(mcp, name, args, log, { timeoutMs = 15_000 } = {}) {
   const started = Date.now();
-  const timeoutMs = 15_000;
   let timer;
-  const res = await Promise.race([
-    mcp.callTool({ name, arguments: args }),
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`MCP tool "${name}" timed out after ${timeoutMs}ms`)), timeoutMs);
-    }),
-  ]).finally(() => clearTimeout(timer));
-  const payload = res.structuredContent ?? JSON.parse(res.content?.[0]?.text ?? '{}');
-  log.push({ tool: name, arguments: args, is_error: !!res.isError, ms: Date.now() - started, result: summarise(payload) });
-  return { payload, isError: !!res.isError };
+  try {
+    const res = await Promise.race([
+      mcp.callTool({ name, arguments: args }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error(`MCP tool "${name}" timed out after ${timeoutMs}ms`), { code: 'TIMEOUT' })), timeoutMs);
+      }),
+    ]);
+    const payload = res.structuredContent ?? JSON.parse(res.content?.[0]?.text ?? '{}');
+    log.push({ tool: name, arguments: args, is_error: !!res.isError, ms: Date.now() - started, result: summarise(payload) });
+    return { payload, isError: !!res.isError };
+  } catch (e) {
+    const error = { code: e?.code === 'TIMEOUT' ? 'TIMEOUT' : 'MCP_CALL_FAILED', message: String(e?.message ?? e).slice(0, 300) };
+    log.push({ tool: name, arguments: args, is_error: true, ms: Date.now() - started, result: { error } });
+    return { payload: { error }, isError: true };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function summarise(p) {

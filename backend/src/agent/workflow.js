@@ -161,6 +161,7 @@ export async function coordinateFromAssessment(inc, a, mcp, log) {
   const needsRescuer = ['critical', 'high', 'medium', 'unclear'].includes(a.severity)
     || ['immediate', 'urgent', 'uncertain'].includes(a.urgency_level) || a.medical_attention !== 'no';
   if (!needsRescuer) lines.push('Low severity / routine: no automatic rescuer notifications; a coordinator can notify if needed.');
+  else if (resc.isError) lines.push('The rescuer search failed, so no notifications were sent. Escalate manually.');
   else if (!found) lines.push('No eligible rescuer found, so no notifications were sent. Escalate manually.');
   else if (!config.agentAutoNotify) lines.push('Automatic notification is disabled; a coordinator should send offers.');
   else {
