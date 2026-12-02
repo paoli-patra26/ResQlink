@@ -50,13 +50,13 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
   for (const [k, v] of Object.entries(opts.query ?? {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   }
+  if (auto) url.searchParams.set('_trigger', 'auto');
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15000);
   opts.signal?.addEventListener('abort', () => controller.abort());
 
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (auto) headers['X-ResQLink-Trigger'] = 'auto';
   const token = await getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   let body: BodyInit | undefined;
