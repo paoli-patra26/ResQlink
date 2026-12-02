@@ -1,4 +1,14 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+
+// `node --test` sets NODE_TEST_CONTEXT in every test process. Tests must never load the real credentials in
+// backend/.env: they used to send auth checks and audit writes to the production Supabase project.
+if (process.env.NODE_TEST_CONTEXT) {
+  process.env.SUPABASE_URL ||= 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY ||= 'test';
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test';
+} else {
+  dotenv.config();
+}
 
 function list(v, fallback) {
   return (v ?? fallback).split(',').map((s) => s.trim()).filter(Boolean);
