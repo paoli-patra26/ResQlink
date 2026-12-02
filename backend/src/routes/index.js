@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { snapshot as metricsSnapshot } from '../lib/metrics.js';
 import multer from 'multer';
 import { config } from '../config.js';
 import { requireAdminRoute, requireAuth } from '../middleware/auth.js';
@@ -187,6 +188,7 @@ export function apiRouter() {
   // ---- admin (role from DB + MFA) ----
   const a = Router();
   a.use(requireAdminRoute);
+  a.get('/metrics', h(async () => metricsSnapshot()));
   a.get('/users', h((req) => admin.listUsers(req.actor, req.query)));
   a.patch('/users/:id', h((req) => admin.setUserRole(req.actor, req.params.id, req.body)));
   a.get('/rescuers', h((req) => rescuers.listRescuers(req.actor, req.query)));
