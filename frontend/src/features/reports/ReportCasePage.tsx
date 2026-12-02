@@ -76,7 +76,7 @@ export default function ReportCasePage() {
         <Skeleton className="mt-6 h-80 w-full" />
       </div>
     );
-  if (inc.isError || !i)
+  if (!i)
     return (
       <div className="wrap max-w-3xl py-12">
         <ErrorState error={inc.error ?? new Error('Case not found')} onRetry={() => inc.refetch()} />
@@ -88,6 +88,14 @@ export default function ReportCasePage() {
       <Link to="/reports" className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline">
         <ArrowLeft className="size-4" aria-hidden /> Reports
       </Link>
+      {inc.isError && (
+        <p role="alert" className="mt-3 rounded-xl border-2 border-warn-ink bg-butter px-3 py-2 text-sm font-semibold text-warn-ink">
+          Showing the last loaded version. {(inc.error as Error).message}{' '}
+          <button type="button" className="underline" onClick={() => inc.refetch()}>
+            Try again
+          </button>
+        </p>
+      )}
       <header className="mt-3 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="label-caps text-ink-muted">Report · case management</p>

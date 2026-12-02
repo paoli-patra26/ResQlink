@@ -102,15 +102,16 @@ test('metrics: real HTTP requests through the app are measured; the metrics endp
     assert.equal((await fetch(`${base}/api/health`)).status, 200);
     assert.equal((await fetch(`${base}/api/no-such-route`)).status, 404);
     assert.equal((await fetch(`${base}/api/health`, { headers: { 'X-ResQLink-Trigger': 'auto' } })).status, 200);
+    assert.equal((await fetch(`${base}/api/health?_trigger=auto`)).status, 200);
     assert.equal((await fetch(`${base}/api/admin/metrics`)).status, 401);
     assert.equal((await fetch(`${base}/api/admin/metrics`, { headers: { Authorization: 'Bearer not-a-real-token' } })).status, 401);
     await new Promise((r) => setTimeout(r, 50));
     const s = snapshot();
-    assert.equal(s.totals.requests, 3);
-    assert.equal(s.totals.automatic, 1);
+    assert.equal(s.totals.requests, 4);
+    assert.equal(s.totals.automatic, 2);
     assert.equal(s.totals.failed, 1);
-    assert.ok(s.window.avgMs >= 0 && s.window.samples === 3);
-    assert.ok(s.endpoints.some((e) => e.path === '/api/health' && e.count === 2 && e.automatic === 1));
+    assert.ok(s.window.avgMs >= 0 && s.window.samples === 4);
+    assert.ok(s.endpoints.some((e) => e.path === '/api/health' && e.count === 3 && e.automatic === 2));
   } finally {
     server.close();
   }
