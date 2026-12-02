@@ -7,6 +7,7 @@ import { onDemoChange } from '@/mocks/store';
 import { supabase } from './api/supabase';
 import { requestAuthRefresh } from './auth';
 import { onEstimatesUpdated } from './api/locate';
+import { liveIncidents } from './api/live';
 import type { Availability, CommunityPost, IncidentDraft, IncidentStatus, LostFoundListing, Severity } from '@/types/domain';
 import { assessmentService, assignmentService, duplicatesService, incidentsService, matchingService, vetService, type IncidentFilters } from './incidents';
 import {
@@ -130,6 +131,25 @@ export function useUpdateStatus(caseId: string) {
 }
 
 export const useAssessment = (caseId?: string) => useQuery({ queryKey: ['assessment', caseId], queryFn: () => assessmentService.get(caseId!), enabled: Boolean(caseId) });
+export const useIncidentQuestions = (caseId?: string, enabled = true) =>
+  useQuery({
+    queryKey: ['questions', caseId],
+    queryFn: () => liveIncidents.questions(caseId!),
+    enabled: Boolean(caseId && enabled),
+    retry: false,
+  });
+export function useSubmitIncidentAnswers(caseId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ answers, expectedRevision }: { answers: Record<string, string>; expectedRevision?: number }) =>
+      liveIncidents.submitAnswers(caseId, answers, expectedRevision),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['questions', caseId] });
+      void qc.invalidateQueries({ queryKey: ['assessment', caseId] });
+      void qc.invalidateQueries({ queryKey: ['incident', caseId] });
+    },
+  });
+}
 export function useReviewAssessment(caseId: string) {
   const qc = useQueryClient();
   return useMutation({

@@ -19,7 +19,7 @@ import type {
   TimelineEvent,
   VolunteerMatch,
 } from '@/types/domain';
-import type { ApiAdoption, ApiCommunityPost, ApiFacility, ApiIncident, ApiMe, ApiNotification, ApiRescuer, Page } from './types';
+import type { ApiAdoption, ApiCommunityPost, ApiFacility, ApiIncident, ApiMe, ApiNotification, ApiQuestionsResponse, ApiRescuer, ApiSubmitAnswersResponse, Page } from './types';
 import {
   adoptionFrom,
   animalTo,
@@ -218,6 +218,15 @@ export const liveIncidents = {
       createdAt: a.assessed_at ?? a.created_at,
       review: { state: 'pending' },
     };
+  },
+  async questions(id: string): Promise<ApiQuestionsResponse> {
+    return http<ApiQuestionsResponse>(`/incidents/${encodeURIComponent(id)}/questions`);
+  },
+  async submitAnswers(id: string, answers: Record<string, string>, expectedRevision?: number): Promise<ApiSubmitAnswersResponse> {
+    return http<ApiSubmitAnswersResponse>(`/incidents/${encodeURIComponent(id)}/answers`, {
+      method: 'POST',
+      body: { answers, ...(expectedRevision !== undefined ? { expected_revision: expectedRevision } : {}) },
+    });
   },
   async uploadPhotos(files: File[], purpose: 'incident' | 'community' | 'listing' = 'incident'): Promise<string[]> {
     const ids: string[] = [];

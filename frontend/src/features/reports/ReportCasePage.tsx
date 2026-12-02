@@ -5,6 +5,7 @@ import { ArrowLeft, Bot, Check, ChevronDown, Clock, ExternalLink, Hand, Info, Li
 import { cn } from '@/lib/cn';
 import { CASE_STAGE, INCIDENT_CATEGORY, INCIDENT_STATUS, SEVERITY, TONE_CLASSES, animalLabel, caseStage } from '@/config/status';
 import { useAuth } from '@/services/auth';
+import { FollowUpQuestionsCard } from '@/features/cases/FollowUpQuestionsCard';
 import { dateTime, distance, timeAgo } from '@/lib/format';
 import type { Incident, IncidentStatus, Severity } from '@/types/domain';
 import {
@@ -455,6 +456,8 @@ function AssessmentTab({ caseId }: { caseId: string }) {
         )}
         {a.review.note && <p className="border-t border-line px-5 py-3 text-sm">Reviewer note: {a.review.note}</p>}
       </Card>
+
+      <FollowUpQuestionsCard caseId={caseId} canAnswer={admin || Boolean(a)} />
 
       {a.review.state === 'pending' && !admin && <p className="rounded-xl bg-powder/60 p-3 text-sm font-semibold text-info-ink">An admin reviews and confirms the priority before the case is released.</p>}
       {a.review.state === 'pending' && admin && (

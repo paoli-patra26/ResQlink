@@ -21,7 +21,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isAgent, isOperator } from '../lib/actor.js';
 import { parse, uuid } from '../lib/validate.js';
 import {
-  ANSWER_OPTIONS, MEDICAL_QUESTIONS, OTHER_SYMPTOMS_QUESTION, POISON_SUBSTANCE_QUESTION, ReportedSymptomsSchema, SITUATION_QUESTION, WELFARE_STATUSES,
+  ANSWER_OPTIONS, MEDICAL_QUESTIONS, OTHER_SYMPTOMS_QUESTION, POISON_SUBSTANCE_QUESTION, QUESTION_META_BY_KEY, ReportedSymptomsSchema, SITUATION_QUESTION, WELFARE_STATUSES,
   answersOnly, answersRevision,
 } from '../lib/symptoms.js';
 import { assessCompleteness, getIncidentRow } from './incidents.js';
@@ -38,18 +38,52 @@ export function appearsHealthy(assessmentOutput) {
   return VISUAL_FLAG_KEYS.every((k) => flags[k] !== 'present') && ['good', 'limited'].includes(o.image_quality);
 }
 
+function alreadyVisuallyConfirmed(key, assessmentOutput) {
+  const flags = assessmentOutput?.visual_red_flags ?? {};
+  if (key === 'wounds_bleeding_swelling_discharge') {
+    return ['heavy_bleeding', 'visible_bleeding', 'open_wound'].some((f) => flags[f] === 'present');
+  }
+  if (key === 'can_stand_independently') {
+    return flags.unable_to_stand === 'present';
+  }
+  return false;
+}
+
+function formatQuestion(q, type = 'single_choice') {
+  const options = q.options ?? (type === 'single_choice'
+    ? (q.allowNotApplicable ? [...ANSWER_OPTIONS, { value: 'not_applicable', label: 'Not applicable' }] : ANSWER_OPTIONS)
+    : undefined);
+  return {
+    key: q.key,
+    question_id: q.key,
+    text: q.text,
+    question_text: q.text,
+    parameter_id: q.parameter_id ?? QUESTION_META_BY_KEY[q.key]?.parameter_id ?? q.key,
+    type,
+    answer_type: type,
+    why_this_information_is_needed: q.why_needed ?? QUESTION_META_BY_KEY[q.key]?.why_needed ?? null,
+    ...(options ? { options } : {}),
+    ...(q.max_length ? { max_length: q.max_length } : {}),
+    ...(q.optional ? { optional: true } : {}),
+  };
+}
+
 /** Pure: which stage and which questions come next, given the reporter's answers and the latest AI output. */
 export function nextAssessmentStep(answers = {}, assessmentOutput = null, { aiStatus = assessmentOutput ? 'available' : 'pending' } = {}) {
   const healthy = appearsHealthy(assessmentOutput);
   const situationPending = !answered(answers, 'welfare_status');
-  const medicalPending = MEDICAL_QUESTIONS.filter((q) => !answered(answers, q.key) && (!q.askIf || q.askIf(answers)));
-  const situation = situationPending ? [{ ...SITUATION_QUESTION, type: 'single_choice' }] : [];
-  const medical = medicalPending.map((q) => ({ key: q.key, text: q.text, type: 'single_choice', options: ANSWER_OPTIONS }));
+  const medicalPending = MEDICAL_QUESTIONS.filter(
+    (q) => !answered(answers, q.key) && (!q.askIf || q.askIf(answers)) && !alreadyVisuallyConfirmed(q.key, assessmentOutput),
+  );
+  const situation = situationPending ? [formatQuestion(SITUATION_QUESTION, 'single_choice')] : [];
+  const medical = medicalPending.map((q) => formatQuestion(q, 'single_choice'));
   if (POISON_SUBSTANCE_QUESTION.askIf(answers) && !answered(answers, 'poison_substance')) {
     const { askIf, ...q } = POISON_SUBSTANCE_QUESTION;
-    medical.push({ ...q, optional: true });
+    medical.push(formatQuestion({ ...q, optional: true }, 'text'));
   }
-  if (medical.length && !answered(answers, 'other_symptoms')) medical.push({ ...OTHER_SYMPTOMS_QUESTION, optional: true });
+  if (medical.length && !answered(answers, 'other_symptoms')) {
+    medical.push(formatQuestion({ ...OTHER_SYMPTOMS_QUESTION, optional: true }, 'text'));
+  }
 
   // Healthy-looking animal: understand the situation first. Visible warning signs (or AI pending): medical first.
   const order = healthy ? ['situation', 'medical'] : ['medical', 'situation'];
@@ -125,7 +159,25 @@ export async function getNextQuestions(actor, incidentId) {
     : ['completed', 'succeeded'].includes(latest.status) ? 'available' : 'unavailable';
   const output = ['completed', 'succeeded'].includes(latest?.status) ? latest.output : null;
   const stored = inc.reported_symptoms ?? {};
-  return { incident_id: incidentId, ...nextAssessmentStep(answersOnly(stored), output, { aiStatus }), answers: answersOnly(stored), answers_revision: answersRevision(stored) };
+  const cleanAnswers = answersOnly(stored);
+  const meta = stored._answer_meta ?? {};
+  const answerRecords = Object.entries(cleanAnswers).map(([k, val]) => (
+    meta[k] ?? {
+      report_id: incidentId,
+      question_id: k,
+      parameter_id: QUESTION_META_BY_KEY[k]?.parameter_id ?? k,
+      answer: val,
+      answered_at: null,
+      source: 'reporter',
+    }
+  ));
+  return {
+    incident_id: incidentId,
+    ...nextAssessmentStep(cleanAnswers, output, { aiStatus }),
+    answers: cleanAnswers,
+    answer_records: answerRecords,
+    answers_revision: answersRevision(stored),
+  };
 }
 
 // expected_revision (optional): the answers_revision the client saw. If the answers changed since then → 409.
@@ -141,11 +193,13 @@ const isDefinite = (k, val) => val !== undefined && val !== null && val !== '' &
  *    a reporter's attempt is returned in not_changed and not applied;
  *  - identical values are no-ops.
  */
-export function mergeAnswers(before, submitted, actor, now = new Date().toISOString()) {
+export function mergeAnswers(before, submitted, actor, now = new Date().toISOString(), incidentId = null) {
   const merged = { ...before };
+  const answerMeta = { ...(before._answer_meta ?? {}) };
   const changed = [];
   const notChanged = [];
   const corrections = [];
+  const source = isOperator(actor) ? (actor.role || 'rescuer') : 'reporter';
   for (const [k, val] of Object.entries(submitted)) {
     const old = before[k];
     if (old === val) continue;
@@ -155,10 +209,19 @@ export function mergeAnswers(before, submitted, actor, now = new Date().toISOStr
       corrections.push({ key: k, from: old, to: val, by: actor.userId ?? null, role: actor.role ?? null, at: now });
     }
     merged[k] = val;
+    answerMeta[k] = {
+      report_id: incidentId,
+      question_id: k,
+      parameter_id: QUESTION_META_BY_KEY[k]?.parameter_id ?? k,
+      answer: val,
+      answered_at: now,
+      source,
+    };
     changed.push(k);
   }
   if (changed.length) {
     merged._rev = answersRevision(before) + 1;
+    merged._answer_meta = answerMeta;
     if (corrections.length) merged._corrections = [...(before._corrections ?? []), ...corrections].slice(-100);
   }
   return { merged, changed, notChanged, corrections };
@@ -193,7 +256,7 @@ export async function submitAnswers(actor, incidentId, input) {
   let result;
   let updatedInc;
   for (let attempt = 0; attempt < 2; attempt++) {
-    result = mergeAnswers(current, v.answers, actor);
+    result = mergeAnswers(current, v.answers, actor, new Date().toISOString(), incidentId);
     updatedInc = { ...inc, reported_symptoms: result.merged };
     const completeness = assessCompleteness(updatedInc);
     Object.assign(updatedInc, completeness);
@@ -244,7 +307,7 @@ export async function submitAnswers(actor, incidentId, input) {
         completed_at: new Date().toISOString(),
       });
       await deps.afterAssessment(incidentId, { status: 'completed', severity: final.severity, assessmentId: id, reason: 'Rules re-evaluation after reporter answers (no AI call)' }).catch(() => {});
-      reevaluation = { mode: 'rules_only', assessment_id: id, derived_from_assessment_id: last.id, severity: final.severity, welfare_status: final.welfare_status, ai_calls: 0 };
+      reevaluation = { mode: 'rules_only', assessment_id: id, derived_from_assessment_id: last.id, severity: final.severity, welfare_status: final.welfare_status, influenced_by: changed, ai_calls: 0 };
     } else {
       const q = await deps.queueAssessment(incidentId, actor).catch(() => ({ status: 'not_queued' }));
       reevaluation = { mode: 'ai_queued', status: q.status };

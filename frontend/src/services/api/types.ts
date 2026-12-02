@@ -139,6 +139,59 @@ export interface ApiAssessment {
   created_at: string;
 }
 
+export interface ApiFollowUpQuestion {
+  key: string;
+  question_id: string;
+  text: string;
+  question_text: string;
+  parameter_id: string;
+  type: 'single_choice' | 'text';
+  answer_type: 'single_choice' | 'text';
+  why_this_information_is_needed?: string | null;
+  options?: { value: string; label: string }[];
+  max_length?: number;
+  optional?: boolean;
+}
+
+export interface ApiAnswerRecord {
+  report_id: string | null;
+  question_id: string;
+  parameter_id: string;
+  answer: string;
+  answered_at: string | null;
+  source: string;
+}
+
+export interface ApiQuestionsResponse {
+  incident_id: string;
+  stage: 'situation' | 'medical' | 'complete' | string;
+  questions: ApiFollowUpQuestion[];
+  remaining_stages: string[];
+  appears_healthy: boolean;
+  ai_status: 'pending' | 'available' | 'unavailable' | string;
+  note?: string;
+  answers: Record<string, string>;
+  answer_records?: ApiAnswerRecord[];
+  answers_revision: number;
+}
+
+export interface ApiSubmitAnswersResponse {
+  incident_id: string;
+  saved: string[];
+  changed: string[];
+  not_changed: { key: string; kept: string; submitted: string; reason: string }[];
+  answers_revision: number;
+  reevaluation: {
+    mode: string;
+    assessment_id?: string;
+    derived_from_assessment_id?: string;
+    severity?: string;
+    influenced_by?: string[];
+    ai_calls?: number;
+  };
+  next: ApiQuestionsResponse;
+}
+
 export interface ApiFacility {
   id: string;
   name: string;

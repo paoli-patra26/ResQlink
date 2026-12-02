@@ -3,6 +3,8 @@ import { motion, useReducedMotion } from 'motion/react';
 import { Check, ClipboardCopy, FlaskConical, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { useIncident } from '@/services/queries';
+import { useAuth } from '@/services/auth';
+import { FollowUpQuestionsCard } from '@/features/cases/FollowUpQuestionsCard';
 import { PawPrint } from '@/design/paws';
 import { ButtonLink, Button } from '@/components/ui/Button';
 import { SeverityBadge, StatusBadge } from '@/components/ui/Badge';
@@ -12,6 +14,7 @@ import { ErrorState, Skeleton } from '@/components/ui/States';
 export default function ReportDonePage() {
   const { caseId } = useParams();
   const q = useIncident(caseId);
+  const { user } = useAuth();
   const reduce = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const inc = q.data?.data;
@@ -118,6 +121,12 @@ export default function ReportDonePage() {
           Report another animal
         </Button>
       </div>
+
+      {inc && user && (
+        <div className="mt-6">
+          <FollowUpQuestionsCard caseId={caseId} canAnswer={user.id === inc.reporterId} />
+        </div>
+      )}
     </div>
   );
 }

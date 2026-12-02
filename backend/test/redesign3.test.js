@@ -345,3 +345,27 @@ test('the AI cannot claim seizures (or poisoning) were detected from an image', 
   assert.equal(r.seizure_evidence.visually_detected, false);
   assert.match(r.incident_summary, /Seizures \(reporter account, not visible in a photo\)/);
 });
+
+test('follow-up questions carry parameter_id, skip visually confirmed bleeding/standing, and persist _answer_meta without duplicates', async () => {
+  const { mergeAnswers, nextAssessmentStep } = await import('../src/services/reporterQuestions.js');
+  const { answersOnly } = await import('../src/lib/symptoms.js');
+
+  const step = nextAssessmentStep({}, {
+    assessment_mode: 'image_and_text',
+    image_quality: 'good',
+    visual_red_flags: { visible_bleeding: 'present', unable_to_stand: 'present' },
+  });
+  const ids = step.questions.map((q) => q.question_id);
+  assert.ok(!ids.includes('wounds_bleeding_swelling_discharge'));
+  assert.ok(!ids.includes('can_stand_independently'));
+  assert.ok(step.questions.every((q) => q.parameter_id && q.question_text && q.answer_type && q.why_this_information_is_needed));
+
+  const actor = { userId: 'u1', role: 'user' };
+  const first = mergeAnswers({}, { weak_or_lethargic: 'unsure', examined_by_vet: 'not_applicable' }, actor, '2026-12-02T00:00:00Z', 'inc-1');
+  assert.equal(first.merged._answer_meta.weak_or_lethargic.parameter_id, 'responsiveness');
+  assert.equal(first.merged._answer_meta.examined_by_vet.answer, 'not_applicable');
+  const updated = mergeAnswers(first.merged, { weak_or_lethargic: 'yes' }, actor, '2026-12-02T00:01:00Z', 'inc-1');
+  assert.equal(updated.merged._answer_meta.weak_or_lethargic.answer, 'yes');
+  assert.equal(Object.keys(updated.merged._answer_meta).length, 2);
+  assert.equal(answersOnly(updated.merged)._answer_meta, undefined);
+});
