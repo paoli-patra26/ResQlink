@@ -4,26 +4,58 @@ import { audit } from '../lib/audit.js';
 import { ruleBasedHelpTypes } from '../agent/assessment.js';
 
 const ELEVENLABS_STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text';
-const ELEVENLABS_TIMEOUT_MS = 30_000;
+const ELEVENLABS_TIMEOUT_MS = 45_000;
 
 const ALLOWED_AUDIO_MIMES = new Map([
   ['audio/webm', 'webm'],
   ['video/webm', 'webm'], // some browsers emit video/webm for MediaRecorder audio
   ['audio/ogg', 'ogg'],
+  ['audio/opus', 'ogg'],
   ['audio/mp4', 'm4a'],
+  ['video/mp4', 'm4a'], // Safari/iOS may emit video/mp4 for audio recordings
   ['audio/m4a', 'm4a'],
   ['audio/x-m4a', 'm4a'],
   ['audio/mpeg', 'mp3'],
   ['audio/mp3', 'mp3'],
+  ['audio/x-mpeg', 'mp3'],
+  ['audio/mpeg3', 'mp3'],
+  ['audio/x-mpeg-3', 'mp3'],
   ['audio/wav', 'wav'],
   ['audio/x-wav', 'wav'],
   ['audio/wave', 'wav'],
+  ['audio/vnd.wave', 'wav'],
   ['audio/flac', 'flac'],
+  ['audio/x-flac', 'flac'],
   ['audio/aac', 'aac'],
+  ['audio/x-aac', 'aac'],
+  ['audio/aacp', 'aac'],
+  ['audio/3gpp', '3gp'],
+  ['audio/3gpp2', '3g2'],
+  ['audio/amr', 'amr'],
+]);
+
+const EXT_TO_MIME = new Map([
+  ['webm', 'audio/webm'],
+  ['ogg', 'audio/ogg'],
+  ['opus', 'audio/ogg'],
+  ['m4a', 'audio/mp4'],
+  ['mp4', 'audio/mp4'],
+  ['mp3', 'audio/mpeg'],
+  ['wav', 'audio/wav'],
+  ['flac', 'audio/flac'],
+  ['aac', 'audio/aac'],
+  ['3gp', 'audio/3gpp'],
+  ['3g2', 'audio/3gpp2'],
+  ['amr', 'audio/amr'],
 ]);
 
 function normalizeMime(mimetype) {
   return String(mimetype || '').split(';')[0].trim().toLowerCase();
+}
+
+function inferExtension(originalname) {
+  const m = String(originalname || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
+  return m ? m[1] : '';
 }
 
 function hasDisallowedMagicBytes(buf) {
@@ -48,10 +80,18 @@ export function validateAudioFile(file) {
     const mb = Math.max(1, Math.round(config.maxAudioBytes / (1024 * 1024)));
     throw badRequest(`Audio recording exceeds the ${mb} MB limit.`);
   }
-  const mime = normalizeMime(file.mimetype);
-  const ext = ALLOWED_AUDIO_MIMES.get(mime);
+  let mime = normalizeMime(file.mimetype);
+  let ext = ALLOWED_AUDIO_MIMES.get(mime);
+  if (!ext && (!mime || mime === 'application/octet-stream')) {
+    const nameExt = inferExtension(file.originalname);
+    const inferredMime = EXT_TO_MIME.get(nameExt);
+    if (inferredMime) {
+      mime = inferredMime;
+      ext = ALLOWED_AUDIO_MIMES.get(mime);
+    }
+  }
   if (!ext || hasDisallowedMagicBytes(file.buffer)) {
-    throw badRequest('Unsupported audio format. Please record using WebM, OGG, MP4, MP3, or WAV.');
+    throw badRequest('Unsupported audio format. Please record using WebM, OGG, MP4, MP3, WAV, FLAC, or AAC.');
   }
   return { mime, ext };
 }
@@ -69,21 +109,51 @@ export async function transcribeWithElevenLabs(file, { fetchImpl = globalThis.fe
     );
   }
 
-  const form = new FormData();
-  form.append('model_id', config.elevenlabsSttModel || 'scribe_v1');
-  const filename = file.originalname || `voice-report.${ext}`;
-  form.append('file', new Blob([file.buffer], { type: mime }), filename);
+  const rawName = String(file.originalname || '').trim();
+  const filename = /\.[a-z0-9]{2,5}$/i.test(rawName) ? rawName : `voice-report.${ext}`;
 
-  let res;
-  try {
-    res = await fetchImpl(ELEVENLABS_STT_URL, {
+  const sendAttempt = async () => {
+    const form = new FormData();
+    form.append('model_id', config.elevenlabsSttModel || 'scribe_v1');
+    form.append('file', new Blob([file.buffer], { type: mime }), filename);
+    return fetchImpl(ELEVENLABS_STT_URL, {
       method: 'POST',
       headers: { 'xi-api-key': config.elevenlabsApiKey },
       body: form,
       signal: AbortSignal.timeout(ELEVENLABS_TIMEOUT_MS),
     });
-  } catch (err) {
-    console.error('[voice] ElevenLabs request failed:', err?.message ?? err);
+  };
+
+  let res;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      res = await sendAttempt();
+      lastErr = null;
+      if (res.status >= 500 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 500));
+        continue;
+      }
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0 && err?.name !== 'TimeoutError' && err?.name !== 'AbortError') {
+        await new Promise((r) => setTimeout(r, 500));
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (lastErr || !res) {
+    console.error('[voice] ElevenLabs request failed:', lastErr?.message ?? lastErr);
+    if (lastErr?.name === 'TimeoutError' || lastErr?.name === 'AbortError') {
+      throw new AppError(
+        504,
+        'VOICE_TIMEOUT',
+        'Voice transcription timed out. Please retry or type the incident description.',
+      );
+    }
     throw new AppError(
       502,
       'ELEVENLABS_UNAVAILABLE',
@@ -100,6 +170,13 @@ export async function transcribeWithElevenLabs(file, { fetchImpl = globalThis.fe
 
   if (!res.ok) {
     console.error('[voice] ElevenLabs returned status:', res.status);
+    if (res.status === 401 || res.status === 403) {
+      throw new AppError(
+        503,
+        'VOICE_AUTH_ERROR',
+        'Voice transcription is temporarily unavailable due to a server configuration issue. Please type the incident description.',
+      );
+    }
     if (res.status === 400 || res.status === 422) {
       throw badRequest('Could not process the audio recording. Please try recording again.');
     }

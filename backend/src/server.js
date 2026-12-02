@@ -24,7 +24,7 @@ const server = createApp().listen(config.port, config.host, () => {
     .catch((e) => console.error('[startup] alert re-check failed:', e.message));
 });
 
-// Slowloris / connection-exhaustion protection
-server.requestTimeout = 45_000;
+// Slowloris / connection-exhaustion protection (allow 90s for slow mobile voice uploads + STT)
+server.requestTimeout = 90_000;
 server.headersTimeout = 15_000;
 server.keepAliveTimeout = 10_000;
