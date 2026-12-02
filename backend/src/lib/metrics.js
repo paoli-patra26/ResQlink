@@ -33,7 +33,8 @@ const ACTIONS = [
 ];
 
 const startedAt = Date.now();
-const totals = { requests: 0, failed: 0, success: 0, byStatus: {} };
+const totals = { requests: 0, failed: 0, success: 0, automatic: 0, byStatus: {} };
+export const TRIGGER_HEADER = 'x-resqlink-trigger';
 let observations = [];
 const endpoints = new Map();
 const users = new Map();
@@ -61,17 +62,19 @@ function prune(now) {
   for (const [k, t] of devices) if (t < now - ACTIVE_MS) devices.delete(k);
 }
 
-export function record({ method, url, status, ms, userId, role, userAgent, at = Date.now() }) {
+export function record({ method, url, status, ms, userId, role, userAgent, automatic = false, at = Date.now() }) {
   const path = normalizePath(url);
   if (path === METRICS_PATH) return;
   const failed = status >= 400;
   totals.requests += 1;
   totals[failed ? 'failed' : 'success'] += 1;
+  if (automatic) totals.automatic += 1;
   totals.byStatus[status] = (totals.byStatus[status] ?? 0) + 1;
-  observations.push({ t: at, ms, status, failed });
+  observations.push({ t: at, ms, status, failed, automatic });
   const key = `${method} ${path}`;
-  const ep = endpoints.get(key) ?? { method, path, count: 0, failed: 0, totalMs: 0, last: 0 };
+  const ep = endpoints.get(key) ?? { method, path, count: 0, automatic: 0, failed: 0, totalMs: 0, last: 0 };
   ep.count += 1;
+  if (automatic) ep.automatic += 1;
   if (failed) ep.failed += 1;
   ep.totalMs += ms;
   ep.last = at;
@@ -82,10 +85,10 @@ export function record({ method, url, status, ms, userId, role, userAgent, at = 
   }
   const actorRole = userId ? role ?? 'user' : 'guest';
   if (failed) {
-    errors.unshift({ at, method, path, status, ms: Math.round(ms), role: actorRole });
+    errors.unshift({ at, method, path, status, ms: Math.round(ms), role: actorRole, automatic });
     if (errors.length > MAX_ERRORS) errors.length = MAX_ERRORS;
-    events.unshift({ at, type: 'api_error', label: `Request failed (${status})`, method, path, status, ms: Math.round(ms), role: actorRole });
-  } else {
+    events.unshift({ at, type: 'api_error', label: `Request failed (${status})`, method, path, status, ms: Math.round(ms), role: actorRole, automatic });
+  } else if (!automatic) {
     const hit = ACTIONS.find(([m, re]) => m === method && re.test(path));
     if (hit) events.unshift({ at, type: hit[2], label: hit[3], method, path, status, ms: Math.round(ms), role: actorRole });
   }
@@ -97,7 +100,7 @@ export function metricsMiddleware(req, res, next) {
   const start = process.hrtime.bigint();
   res.on('finish', () => {
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
-    record({ method: req.method, url: req.originalUrl, status: res.statusCode, ms, userId: req.actor?.userId ?? null, role: req.actor?.role, userAgent: req.get('user-agent') });
+    record({ method: req.method, url: req.originalUrl, status: res.statusCode, ms, userId: req.actor?.userId ?? null, role: req.actor?.role, userAgent: req.get('user-agent'), automatic: req.get(TRIGGER_HEADER) === 'auto' });
   });
   next();
 }
@@ -117,6 +120,7 @@ export function snapshot(now = Date.now()) {
     return {
       t: from + bucketMs,
       requests: inB.length,
+      automatic: inB.filter((o) => o.automatic).length,
       errors: inB.filter((o) => o.failed).length,
       avgMs: ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length) : 0,
       p95Ms: Math.round(percentile(ms, 95)),
@@ -124,9 +128,11 @@ export function snapshot(now = Date.now()) {
   });
   return {
     monitoring: { active: true, startedAt: new Date(startedAt).toISOString(), uptimeSeconds: Math.round((now - startedAt) / 1000), storage: 'in-memory (resets when the API server restarts)', windowMinutes: WINDOW_MS / 60_000 },
-    totals: { requests: totals.requests, success: totals.success, failed: totals.failed, errorRate: totals.requests ? +((totals.failed / totals.requests) * 100).toFixed(2) : 0 },
+    totals: { requests: totals.requests, user: totals.requests - totals.automatic, automatic: totals.automatic, success: totals.success, failed: totals.failed, errorRate: totals.requests ? +((totals.failed / totals.requests) * 100).toFixed(2) : 0 },
     window: {
       requestsPerMinute: minute.length,
+      userRequestsPerMinute: minute.filter((o) => !o.automatic).length,
+      automaticPerMinute: minute.filter((o) => o.automatic).length,
       failedLastMinute: minute.filter((o) => o.failed).length,
       errorRate5m: recent.length ? +((recent.filter((o) => o.failed).length / recent.length) * 100).toFixed(2) : 0,
       avgMs: lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : 0,
@@ -134,7 +140,7 @@ export function snapshot(now = Date.now()) {
       samples: lat.length,
     },
     statusCodes: Object.entries(totals.byStatus).map(([code, count]) => ({ code: Number(code), count })).sort((a, b) => b.count - a.count),
-    endpoints: [...endpoints.values()].sort((a, b) => b.count - a.count).slice(0, 15).map((e) => ({ method: e.method, path: e.path, count: e.count, failed: e.failed, avgMs: Math.round(e.totalMs / e.count), lastAt: new Date(e.last).toISOString() })),
+    endpoints: [...endpoints.values()].sort((a, b) => b.count - a.count).slice(0, 15).map((e) => ({ method: e.method, path: e.path, count: e.count, automatic: e.automatic, failed: e.failed, avgMs: Math.round(e.totalMs / e.count), lastAt: new Date(e.last).toISOString() })),
     active: { users: users.size, devices: devices.size, windowMinutes: ACTIVE_MS / 60_000, lastActivityAt: observations.length ? new Date(observations[observations.length - 1].t).toISOString() : null },
     series: series.map((b) => ({ ...b, t: new Date(b.t).toISOString() })),
     activity: events.slice(0, 50).map((e) => ({ ...e, at: new Date(e.at).toISOString() })),
@@ -146,6 +152,7 @@ export function resetForTests() {
   totals.requests = 0;
   totals.failed = 0;
   totals.success = 0;
+  totals.automatic = 0;
   totals.byStatus = {};
   observations = [];
   endpoints.clear();
