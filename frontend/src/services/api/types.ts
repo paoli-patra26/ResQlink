@@ -66,17 +66,76 @@ export interface ApiIncident {
 }
 
 export interface ApiAssessment {
-  status: string;
+  id?: string;
+  assessment_status?: 'pending' | 'processing' | 'completed' | 'failed' | 'skipped' | string;
+  status?: string;
+  provider?: string | null;
+  model_used?: string | null;
   model?: string | null;
+  assessment_mode?: string | null;
+  images_analysed?: number;
+  severity?: string | null;
+  severity_category?: string | null;
+  urgency?: string | null;
   urgency_level?: string | null;
+  medical_attention?: string | null;
   urgency_reason?: string | null;
   confidence?: number | null;
   requires_human_review?: boolean;
+  rescuer_summary?: string | null;
   recommended_help_types?: string[];
   missing_information?: string[];
-  follow_up_question?: string | null;
-  output?: { incident_summary?: string; coordination_summary?: string; observed_conditions?: { condition: string; evidence: string }[] } | null;
+  ai_insight?: {
+    label?: string;
+    text?: string;
+    visible_findings?: string[];
+    reporter_information?: string[];
+    reported_text?: string[];
+    severity?: string;
+    severity_reasons?: string[];
+    uncertainty?: string[];
+    recommended_urgency?: string;
+    note?: string;
+  } | null;
+  observed_conditions?: { observation: string; basis: string; image_index?: number | null }[];
+  ai_image_observations?: { observation: string; basis: string; image_index?: number | null }[];
+  description_evidence?: {
+    description?: string | null;
+    reported_text_claims?: { field: string; excerpt: string; label?: string; status: string }[];
+    reporter_information?: string[];
+  };
+  reporter_provided?: {
+    description?: string | null;
+    animal_type?: string | null;
+    animal_count?: number | null;
+    reported_condition?: string | null;
+    medical_attention_required?: string | null;
+  };
+  recommended_attention?: {
+    urgency?: string | null;
+    medical_attention?: string | null;
+    recommended_assistance?: string[];
+    urgency_reason?: string | null;
+  };
+  evidence_provenance?: {
+    assessment_mode?: string | null;
+    assessment_kind?: string | null;
+    provider?: string | null;
+    model_used?: string | null;
+    images_analysed?: number;
+    sources?: { visual?: boolean; reporter_description?: boolean; reporter_answers?: boolean };
+  };
+  ai_conclusions?: {
+    urgency_reason?: string | null;
+    recommended_assistance?: string[];
+    missing_information?: string[];
+    evidence_conflicts?: string[];
+    unknown_information?: string[];
+  };
+  failure_reason?: string | null;
+  can_retry?: boolean;
   label?: string;
+  assessed_at?: string;
   created_at: string;
 }
 

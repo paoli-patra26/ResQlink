@@ -154,10 +154,39 @@ export interface TimelineEvent {
 
 export interface Assessment {
   caseId: string;
+  status?: 'pending' | 'processing' | 'completed' | 'failed' | 'skipped';
   suggested: Severity;
+  severityCategory?: string | null;
   confidence?: number;
   reasons: string[];
   model?: string;
+  aiInsight?: {
+    text: string;
+    visibleFindings: string[];
+    reporterInformation: string[];
+    uncertainty: string[];
+    note?: string;
+  } | null;
+  observedConditions?: { observation: string; basis: string; imageIndex?: number | null }[];
+  descriptionEvidence?: {
+    description?: string | null;
+    claims: { field: string; excerpt: string; label?: string; status: string }[];
+    reporterInformation: string[];
+  };
+  missingInformation?: string[];
+  recommendedAttention?: {
+    urgency?: string | null;
+    medicalAttention?: string | null;
+    assistance: string[];
+    reason?: string | null;
+  };
+  evidenceProvenance?: {
+    assessmentMode?: string | null;
+    provider?: string | null;
+    modelUsed?: string | null;
+    imagesAnalysed?: number;
+  };
+  failureReason?: string | null;
   createdAt: ISODate;
   review: {
     state: 'pending' | 'confirmed' | 'adjusted';

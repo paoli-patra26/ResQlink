@@ -30,6 +30,7 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
     created_at: row.created_at,
     rescuer_summary: row.rescuer_summary ?? o.incident_summary ?? null,
     severity: row.severity ?? o.severity ?? null,
+    severity_category: row.severity ?? o.severity ?? null,
     urgency: row.urgency ?? o.urgency_level ?? null,
     medical_attention: row.medical_attention ?? o.medical_attention ?? null,
     confidence: row.confidence == null ? null : Number(row.confidence),
@@ -71,8 +72,33 @@ export function presentAssessment(row, inc, { operatorView = false } = {}) {
     poisoning_evidence: o.poisoning_evidence ?? null,
     seizure_evidence: o.seizure_evidence ?? null,
     // AI INSIGHT (composed from validated evidence + the final rule-checked result; no extra model call) and the
-    // 12 evidence parameters. Null for assessments created before these fields existed.
-    ai_insight: o.ai_insight ?? null,
+    // 12 evidence parameters. Null when the assessment did not complete.
+    ai_insight: status === 'completed' ? (o.ai_insight ?? null) : null,
+    observed_conditions: status === 'completed' ? (o.image_observations ?? []) : [],
+    description_evidence: {
+      description: inc.description ?? null,
+      reported_text_claims: status === 'completed' ? (o.reported_text_claims ?? []) : [],
+      reporter_information: status === 'completed' ? (o.ai_insight?.reporter_information ?? []) : [],
+    },
+    missing_information: row.missing_information ?? o.missing_information ?? [],
+    recommended_attention: {
+      urgency: row.urgency ?? o.urgency_level ?? null,
+      medical_attention: row.medical_attention ?? o.medical_attention ?? null,
+      recommended_assistance: row.recommended_help_types ?? o.recommended_assistance ?? [],
+      urgency_reason: row.urgency_reason ?? o.urgency_reason ?? null,
+    },
+    evidence_provenance: {
+      assessment_mode: row.assessment_mode ?? o.assessment_mode ?? null,
+      assessment_kind: o.derived_from_assessment_id || (row.provider === 'rules' && status === 'completed') ? 'rules_reevaluation' : 'ai',
+      provider: row.provider ?? null,
+      model_used: row.model ?? null,
+      images_analysed: row.images_analysed ?? o.images_analysed ?? 0,
+      sources: {
+        visual: status === 'completed' && (o.image_observations ?? []).length > 0,
+        reporter_description: Boolean(inc.description),
+        reporter_answers: Object.keys(inc.reported_symptoms ?? {}).length > 0,
+      },
+    },
     evidence_parameters: o.evidence_parameters ?? null,
     severity_basis: o.severity_basis ?? null,
     // Reporter free-text claims (field, exact words, offsets, status). Reported, never visual. Null for older rows.

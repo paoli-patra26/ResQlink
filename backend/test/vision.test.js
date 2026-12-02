@@ -496,3 +496,35 @@ test('API view separates reporter data, AI observations, AI conclusions and admi
   assert.ok(presentAssessment(row, INC(), { operatorView: true }).coordination);
   assert.match(pub.label, /not admin-verified/);
 });
+
+test('API view returns AI Insight, provenance, observed conditions, description evidence, missing info, and recommended attention', () => {
+  const final = finalizeAssessment(OUT(), INC(), { images: IMG(), modelId: PRIMARY });
+  const row = { id: 'x1', status: 'completed', model: PRIMARY, provider: 'openrouter', severity: final.severity, urgency: final.urgency_level, medical_attention: final.medical_attention, urgency_reason: final.urgency_reason, recommended_help_types: final.recommended_assistance, missing_information: final.missing_information, images_analysed: 1, assessment_mode: 'multimodal', output: final, created_at: 't', completed_at: 't2' };
+  const pub = presentAssessment(row, INC());
+  assert.equal(pub.severity_category, final.severity);
+  assert.ok(pub.ai_insight?.text && pub.ai_insight.text.length > 20);
+  assert.equal(pub.observed_conditions.length, 1);
+  assert.equal(pub.description_evidence.description, INC().description);
+  assert.ok(Array.isArray(pub.missing_information));
+  assert.equal(pub.recommended_attention.urgency, final.urgency_level);
+  assert.equal(pub.evidence_provenance.provider, 'openrouter');
+  assert.equal(pub.evidence_provenance.images_analysed, 1);
+});
+
+test('API view with insufficient visual evidence (poor image quality) reflects uncertainty in AI Insight', () => {
+  const poorOut = OUT({ image_quality: 'poor', image_observations: [{ observation: 'Blurry silhouette', basis: 'unclear', image_index: 1 }], missing_information: ['Clearer close-up photo'] });
+  const final = finalizeAssessment(poorOut, INC({ reported_symptoms: {} }), { images: IMG(), modelId: PRIMARY });
+  const row = { id: 'x2', status: 'completed', model: PRIMARY, provider: 'openrouter', severity: final.severity, urgency: final.urgency_level, missing_information: final.missing_information, images_analysed: 1, assessment_mode: 'multimodal', output: final, created_at: 't', completed_at: 't2' };
+  const pub = presentAssessment(row, INC({ reported_symptoms: {} }));
+  assert.match(pub.ai_insight.text, /poor quality/i);
+  assert.ok(pub.missing_information.includes('Clearer close-up photo'));
+});
+
+test('API view on AI provider failure exposes explicit failure status and never fabricates AI Insight', () => {
+  const row = { id: 'x3', status: 'failed', provider: 'openrouter', model: PRIMARY, error: 'All free models rate limited', output: null, recommended_help_types: ['medical_rescuer'], missing_information: ['Clear photo'], created_at: 't', completed_at: 't2' };
+  const pub = presentAssessment(row, INC());
+  assert.equal(pub.assessment_status, 'failed');
+  assert.equal(pub.ai_insight, null);
+  assert.deepEqual(pub.observed_conditions, []);
+  assert.equal(pub.failure_reason, 'All free models rate limited');
+});

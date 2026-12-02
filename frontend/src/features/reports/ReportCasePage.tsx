@@ -280,7 +280,54 @@ function AssessmentTab({ caseId }: { caseId: string }) {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (!a) return <EmptyState title="No assessment yet" body="The AI assessment for this case hasn’t arrived. It will appear here once the backend has analysed the report." />;
 
+  if (a.status === 'pending' || a.status === 'processing') {
+    return (
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid size-12 place-items-center rounded-2xl border-2 border-ink bg-powder">
+              <Bot className="size-6 animate-pulse" aria-hidden />
+            </span>
+            <div>
+              <p className="label-caps text-ink-muted">AI assessment in progress</p>
+              <p className="text-sm text-ink-muted">Analysing uploaded photos and report details…</p>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => q.refetch()}>
+            Refresh
+          </Button>
+        </div>
+      </Card>
+    );
+  }
+
+  if (a.status === 'failed' || a.status === 'skipped') {
+    return (
+      <Card className="border-danger-ink/40 bg-rose/20 p-5 space-y-3">
+        <div className="flex items-start gap-3">
+          <Bot className="mt-0.5 size-5 shrink-0 text-danger-ink" aria-hidden />
+          <div>
+            <p className="font-bold text-danger-ink">
+              {a.status === 'skipped' ? 'AI assessment skipped' : 'AI assessment failed'}
+            </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              {a.failureReason || 'The AI provider could not complete this assessment. No AI-generated insight is available; human review is required.'}
+            </p>
+          </div>
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => q.refetch()}>
+          Check again
+        </Button>
+      </Card>
+    );
+  }
+
   const final = a.review.finalSeverity ?? a.suggested;
+  const severityLabel = a.severityCategory ? a.severityCategory.toUpperCase() : SEVERITY[a.suggested].label;
+  const observed = a.observedConditions ?? [];
+  const assistance = a.recommendedAttention?.assistance ?? [];
+  const missing = a.missingInformation ?? [];
+
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-3 rounded-2xl border-2 border-dashed border-ink/40 bg-powder/40 p-4 text-sm">
@@ -296,11 +343,10 @@ function AssessmentTab({ caseId }: { caseId: string }) {
               <Bot className="size-7" aria-hidden />
             </span>
             <div>
-              <p className="label-caps text-ink-muted">Suggested priority</p>
-              <p className="font-display text-4xl font-semibold">{SEVERITY[a.suggested].label}</p>
+              <p className="label-caps text-ink-muted">Severity category</p>
+              <p className="font-display text-4xl font-semibold">{severityLabel}</p>
               <p className="text-sm text-ink-muted">
-                {a.confidence !== undefined ? `Confidence ${Math.round(a.confidence * 100)}% · ` : ''}
-                {a.model ?? 'model'} · {timeAgo(a.createdAt)}
+                {a.model ?? a.evidenceProvenance?.modelUsed ?? 'AI assessment'} · {timeAgo(a.createdAt)}
               </p>
             </div>
           </div>
@@ -320,21 +366,92 @@ function AssessmentTab({ caseId }: { caseId: string }) {
             )}
           </div>
         </div>
-        <button type="button" onClick={() => setShowWhy((s) => !s)} aria-expanded={showWhy} className="flex w-full items-center justify-between border-t border-line px-5 py-3 text-sm font-bold hover:bg-bg">
-          <span className="inline-flex items-center gap-2">
-            <Sparkles className="size-4" aria-hidden /> Why this priority
-          </span>
-          <ChevronDown className={cn('size-4 transition-transform', showWhy && 'rotate-180')} aria-hidden />
-        </button>
-        {showWhy && (
-          <ul className="space-y-2 border-t border-line px-5 py-4 text-[15px]">
-            {a.reasons.map((r) => (
-              <li key={r} className="flex gap-2">
-                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
-                {r}
-              </li>
-            ))}
-          </ul>
+
+        {a.aiInsight?.text && (
+          <div className="border-t border-line bg-butter/25 px-5 py-4">
+            <p className="label-caps inline-flex items-center gap-1.5 text-ink">
+              <Sparkles className="size-3.5" aria-hidden />
+              AI INSIGHT
+            </p>
+            <p className="mt-1.5 text-[15px] leading-relaxed">{a.aiInsight.text}</p>
+          </div>
+        )}
+
+        <div className="grid gap-4 border-t border-line px-5 py-4 md:grid-cols-2">
+          <div>
+            <p className="label-caps text-ink-muted">Observed conditions (from image)</p>
+            {observed.length > 0 ? (
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {observed.map((o, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
+                    <span>
+                      {o.observation}{' '}
+                      <span className="text-xs text-ink-muted">({o.basis.replace(/_/g, ' ')})</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1.5 text-sm text-ink-muted">No visual observations available from image.</p>
+            )}
+          </div>
+
+          <div>
+            <p className="label-caps text-ink-muted">Recommended attention</p>
+            <div className="mt-2 space-y-1.5 text-sm">
+              {a.recommendedAttention?.urgency && (
+                <p>
+                  <strong>Urgency:</strong> {a.recommendedAttention.urgency}
+                </p>
+              )}
+              {a.recommendedAttention?.medicalAttention && (
+                <p>
+                  <strong>Medical attention:</strong> {a.recommendedAttention.medicalAttention}
+                </p>
+              )}
+              {assistance.length > 0 && (
+                <p>
+                  <strong>Recommended help:</strong> {assistance.map((h) => h.replace(/_/g, ' ')).join(', ')}
+                </p>
+              )}
+              {a.recommendedAttention?.reason && (
+                <p className="text-ink-muted">{a.recommendedAttention.reason}</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {(a.descriptionEvidence?.description || missing.length > 0) && (
+          <button type="button" onClick={() => setShowWhy((s) => !s)} aria-expanded={showWhy} className="flex w-full items-center justify-between border-t border-line px-5 py-3 text-sm font-bold hover:bg-bg">
+            <span className="inline-flex items-center gap-2">
+              <Sparkles className="size-4" aria-hidden /> Evidence details &amp; missing information
+            </span>
+            <ChevronDown className={cn('size-4 transition-transform', showWhy && 'rotate-180')} aria-hidden />
+          </button>
+        )}
+        {showWhy && (a.descriptionEvidence?.description || missing.length > 0) && (
+          <div className="space-y-3 border-t border-line px-5 py-4 text-sm">
+            {a.descriptionEvidence?.description && (
+              <div>
+                <p className="font-bold">Reporter description evidence</p>
+                <p className="mt-0.5 text-ink-muted">{a.descriptionEvidence.description}</p>
+              </div>
+            )}
+            {missing.length > 0 && (
+              <div>
+                <p className="font-bold">Missing information</p>
+                <ul className="mt-1 space-y-1 text-ink-muted">
+                  {missing.map((m) => (
+                    <li key={m} className="flex gap-2">
+                      <span className="mt-2 size-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
+                      {m}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         )}
         {a.review.note && <p className="border-t border-line px-5 py-3 text-sm">Reviewer note: {a.review.note}</p>}
       </Card>

@@ -148,14 +148,74 @@ export const liveIncidents = {
     const { raw } = await liveIncidents.detail(id);
     const a = raw.ai_assessment;
     if (!a) return null;
-    const sev = (a.urgency_level ?? '').toLowerCase();
+    const rawStatus = (a.assessment_status ?? a.status ?? 'pending').toLowerCase();
+    const status: Assessment['status'] =
+      rawStatus === 'completed' || rawStatus === 'succeeded'
+        ? 'completed'
+        : rawStatus === 'processing'
+          ? 'processing'
+          : rawStatus === 'failed'
+            ? 'failed'
+            : rawStatus === 'skipped'
+              ? 'skipped'
+              : 'pending';
+    const sevRaw = (a.severity_category ?? a.severity ?? a.urgency ?? a.urgency_level ?? '').toLowerCase();
+    const suggested: Assessment['suggested'] =
+      sevRaw === 'critical' ? 'critical' : sevRaw === 'high' ? 'high' : sevRaw === 'low' ? 'low' : 'moderate';
+    const missingInformation = a.missing_information ?? a.ai_conclusions?.missing_information ?? [];
+    const observedConditions = (a.observed_conditions ?? a.ai_image_observations ?? []).map((o) => ({
+      observation: o.observation,
+      basis: o.basis,
+      imageIndex: o.image_index ?? null,
+    }));
+    const rec = a.recommended_attention;
+    const assistance = rec?.recommended_assistance ?? a.ai_conclusions?.recommended_assistance ?? a.recommended_help_types ?? [];
+    const urgencyReason = rec?.urgency_reason ?? a.ai_conclusions?.urgency_reason ?? a.urgency_reason ?? null;
+    const insightText = status === 'completed' ? (a.ai_insight?.text?.trim() || null) : null;
+    const reasons = [
+      ...(a.ai_insight?.severity_reasons ?? []),
+      ...(urgencyReason ? [urgencyReason] : []),
+      ...(a.rescuer_summary && a.rescuer_summary !== urgencyReason ? [a.rescuer_summary] : []),
+      ...missingInformation.map((m) => `Missing: ${m}`),
+    ].filter(Boolean);
+
     return {
       caseId: id,
-      suggested: sev === 'critical' ? 'critical' : sev === 'high' ? 'high' : sev === 'low' ? 'low' : 'moderate',
-      confidence: a.confidence ?? undefined,
-      reasons: [a.urgency_reason, a.output?.incident_summary, ...(a.missing_information ?? []).map((m) => `Missing: ${m}`)].filter(Boolean) as string[],
-      model: a.status === 'succeeded' ? (a.model ?? 'AI') : `rule-based fallback (${a.status})`,
-      createdAt: a.created_at,
+      status,
+      suggested,
+      severityCategory: a.severity_category ?? a.severity ?? null,
+      reasons,
+      model: a.model_used ?? a.model ?? undefined,
+      aiInsight: insightText
+        ? {
+            text: insightText,
+            visibleFindings: a.ai_insight?.visible_findings ?? [],
+            reporterInformation: a.ai_insight?.reporter_information ?? [],
+            uncertainty: a.ai_insight?.uncertainty ?? [],
+            note: a.ai_insight?.note,
+          }
+        : null,
+      observedConditions,
+      descriptionEvidence: {
+        description: a.description_evidence?.description ?? a.reporter_provided?.description ?? null,
+        claims: a.description_evidence?.reported_text_claims ?? [],
+        reporterInformation: a.description_evidence?.reporter_information ?? a.ai_insight?.reporter_information ?? [],
+      },
+      missingInformation,
+      recommendedAttention: {
+        urgency: rec?.urgency ?? a.urgency ?? null,
+        medicalAttention: rec?.medical_attention ?? a.medical_attention ?? null,
+        assistance,
+        reason: urgencyReason,
+      },
+      evidenceProvenance: {
+        assessmentMode: a.evidence_provenance?.assessment_mode ?? a.assessment_mode ?? null,
+        provider: a.evidence_provenance?.provider ?? a.provider ?? null,
+        modelUsed: a.evidence_provenance?.model_used ?? a.model_used ?? a.model ?? null,
+        imagesAnalysed: a.evidence_provenance?.images_analysed ?? a.images_analysed ?? 0,
+      },
+      failureReason: a.failure_reason ?? null,
+      createdAt: a.assessed_at ?? a.created_at,
       review: { state: 'pending' },
     };
   },
