@@ -5,7 +5,7 @@
 - **Malware Scanning:** Uploaded images are not scanned by an antivirus/malware engine (e.g., ClamAV or Cloudmersive).
 - **In-Memory Rate Limiting:** `express-rate-limit` and `toolLimiter.js` use in-memory stores. Running multiple backend instances requires configuring a shared Redis store (`rate-limit-redis`).
 - **Admin MFA on Existing MCP Keys:** Creating an MCP API key as an admin now requires `aal2` MFA, but subsequent `/mcp` calls using that key do not re-prompt for MFA per tool call (inherent to headless API keys).
-- **PII in Imported Source Descriptions:** At least one imported WhatsApp/Facebook description contains a poster's name in free text (`data_quality_report.md` / `SECURITY_TEST_RESULTS.md`).
+- **PII in Imported Source Descriptions:** At least one imported WhatsApp/Facebook description contains a poster's name in free text (`SECURITY_TEST_RESULTS.md`; the raw dataset files and `data_quality_report.md` were removed from the repository on 2026-12-02 because they contained personal data).
 
 ## 2. External Infrastructure & Configuration Required
 1. **Supabase Dashboard:**

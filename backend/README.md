@@ -37,7 +37,7 @@ Both AI keys are optional. With neither, the labelled rule-based fallback runs a
 For local testing of admin routes without MFA, set `REQUIRE_ADMIN_MFA=false` (don't do this in production).
 
 ## First admin
-Sign up in the app with **justtanvijain@gmail.com** and confirm the email. The database trigger makes that account `admin`. Other admins are promoted from `PATCH /api/admin/users/:id`.
+Add your first admin's address in Supabase (SQL editor: `insert into public.admin_bootstrap_emails(email) values ('<your admin email>');` — the migration only contains the placeholder **admin@example.org**; never commit a real address), then sign up in the app with that address and confirm the email. The database trigger makes that account `admin`. Other admins are promoted from `PATCH /api/admin/users/:id`.
 
 ## The rescue workflow
 1. `POST /api/incidents` saves the report, then starts the agent in the background.
@@ -78,8 +78,8 @@ OpenRouter **free** vision models assess photo + report, produce a validated tri
   npm run localities                     # dry run: OpenStreetMap proposals for localities used by incidents
   npm run localities -- --commit         # save them as Unverified
   npm run localities -- --list
-  npm run localities -- --verify "Yelahanka" "KR Puram" --by justtanvijain@gmail.com   # after checking each on a map
-  npm run localities -- --reject "Hosakote" --by justtanvijain@gmail.com
+  npm run localities -- --verify "Yelahanka" "KR Puram" --by admin@example.org   # after checking each on a map
+  npm run localities -- --reject "Hosakote" --by admin@example.org
   ```
 - `DEMO_DATA_ENABLED=true` serves 18 synthetic DEMO incidents at `GET /api/demo/incidents` (never stored, never dispatched).
 - UI: `../incident-map` (React + Leaflet).

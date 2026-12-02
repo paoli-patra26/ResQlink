@@ -26,7 +26,9 @@ create table if not exists public.admin_bootstrap_emails (
   email text primary key
 );
 alter table public.admin_bootstrap_emails enable row level security;
-insert into public.admin_bootstrap_emails(email) values ('justtanvijain@gmail.com')
+-- Placeholder (reserved domain; it cannot confirm an email, so it can never become admin). Never commit a real address:
+-- add your first admin directly in Supabase: insert into public.admin_bootstrap_emails(email) values ('<your admin email>');
+insert into public.admin_bootstrap_emails(email) values ('admin@example.org')
   on conflict do nothing;
 
 create or replace function public.handle_auth_user_change()

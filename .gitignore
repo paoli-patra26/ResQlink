@@ -7,3 +7,9 @@ import-reports/
 seed_data.sql
 .DS_Store
 backend/eval-output/
+
+# Real data exports never belong in the repo (personal data). facilities.csv holds public business listings only.
+/*.csv
+!/facilities.csv
+_chat.txt
+WhatsApp Chat*
