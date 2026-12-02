@@ -44,9 +44,14 @@ export default function AdminPage() {
         }
         lead="Review rescuer applications, keep an eye on case assignment, and moderate the community, listings and facilities."
         actions={
-          <ButtonLink to="/reports" variant="ghost" icon={<ClipboardList className="size-4" aria-hidden />}>
-            Open Reports
-          </ButtonLink>
+          <>
+            <ButtonLink to="/admin/observability" variant="ghost">
+              Observability
+            </ButtonLink>
+            <ButtonLink to="/reports" variant="ghost" icon={<ClipboardList className="size-4" aria-hidden />}>
+              Open Reports
+            </ButtonLink>
+          </>
         }
       />
       <MfaPanel onVerified={() => void apps.refetch()} />

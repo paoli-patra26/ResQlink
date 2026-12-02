@@ -2,7 +2,7 @@ import { Suspense, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { motion } from 'motion/react';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { Bell, ChevronDown, FlaskConical, HeartHandshake, Home, LayoutGrid, LogOut, Map, Menu, MessagesSquare, Plus, ShieldCheck, Siren, User, X } from 'lucide-react';
+import { Activity, Bell, ChevronDown, FlaskConical, HeartHandshake, Home, LayoutGrid, LogOut, Map, Menu, MessagesSquare, Plus, ShieldCheck, Siren, User, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Logo, PawPrint } from '@/design/paws';
 import { useAuth, PERSONA_LABEL, type PersonaKey } from '@/services/auth';
@@ -90,7 +90,7 @@ function TopNav() {
   const { user, can, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  const mobileLinks = [...NAV, { to: '/track', label: 'Track a report' }, ...(can('rescuer') ? [{ to: '/reports', label: 'Reports' }] : []), ...(can('admin') ? [{ to: '/admin', label: 'Admin' }] : [])];
+  const mobileLinks = [...NAV, { to: '/track', label: 'Track a report' }, ...(can('rescuer') ? [{ to: '/reports', label: 'Reports' }] : []), ...(can('admin') ? [{ to: '/admin', label: 'Admin' }, { to: '/admin/observability', label: 'Observability' }] : [])];
   return (
     <header className="sticky top-0 z-[900] border-b border-line bg-bg/85 backdrop-blur-md">
       <div className="wrap flex h-16 items-center gap-4">
@@ -148,6 +148,7 @@ function TopNav() {
                   <MenuLink to="/me" icon={<User className="size-4" />}>Profile & my reports</MenuLink>
                   {can('rescuer') && <MenuLink to="/reports" icon={<ShieldCheck className="size-4" />}>Reports</MenuLink>}
                   {can('admin') && <MenuLink to="/admin" icon={<LayoutGrid className="size-4" />}>Admin</MenuLink>}
+                  {can('admin') && <MenuLink to="/admin/observability" icon={<Activity className="size-4" />}>Observability</MenuLink>}
                   <Dropdown.Item onSelect={() => signOut()} className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold outline-none data-[highlighted]:bg-peach">
                     <LogOut className="size-4" /> Sign out
                   </Dropdown.Item>
