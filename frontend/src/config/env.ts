@@ -65,7 +65,7 @@ export const env = {
   anyMocked: dataMode === 'demo' || (!raw.PROD && (mocks.size > 0 || !apiBase || dataMode !== 'live')),
   mapTileUrl: raw.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   mapCenter: parseCenter(raw.VITE_MAP_CENTER),
-  adoptionFormUrl: raw.VITE_ADOPTION_FORM_URL ?? '',
+  adoptionFormUrl: raw.VITE_ADOPTION_FORM_URL || 'https://forms.gle/7ccnLe7uiRXcmzhTA',
   adoptionFormPrefill: parsePrefill(raw.VITE_ADOPTION_FORM_PREFILL),
   livePollMs: Number(raw.VITE_LIVE_POLL_MS) || 20000,
   get authIsLive() {

@@ -33,7 +33,7 @@ export const config = {
   maxNotifyPerIncident: Number(process.env.MAX_NOTIFY_PER_INCIDENT ?? 5),
   assignmentOfferMinutes: Number(process.env.ASSIGNMENT_OFFER_MINUTES ?? 120),
   requireAdminMfa: bool(process.env.REQUIRE_ADMIN_MFA, true),
-  adoptionFormUrl: process.env.ADOPTION_FORM_URL ?? '',
+  adoptionFormUrl: process.env.ADOPTION_FORM_URL || 'https://forms.gle/7ccnLe7uiRXcmzhTA',
   // Optional Google Form prefill entry IDs (e.g. entry.123456). Left blank = no prefill.
   adoptionFormEntryListingId: process.env.ADOPTION_FORM_ENTRY_LISTING_ID ?? '',
   adoptionFormEntryAnimalName: process.env.ADOPTION_FORM_ENTRY_ANIMAL_NAME ?? '',
