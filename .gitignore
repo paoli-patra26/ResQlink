@@ -8,8 +8,19 @@ seed_data.sql
 .DS_Store
 backend/eval-output/
 
-# Real data exports never belong in the repo (personal data). facilities.csv holds public business listings only.
-/*.csv
-!/facilities.csv
+# Real-world data exports never belong in the repo (personal data: phone numbers, names, invite links).
+# Targeted: the WhatsApp/Facebook-derived datasets removed on 2026-12-02 and chat exports. Other CSVs (e.g. facilities.csv) are unaffected.
 _chat.txt
 WhatsApp Chat*
+*whatsapp*export*
+/adoption_listings.csv
+/community_posts.csv
+/help_replies.csv
+/incident_media.csv
+/incidents.csv
+/media_matching_report.csv
+/rescuers.csv
+/private_contacts*.csv
+/generate_datasets.py
+/data_quality_report.md
+/extraction_summary.md
