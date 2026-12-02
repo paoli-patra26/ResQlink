@@ -37,7 +37,7 @@ export default function FacilityPage() {
 
   const f = q.data.data;
   const { lat, lng } = f.location;
-  const osm = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+  const osm = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
   const emergency = emergencyText(f.emergency24h);
   const TypeIcon = TYPE_META[f.type].icon;
 

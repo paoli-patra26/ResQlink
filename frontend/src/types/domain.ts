@@ -244,6 +244,7 @@ export type FacilityType = 'vet' | 'shelter' | 'boarding' | 'ngo';
 
 export interface Facility {
   origin?: RecordOrigin;
+  sourceName?: string;
   id: string;
   name: string;
   type: FacilityType;

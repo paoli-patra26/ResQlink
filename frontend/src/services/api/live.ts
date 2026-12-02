@@ -43,6 +43,7 @@ import { demoActor } from '@/mocks/actor';
 const viewer = () => demoActor()?.id;
 const viewerRescuer = () => demoActor()?.rescuerId;
 const PAGE = { page_size: 100 };
+const detailInflight = new Map<string, Promise<{ incident: Incident; raw: ApiIncident }>>();
 const estimate = async <T extends { location: Incident['location'] }>(t: T): Promise<T> => ({ ...t, location: await withEstimate(t.location) });
 
 /* ---------------- me ---------------- */
@@ -128,9 +129,14 @@ export const liveIncidents = {
     const r = await http<Page<ApiIncident>>('/incidents', { query: { ...PAGE, scope: 'all', mine: true } });
     return Promise.all(r.data.map((a) => estimate(incidentFrom(a, viewer(), viewerRescuer()))));
   },
-  async detail(id: string) {
-    const a = await http<ApiIncident>(`/incidents/${encodeURIComponent(id)}`);
-    return { incident: await estimate(incidentFrom(a, viewer(), viewerRescuer())), raw: a };
+  detail(id: string) {
+    const hit = detailInflight.get(id);
+    if (hit) return hit;
+    const p = http<ApiIncident>(`/incidents/${encodeURIComponent(id)}`)
+      .then(async (a) => ({ incident: await estimate(incidentFrom(a, viewer(), viewerRescuer())), raw: a }))
+      .finally(() => detailInflight.delete(id));
+    detailInflight.set(id, p);
+    return p;
   },
   async get(id: string): Promise<Incident> {
     return (await liveIncidents.detail(id)).incident;

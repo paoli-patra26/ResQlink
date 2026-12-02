@@ -8,12 +8,12 @@ import { ChevronDown, Crosshair, Layers, List, Loader2, Map as MapIcon, SlidersH
 import { cn } from '@/lib/cn';
 import { geoMessage, getDevicePosition } from '@/lib/geo';
 import { MAP_LAYERS, LAYER_BY_ID, type LayerId } from '@/config/mapLayers';
-import { ACTIVE_ANIMALS, SEVERITY, animalLabel } from '@/config/status';
-import type { AnimalType, Severity } from '@/types/domain';
+import { ACTIVE_ANIMALS, FACILITY_TYPE, SEVERITY, animalLabel } from '@/config/status';
+import type { AnimalType, FacilityType, Severity } from '@/types/domain';
 import { useAuth } from '@/services/auth';
 import { PlaceSearch, type ExtraOption } from '@/components/search/PlaceSearch';
 import { BaseMap, InvalidateOnResize } from '@/components/map/BaseMap';
-import { clusterIcon, markerIcon, markerSvg } from '@/components/map/markers';
+import { clusterIcon, facilityMarkerSvg, markerIcon, markerSvg } from '@/components/map/markers';
 import { Chip, ClearChip, Segmented, Toggle } from '@/components/ui/Controls';
 import { DemoBadge } from '@/components/ui/Badge';
 import { Sheet } from '@/components/ui/Sheet';
@@ -23,7 +23,7 @@ import { MapDetail } from './MapDetail';
 import { MapList } from './MapList';
 
 const DEFAULT_LAYERS = Object.fromEntries(MAP_LAYERS.map((l) => [l.id, l.defaultOn])) as Record<LayerId, boolean>;
-const DEFAULT_FILTERS: MapFilters = { incidentStatus: 'active', severities: [], animals: [], q: '' };
+const DEFAULT_FILTERS: MapFilters = { incidentStatus: 'active', severities: [], animals: [], facilityTypes: [], q: '' };
 
 export default function MapPage() {
   const { user, can } = useAuth();
@@ -89,7 +89,7 @@ export default function MapPage() {
     }
   };
 
-  const activeFilterCount = filters.severities.length + filters.animals.length + (filters.incidentStatus !== 'active' ? 1 : 0);
+  const activeFilterCount = filters.severities.length + filters.animals.length + filters.facilityTypes.length + (filters.incidentStatus !== 'active' ? 1 : 0);
   const height = useFillHeight();
 
   const panel = (
@@ -306,7 +306,7 @@ function LayerMarkers({ layer, items, selectedKey, onSelect }: { layer: LayerId;
           <Marker
             key={i.key}
             position={[i.lat, i.lng]}
-            icon={markerIcon(layer, { severity: i.severity, selected: i.key === selectedKey })}
+            icon={markerIcon(layer, { severity: i.severity, selected: i.key === selectedKey, facilityType: i.layer === 'facilities' ? i.data.type : undefined })}
             eventHandlers={{ click: () => onSelect(i) }}
             keyboard
             title={`${LAYER_BY_ID[layer].short}: ${i.title}, ${i.locality}`}
@@ -399,6 +399,16 @@ function FilterPanel({
           {ACTIVE_ANIMALS.map((a: AnimalType) => (
             <Chip key={a} selected={filters.animals.includes(a)} onClick={() => setFilters((f) => ({ ...f, animals: toggleIn(f.animals, a) }))}>
               {animalLabel(a)}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="label-caps mb-2 text-ink-muted">Facility type</legend>
+        <div className="flex flex-wrap gap-2">
+          {(['vet', 'shelter', 'ngo'] as FacilityType[]).map((t) => (
+            <Chip key={t} selected={filters.facilityTypes.includes(t)} onClick={() => setFilters((f) => ({ ...f, facilityTypes: toggleIn(f.facilityTypes, t) }))} icon={<span className="inline-flex" dangerouslySetInnerHTML={{ __html: facilityMarkerSvg(t, 16) }} />}>
+              {FACILITY_TYPE[t]}
             </Chip>
           ))}
         </div>

@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import { ArrowUpRight } from 'lucide-react';
+import { Activity, ArrowUpRight } from 'lucide-react';
+import { useAuth } from '@/services/auth';
 import { MagneticCard, Reveal, StaggerGrid } from '@/components/motion';
 import { SectionLabel } from '@/components/ui/Card';
 import { Photo } from '@/components/ui/Photo';
@@ -15,6 +16,7 @@ const FEATURES = [
 ];
 
 export function Explore() {
+  const { user, can } = useAuth();
   return (
     <section aria-labelledby="explore-title" className="wrap pb-20 md:pb-28">
       <Reveal className="max-w-2xl">
@@ -49,6 +51,26 @@ export function Explore() {
           </MagneticCard>
         ))}
       </StaggerGrid>
+      {user && can('admin') && (
+        <Link
+          to="/admin/observability"
+          className="group mt-5 flex items-center justify-between gap-4 rounded-[var(--radius-card)] border-2 border-ink bg-powder/50 p-5 transition-shadow duration-200 hover:shadow-[var(--shadow-pop-lg)] md:p-6"
+        >
+          <span className="flex items-center gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-surface" aria-hidden>
+              <Activity className="size-5" />
+            </span>
+            <span>
+              <span className="block text-sm font-extrabold tracking-wide uppercase">Admin</span>
+              <span className="block text-2xl font-semibold">Observability dashboard</span>
+              <span className="mt-1 block text-ink-muted">Live API traffic, errors, latency and activity.</span>
+            </span>
+          </span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-butter transition-colors group-hover:bg-apricot" aria-hidden>
+            <ArrowUpRight className="size-5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </span>
+        </Link>
+      )}
     </section>
   );
 }

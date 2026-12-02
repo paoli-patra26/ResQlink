@@ -35,6 +35,8 @@ export function MfaPanel({ onVerified }: { onVerified?: () => void }) {
   async function enrol() {
     setBusy(true);
     setErr(null);
+    const all = await supabase!.auth.mfa.listFactors();
+    for (const f of all.data?.all ?? []) if (f.factor_type === 'totp' && f.status !== 'verified') await supabase!.auth.mfa.unenroll({ factorId: f.id });
     const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'ResQLink admin' });
     setBusy(false);
     if (error) return setErr(error.message);

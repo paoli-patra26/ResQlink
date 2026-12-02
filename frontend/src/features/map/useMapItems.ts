@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { LayerId } from '@/config/mapLayers';
 import { INCIDENT_STATUS } from '@/config/status';
-import type { AdoptionListing, CommunityPost, Facility, Incident, LostFoundListing, Rescuer, Severity } from '@/types/domain';
+import type { AdoptionListing, CommunityPost, Facility, FacilityType, Incident, LostFoundListing, Rescuer, Severity } from '@/types/domain';
 import { useAdoptions, useCommunityPosts, useFacilities, useIncidents, useLostFound, useRescuers } from '@/services/queries';
 import type { Source } from '@/services/source';
 
@@ -35,6 +35,7 @@ export interface MapFilters {
   incidentStatus: 'active' | 'history' | 'all';
   severities: Severity[];
   animals: string[];
+  facilityTypes: FacilityType[];
   q: string;
 }
 
@@ -84,6 +85,7 @@ export function useMapItems(filters: MapFilters, viewer: { canSeeExact: boolean;
       out.push({ key: `ado:${a.id}`, layer: 'adoption', data: a, lat: a.location.lat, lng: a.location.lng, approximate: true, unlocated: a.location.precision === 'unavailable', radiusM: a.location.radiusM, origin: a.origin, title: a.name ?? 'Unnamed', subtitle: `${a.listingType} · ${a.ageLabel}`, locality: a.locality, searchText: `${a.name} ${a.locality} ${a.animalType}` });
     }
     for (const f of fac.data?.data ?? []) {
+      if (filters.facilityTypes.length && !filters.facilityTypes.includes(f.type)) continue;
       out.push({ key: `fac:${f.id}`, layer: 'facilities', data: f, lat: f.location.lat, lng: f.location.lng, approximate: f.location.approximate, unlocated: f.location.precision === 'unavailable', radiusM: f.location.radiusM, origin: f.origin, title: f.name, subtitle: f.type, locality: f.locality, searchText: `${f.name} ${f.locality} ${f.services.join(' ')}` });
     }
     for (const r of res.data?.data ?? []) {

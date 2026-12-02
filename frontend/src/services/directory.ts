@@ -24,7 +24,7 @@ import { incidentsService } from './incidents';
 const now = () => new Date().toISOString();
 
 export const facilitiesService = {
-  list: () => hybrid('facilities', liveFacilities.list, async () => (await delay(), demoDb().facilities), (f) => norm(f.name)),
+  list: () => hybrid('facilities', liveFacilities.list, async () => (await delay(), demoDb().facilities), (f) => norm(f.name), { keepDemo: false }),
   get: (id: string) =>
     byId('facilities', id, () => liveFacilities.get(id), async () => {
       await delay(200);
@@ -300,16 +300,18 @@ export const statsService = {
 export const activityService = {
   feed: () =>
     // Always merged: real reports + the demo timeline (no separate activity endpoint exists).
-    pick('activity', async () => buildActivity(), async () => buildActivity()),
+    pick('activity', buildActivity, buildActivity).then((r) => ({ ...r, data: r.data.items, authRejected: r.data.authRejected })),
 };
 
-async function buildActivity(): Promise<ActivityItem[]> {
+async function buildActivity(): Promise<{ items: ActivityItem[]; authRejected: boolean }> {
   {
+      const realP = env.isMocked('incidents') ? null : incidentsService.list({ status: 'all' });
       await delay(300);
       const db = demoDb();
       const items: ActivityItem[] = [];
       // Real reports first, then the demo timeline.
-      const real = env.isMocked('incidents') ? [] : (await incidentsService.list({ status: 'all' })).data.filter((i) => i.origin === 'supabase');
+      const listed = realP ? await realP : null;
+      const real = listed ? listed.data.filter((i) => i.origin === 'supabase') : [];
       for (const inc of real) items.push({ id: `real-${inc.id}`, kind: 'report', text: `${inc.title ?? 'New report'} · ${inc.location.locality}`, at: inc.updatedAt, link: `/cases/${inc.caseId}`, locality: inc.location.locality });
       for (const inc of db.incidents) {
         for (const ev of db.timelines[inc.caseId] ?? []) {
@@ -319,7 +321,7 @@ async function buildActivity(): Promise<ActivityItem[]> {
       }
       for (const l of db.lostFound.filter((x) => x.status === 'reunited')) items.push({ id: `re-${l.id}`, kind: 'reunion', text: `${l.name ?? 'A pet'} was reunited with their family`, at: l.date, locality: l.location.locality });
       for (const p of db.community.slice(0, 4)) items.push({ id: `c-${p.id}`, kind: 'community', text: p.title, at: p.createdAt, link: `/community/${p.id}` });
-      return items.sort((a, b) => +new Date(b.at) - +new Date(a.at)).slice(0, 14);
+      return { items: items.sort((a, b) => +new Date(b.at) - +new Date(a.at)).slice(0, 14), authRejected: Boolean(listed && 'authRejected' in listed && listed.authRejected) };
   }
 }
 

@@ -142,13 +142,24 @@ function renderBody(item: MapItem, canSeeExact: boolean, isRescuer: boolean) {
             ))}
           </ul>
           <Loc locality={`${f.address ? `${f.address}, ` : ''}${f.locality}`} approximate={false} />
+          {f.publicPhone && (
+            <a className="mt-2 block text-sm font-bold underline" href={`tel:${f.publicPhone.replace(/[^+\d]/g, '')}`}>
+              {f.publicPhone}
+            </a>
+          )}
+          {f.website && (
+            <a className="mt-1 block truncate text-sm underline" href={f.website} target="_blank" rel="noreferrer">
+              {f.website}
+            </a>
+          )}
+          {f.sourceName?.startsWith('OpenStreetMap') && <p className="mt-2 text-xs text-ink-muted">Facility data © OpenStreetMap contributors (ODbL)</p>}
           <div className="mt-5 grid gap-2">
             <ButtonLink to={`/facilities/${f.id}`} iconRight={<ArrowRight className="size-4" aria-hidden />}>
               View facility
             </ButtonLink>
             <a
               className="inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius-btn)] border-2 border-ink font-bold hover:bg-peach"
-              href={`https://www.openstreetmap.org/directions?to=${f.location.lat}%2C${f.location.lng}`}
+              href={`https://www.google.com/maps/dir/?api=1&destination=${f.location.lat},${f.location.lng}`}
               target="_blank"
               rel="noreferrer"
             >

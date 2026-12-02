@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { LAYER_BY_ID, type LayerId } from '@/config/mapLayers';
-import type { Severity } from '@/types/domain';
+import type { FacilityType, Severity } from '@/types/domain';
 
 const INK = '#35333C';
 
@@ -24,20 +24,28 @@ const GLYPHS: Record<LayerId, string> = {
   lostFound: '<circle cx="19" cy="19" r="4.5" fill="none" stroke="#35333C" stroke-width="2.2"/><path d="M22.5 22.5l3.5 3.5" stroke="#35333C" stroke-width="2.4" stroke-linecap="round"/>',
 };
 
+const FACILITY_VARIANT: Record<FacilityType, { fill: string; glyph: string }> = {
+  vet: { fill: '#B8D2E6', glyph: GLYPHS.facilities },
+  shelter: { fill: '#C7DDAF', glyph: '<path d="M12 21l8-7 8 7v7H12z" fill="none" stroke="#35333C" stroke-width="2.4" stroke-linejoin="round"/>' },
+  ngo: { fill: '#F2C5D3', glyph: '<path d="M20 27s-7-4.5-7-9a3.6 3.6 0 0 1 7-1.2A3.6 3.6 0 0 1 27 18c0 4.5-7 9-7 9z" fill="#35333C"/>' },
+  boarding: { fill: '#F5DE91', glyph: '<path d="M13 26v-9h14v9M13 22h14" fill="none" stroke="#35333C" stroke-width="2.4" stroke-linejoin="round"/>' },
+};
+
 const SEV_RING: Record<Severity, string> = { critical: '#9A1F18', high: '#6E4700', moderate: '#24496A', low: '#2E5420' };
 const cache = new Map<string, L.DivIcon>();
 
-export function markerIcon(layer: LayerId, opts: { severity?: Severity; selected?: boolean; dim?: boolean } = {}) {
-  const key = `${layer}|${opts.severity ?? ''}|${opts.selected ? 1 : 0}|${opts.dim ? 1 : 0}`;
+export function markerIcon(layer: LayerId, opts: { severity?: Severity; selected?: boolean; dim?: boolean; facilityType?: FacilityType } = {}) {
+  const key = `${layer}|${opts.severity ?? ''}|${opts.selected ? 1 : 0}|${opts.dim ? 1 : 0}|${opts.facilityType ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const meta = LAYER_BY_ID[layer];
+  const variant = layer === 'facilities' && opts.facilityType ? FACILITY_VARIANT[opts.facilityType] : null;
+  const meta = { ...LAYER_BY_ID[layer], ...(variant ? { fill: variant.fill } : {}) };
   const scale = opts.selected ? 1.25 : 1;
   const w = Math.round(40 * scale);
   const h = Math.round(48 * scale);
   const pulse = opts.severity === 'critical' ? `<span class="rq-pulse" style="background:${SEV_RING.critical}"></span>` : '';
   const ring = opts.severity ? `<circle cx="34" cy="6" r="5.5" fill="${SEV_RING[opts.severity]}" stroke="#fff" stroke-width="2"/>` : '';
-  const html = `<div class="rq-pin${opts.selected ? ' is-selected' : ''}${opts.dim ? ' is-dim' : ''}" style="width:${w}px;height:${h}px">${pulse}<svg viewBox="0 0 40 48" width="${w}" height="${h}" aria-hidden="true"><g fill="${meta.fill}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round">${SHAPES[meta.shape]}</g>${GLYPHS[layer]}${ring}</svg></div>`;
+  const html = `<div class="rq-pin${opts.selected ? ' is-selected' : ''}${opts.dim ? ' is-dim' : ''}" style="width:${w}px;height:${h}px">${pulse}<svg viewBox="0 0 40 48" width="${w}" height="${h}" aria-hidden="true"><g fill="${meta.fill}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round">${SHAPES[meta.shape]}</g>${variant ? variant.glyph : GLYPHS[layer]}${ring}</svg></div>`;
   const icon = L.divIcon({ html, className: 'rq-marker', iconSize: [w, h], iconAnchor: [w / 2, h - 2], popupAnchor: [0, -h] });
   cache.set(key, icon);
   return icon;
@@ -59,4 +67,9 @@ export function clusterIcon(layer: LayerId) {
 export function markerSvg(layer: LayerId, size = 22) {
   const meta = LAYER_BY_ID[layer];
   return `<svg viewBox="0 0 40 48" width="${size}" height="${(size * 48) / 40}" aria-hidden="true"><g fill="${meta.fill}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round">${SHAPES[meta.shape]}</g>${GLYPHS[layer]}</svg>`;
+}
+
+export function facilityMarkerSvg(type: FacilityType, size = 20) {
+  const v = FACILITY_VARIANT[type];
+  return `<svg viewBox="0 0 40 48" width="${size}" height="${(size * 48) / 40}" aria-hidden="true"><g fill="${v.fill}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round">${SHAPES[LAYER_BY_ID.facilities.shape]}</g>${v.glyph}</svg>`;
 }

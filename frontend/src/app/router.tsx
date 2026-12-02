@@ -45,6 +45,7 @@ export const router = createBrowserRouter([
       { path: '/console', element: <Navigate to="/reports" replace /> },
       { path: '/console/cases/:caseId', element: <ConsoleCaseRedirect /> },
       { path: '/admin', element: <RequireRole need="admin">{L(() => import('@/features/admin/AdminPage'))}</RequireRole> },
+      { path: '/admin/observability', element: <RequireRole need="admin">{L(() => import('@/features/admin/ObservabilityPage'))}</RequireRole> },
       { path: '*', element: <NotFound /> },
     ],
   },
