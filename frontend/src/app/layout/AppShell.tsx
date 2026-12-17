@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { motion } from 'motion/react';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
@@ -22,6 +22,14 @@ const NAV = [
   { to: '/support', label: 'Support' },
 ];
 
+/** Tab title per section, so the previous page's title never sticks (screen readers announce it). */
+const TITLES: [string, string][] = [
+  ['/map', 'Rescue map'], ['/report', 'Report an animal'], ['/cases', 'Case tracking'], ['/track', 'Track a report'],
+  ['/community', 'Community'], ['/lost-found', 'Lost & found'], ['/adopt', 'Adopt & foster'], ['/facilities', 'Facilities'],
+  ['/rescuers', 'Rescuers'], ['/support', 'Support'], ['/signin', 'Sign in'], ['/me', 'My profile'],
+  ['/notifications', 'Notifications'], ['/reports', 'Reports'], ['/admin/observability', 'Observability'], ['/admin', 'Admin'],
+];
+
 export function AppShell() {
   useDemoSync();
   const { user, isDemo, loading } = useAuth();
@@ -29,6 +37,10 @@ export function AppShell() {
   const { pathname, search } = useLocation();
   const fullBleed = pathname.startsWith('/map');
   const needsLogin = !loading && !user && pathname !== '/signin';
+  useEffect(() => {
+    const hit = TITLES.find(([p]) => pathname === p || pathname.startsWith(`${p}/`));
+    document.title = pathname === '/' ? 'ResQLink · No Paws Left Behind' : `${hit?.[1] ?? 'Page not found'} · ResQLink`;
+  }, [pathname]);
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only z-[2000] rounded-lg bg-ink px-4 py-2 font-bold text-bg focus:not-sr-only focus:fixed focus:top-3 focus:left-3">

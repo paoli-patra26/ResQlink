@@ -3,6 +3,7 @@
  * Every page uses these, so a record looks the same everywhere (map, lists, Reports, admin).
  */
 import { env } from '@/config/env';
+import { INCIDENT_CATEGORY, INCIDENT_STATUS } from '@/config/status';
 import type {
   AdoptionListing,
   AnimalType,
@@ -15,6 +16,7 @@ import type {
   Incident,
   IncidentCategory,
   IncidentStatus,
+  Severity,
   LostFoundListing,
   NotificationCategory,
   Rescuer,
@@ -68,10 +70,12 @@ export const STATUS_TO: Partial<Record<IncidentStatus, string>> = {
   closed: 'Closed',
 };
 
-export function categoryFrom(i: Pick<ApiIncident, 'category' | 'incident_subtype'>): IncidentCategory {
+export function categoryFrom(i: Pick<ApiIncident, 'category' | 'incident_subtype'> & { title?: string | null }): IncidentCategory {
   if (i.category === 'suspected_cruelty') return 'cruelty';
   if (i.category === 'abandonment_lost_found') return i.incident_subtype === 'abandonment' ? 'abandoned' : 'lost_found';
-  return 'injured';
+  // medical_attention covers injured, danger, trapped and other; the report title names which one.
+  const specific = (['danger', 'trapped', 'other'] as const).find((c) => i.title?.startsWith(INCIDENT_CATEGORY[c].label));
+  return specific ?? 'injured';
 }
 /** Frontend category → backend category (+ subtype). */
 export function categoryTo(c: IncidentCategory): { category: string; incident_subtype?: string } {
@@ -80,6 +84,11 @@ export function categoryTo(c: IncidentCategory): { category: string; incident_su
   if (c === 'lost_found') return { category: 'abandonment_lost_found' };
   return { category: 'medical_attention' };
 }
+/** Backend priority/severity (critical|high|medium|low|unclear) → UI severity; anything else = not assessed. */
+export const severityFrom = (v: string | null | undefined): Severity | undefined => {
+  const s = (v ?? '').toLowerCase();
+  return s === 'medium' || s === 'moderate' ? 'moderate' : s === 'critical' || s === 'high' || s === 'low' || s === 'unclear' ? s : undefined;
+};
 const triFrom = (v: string | null | undefined): TriState => (v === 'Yes' ? 'yes' : v === 'No' ? 'no' : 'unsure');
 export const triTo = (v: TriState) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : 'Unsure');
 
@@ -120,6 +129,7 @@ export function incidentFrom(a: ApiIncident, viewerId?: string, viewerRescuerId?
     animalCount: a.animal_count ?? 1,
     description: a.description,
     needsMedical: triFrom(a.medical_attention_required),
+    severity: severityFrom(a.operational_priority),
     photos: (a.media ?? []).filter((m) => m.media_type === 'image' && Boolean(m.url)).map((m) => ({ url: m.url, alt: `Photo for report ${shortRef(a.id)}` })),
     location,
     reportedAt: a.reported_at ?? a.created_at,
@@ -139,7 +149,7 @@ export function timelineFrom(a: ApiIncident): TimelineEvent[] {
   const created: TimelineEvent = { id: `${a.id}-created`, caseId: a.id, status: 'received', at: a.reported_at ?? a.created_at, title: 'Report received', actor: 'Reporter' };
   const hist = (a.status_history ?? [])
     .filter((h) => h.field === 'rescue_status')
-    .map((h, i) => ({ id: `${a.id}-h${i}`, caseId: a.id, status: STATUS_FROM[h.to_value] ?? 'received', at: h.created_at, title: h.to_value, note: h.note ?? undefined, actor: h.channel === 'agent' ? 'ResQLink assistant' : 'ResQLink' }) satisfies TimelineEvent);
+    .map((h, i) => ({ id: `${a.id}-h${i}`, caseId: a.id, status: STATUS_FROM[h.to_value] ?? 'received', at: h.created_at, title: STATUS_FROM[h.to_value] ? INCIDENT_STATUS[STATUS_FROM[h.to_value]].label : h.to_value, note: h.note ?? undefined, actor: h.channel === 'agent' ? 'ResQLink assistant' : 'ResQLink' }) satisfies TimelineEvent);
   return [created, ...hist];
 }
 

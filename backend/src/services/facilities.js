@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { audit } from '../lib/audit.js';
 import { must, notFound } from '../lib/errors.js';
 import { requireAdmin } from '../lib/actor.js';
-import { coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
+import { boolParam, coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
 
 export const FACILITY_TYPES = ['Veterinary Clinic', 'Animal Shelter', 'Boarding Facility', 'Rescue Organisation', 'NGO', 'Rescue Center', 'ABC / Sterilization Center', 'Other'];
 const COLS = 'id, external_key, name, facility_type, address, area_locality, city, latitude, longitude, location_precision, public_phone, public_email, website_url, operating_hours, emergency_24x7, services, species_accepted, capacity, availability, verification_status, completeness_status, source_name, created_at, updated_at';
@@ -12,9 +12,9 @@ const COLS = 'id, external_key, name, facility_type, address, area_locality, cit
 export const listFacilityQuery = pageQuery.extend({
   facility_type: z.enum(FACILITY_TYPES).optional(),
   service: z.string().max(60).optional(),
-  emergency_24x7: z.coerce.boolean().optional(),
+  emergency_24x7: boolParam.optional(),
   locality: z.string().max(80).optional(),
-  verified_only: z.coerce.boolean().optional(),
+  verified_only: boolParam.optional(),
 });
 
 export async function listFacilities(_actor, query) {

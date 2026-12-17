@@ -173,7 +173,8 @@ export async function acceptIncident(actor, incidentId) {
 
   let existing = must(
     await db().from('rescue_assignments').select('id, status')
-      .eq('incident_id', inc.id).eq('rescuer_id', actor.rescuer.id).maybeSingle(),
+      .eq('incident_id', inc.id).eq('rescuer_id', actor.rescuer.id)
+      .order('offered_at', { ascending: false }).limit(1).maybeSingle(),
     'Could not check assignment',
   );
 
@@ -207,7 +208,8 @@ export async function acceptIncident(actor, incidentId) {
         if (insErr.code === '23505') {
           existing = must(
             await db().from('rescue_assignments').select('id, status')
-              .eq('incident_id', inc.id).eq('rescuer_id', actor.rescuer.id).maybeSingle(),
+              .eq('incident_id', inc.id).eq('rescuer_id', actor.rescuer.id)
+      .order('offered_at', { ascending: false }).limit(1).maybeSingle(),
             'Could not check assignment',
           );
           if (!existing || existing.status !== 'Offered') {
@@ -267,6 +269,9 @@ export async function offerToRescuer(actor, input) {
   const r = must(await db().from('rescuers').select('id, user_id, name, verification_status, is_active').eq('id', v.rescuer_id).maybeSingle(), 'Could not load rescuer');
   if (!r || r.verification_status !== 'Verified' || !r.is_active) throw badRequest('Rescuer is not verified/active');
   if (!r.user_id) throw badRequest('This rescuer has no ResQLink account, so they cannot receive in-app offers');
+  const { count: open } = await db().from('rescue_assignments').select('id', { count: 'exact', head: true })
+    .eq('incident_id', inc.id).eq('rescuer_id', r.id).in('status', ['Offered', 'Accepted']);
+  if (open) throw conflict('This rescuer already has an open offer or accepted assignment for this incident', 'ALREADY_OFFERED');
   const offer = must(await db().from('rescue_assignments').insert({
     incident_id: inc.id, rescuer_id: r.id, status: 'Offered', offered_by: actor.userId, offered_via: 'api',
     match_reason: 'Manually offered by administrator',

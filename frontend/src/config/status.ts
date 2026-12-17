@@ -43,6 +43,8 @@ export const SEVERITY: Record<Severity, { label: string; tone: Tone; rank: numbe
   high: { label: 'High', tone: 'warn', rank: 3 },
   moderate: { label: 'Moderate', tone: 'info', rank: 2 },
   low: { label: 'Low', tone: 'ok', rank: 1 },
+  // Ranked with high so uncertain cases are never buried under moderate ones.
+  unclear: { label: 'Needs review', tone: 'warn', rank: 3 },
 };
 
 export const INCIDENT_CATEGORY: Record<IncidentCategory, { label: string; hint: string }> = {

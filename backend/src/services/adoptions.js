@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { audit } from '../lib/audit.js';
 import { must, notFound } from '../lib/errors.js';
 import { requireAdmin } from '../lib/actor.js';
-import { coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
+import { boolParam, coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
 import { signedUrlsForMedia } from './uploads.js';
 
 /**
@@ -64,7 +64,7 @@ export const listListingQuery = pageQuery.extend({
   species: z.string().max(40).optional(),
   gender: z.enum(['Male', 'Female', 'Unknown']).optional(),
   locality: z.string().max(80).optional(),
-  include_closed: z.coerce.boolean().optional(),
+  include_closed: boolParam.optional(),
 });
 
 export async function listListings(_actor, query) {
@@ -139,6 +139,8 @@ export async function updateListing(actor, id, input) {
   requireAdmin(actor);
   parse(uuid, id);
   const { media_ids, ...v } = parse(listingBase.partial().superRefine(coordsRefinement), input);
+  // zod 4 still fills .default() values after .partial(); only update keys the caller sent.
+  for (const k of Object.keys(v)) if (!Object.hasOwn(input ?? {}, k)) delete v[k];
   if (v.latitude !== undefined) v.location_precision = v.latitude != null ? 'Exact' : 'Approximate';
   const row = must(await db().from('adoption_listings').update(v).eq('id', id).select('id').maybeSingle(), 'Could not update listing');
   if (!row) throw notFound('Listing not found');

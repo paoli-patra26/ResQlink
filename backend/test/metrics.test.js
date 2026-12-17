@@ -4,6 +4,7 @@ import { record, snapshot, resetForTests, normalizePath } from '../src/lib/metri
 import { requireAdminRoute } from '../src/middleware/auth.js';
 import { createApp } from '../src/app.js';
 import { config } from '../src/config.js';
+import { setDbForTests } from '../src/supabase.js';
 
 test('metrics: totals, error rate, average and p95 come from recorded observations', () => {
   resetForTests();
@@ -95,6 +96,11 @@ test('metrics endpoint guard: only an admin with an aal2 session passes', async 
 
 test('metrics: real HTTP requests through the app are measured; the metrics endpoint is protected', async () => {
   resetForTests();
+  // Fake Supabase: the bad token is rejected by getUser (no network, no real project needed).
+  setDbForTests({
+    auth: { getUser: async () => ({ data: { user: null }, error: { message: 'invalid token' } }) },
+    from: () => ({ insert: async () => ({ error: null }), select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+  });
   const server = createApp().listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;

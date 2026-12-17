@@ -3,7 +3,7 @@ import { db } from '../supabase.js';
 import { audit } from '../lib/audit.js';
 import { conflict, forbidden, must, notFound } from '../lib/errors.js';
 import { isAdmin, isOperator, requireUser } from '../lib/actor.js';
-import { coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
+import { boolParam, coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
 
 // Stored values (kept compatible with imported data) -> brief's display labels.
 export const POST_TYPES = {
@@ -51,8 +51,8 @@ export const listPostQuery = pageQuery.extend({
   post_type: z.enum(Object.keys(POST_TYPES)).optional(),
   status: z.enum([...POST_STATUSES, 'In Progress', 'Unknown']).optional(),
   urgency: z.enum(['Critical', 'High', 'Normal', 'Low', 'Unknown']).optional(),
-  open_only: z.coerce.boolean().optional(),
-  mine: z.coerce.boolean().optional(),
+  open_only: boolParam.optional(),
+  mine: boolParam.optional(),
   locality: z.string().max(80).optional(),
 });
 

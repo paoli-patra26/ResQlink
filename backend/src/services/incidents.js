@@ -3,7 +3,7 @@ import { db } from '../supabase.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, conflict, forbidden, must, notFound } from '../lib/errors.js';
 import { isAdmin, isAgent, isOperator, requireOperator, requireUser } from '../lib/actor.js';
-import { coordsRefinement, lat, lng, optText, pageQuery, parse, precision, range, text, uuid } from '../lib/validate.js';
+import { boolParam, coordsRefinement, lat, lng, optText, pageQuery, parse, precision, range, text, uuid } from '../lib/validate.js';
 import { signedUrlsForMedia } from './uploads.js';
 import { answersOnly, ReportedSymptomsSchema } from '../lib/symptoms.js';
 import { ASSESSMENT_COLUMNS, presentAssessment } from '../agent/vision/view.js';
@@ -24,7 +24,7 @@ const COLS = `id, external_key, title, category, incident_subtype, sub_category,
   additional_information, rescue_status, completeness_status, missing_information, verification_status,
   verified_at, assigned_rescuer_id, assigned_facility_id, potential_duplicate_of, flag_for_review,
   review_notes, source_name, source_message_refs, image_reference, reported_symptoms, someone_helping, ai_photo_consent,
-  created_at, updated_at`;
+  operational_priority, created_at, updated_at`;
 
 // ---------------------------------------------------------------------------
 // Shaping: what each audience may see
@@ -109,6 +109,8 @@ export function toPublicIncident(i, viewer, localities = null) {
     // Bookkeeping keys (_rev, _corrections) are stripped for everyone.
     ...(own || operator ? { reported_symptoms: answersOnly(i.reported_symptoms) } : {}),
     someone_helping: i.someone_helping ?? null,
+    // Working priority: AI severity after the safety floors, raised by rescuers or set by admins. Null until assessed.
+    operational_priority: i.operational_priority ?? null,
     is_active: ACTIVE_STATUSES.includes(i.rescue_status),
     is_own_report: !!own,
     created_at: i.created_at,
@@ -161,6 +163,8 @@ export const createIncidentSchema = z
     title: optText(140),
     description: text(5000).pipe(z.string().min(5, 'Please describe what you saw')),
     animal_type: optText(60),
+    // Colour / markings (used by lost & found matching).
+    breed_or_appearance: optText(200),
     animal_count: z.number().int().min(1).max(500).optional().nullable(),
     medical_attention_required: z.enum(['Yes', 'No', 'Unsure']).default('Unsure'),
     location_text: optText(500),
@@ -205,6 +209,7 @@ export async function createIncident(actor, input) {
     incident_subtype: cat.incident_subtype,
     description: v.description,
     species: v.animal_type ?? null,
+    breed_or_appearance: v.breed_or_appearance ?? null,
     animal_count: v.animal_count ?? null,
     medical_attention_required: v.medical_attention_required,
     location_text: v.location_text ?? null,
@@ -268,8 +273,6 @@ export async function createIncident(actor, input) {
 // ---------------------------------------------------------------------------
 // Read
 // ---------------------------------------------------------------------------
-/** "true"/"false" query flags (z.coerce.boolean() would turn "false" into true). */
-const boolParam = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
 /** One status or a comma-separated list. */
 const statusList = z.string().max(300).transform((v, ctx) => {
   const list = [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))];
@@ -431,7 +434,7 @@ export async function incidentsGeoJSON(actor, query) {
       category: categoryInput.optional(),
       incident_subtype: z.enum(SUBTYPES).optional(),
       rescue_status: statusList.optional(),
-      bbox: z.string().regex(/^-?d+(.d+)?(,-?d+(.d+)?){3}$/).optional(),
+      bbox: z.string().regex(/^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}$/).optional(),
     }),
     query,
   );

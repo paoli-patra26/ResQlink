@@ -140,7 +140,8 @@ export function buildAlertContent(inc, assessment, kind = 'new') {
         ? `New incident: ${cat}`
         : `New incident: ${cat} · Severity assessment unavailable`;
   const insight = status === 'available' ? assessment.output?.ai_insight?.text : null;
-  const summaryText = insight || redactContacts(inc.description ?? '').replace(/\s+/g, ' ').trim() || 'no description';
+  // ai_insight.text embeds the raw reporter description, so redact it too.
+  const summaryText = redactContacts(insight || inc.description || '').replace(/\s+/g, ' ').trim() || 'no description';
   const lines = [
     `Incident ${inc.id}`,
     `Animal: ${animal} · Category: ${cat}`,

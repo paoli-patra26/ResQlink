@@ -56,7 +56,7 @@ export default function ConsolePage() {
     return all
       .filter(QUEUES[current].match)
       .filter((i) => !sev.length || (i.severity && sev.includes(i.severity)))
-      .filter((i) => !s || `${i.caseId} ${i.location.locality} ${i.description}`.toLowerCase().includes(s))
+      .filter((i) => !s || `${i.caseId} ${i.displayId ?? ''} ${i.location.locality} ${i.description}`.toLowerCase().includes(s))
       .sort((a, b) =>
         sort === 'newest'
           ? +new Date(b.reportedAt) - +new Date(a.reportedAt)

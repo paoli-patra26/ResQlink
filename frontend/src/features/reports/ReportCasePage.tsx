@@ -33,6 +33,7 @@ import { Select, Textarea } from '@/components/ui/Field';
 import { Photo } from '@/components/ui/Photo';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
 import { CaseTimeline, StatusStepper, nextStatuses } from '@/features/cases/CaseParts';
+import { STATUS_TO } from '@/services/api/adapters';
 
 const MiniMap = lazy(() => import('@/features/cases/MiniMap'));
 
@@ -222,7 +223,8 @@ function Overview({ i }: { i: Incident }) {
 /* ---------------- Status control ---------------- */
 
 function StatusControl({ i }: { i: Incident }) {
-  const options = nextStatuses(i.status);
+  // Real records: only statuses the server stores (at_vet / volunteer_requested exist in demo data only).
+  const options = nextStatuses(i.status).filter((s) => i.origin !== 'supabase' || s in STATUS_TO);
   const [next, setNext] = useState<IncidentStatus | ''>('');
   const [note, setNote] = useState('');
   const m = useUpdateStatus(i.caseId);
@@ -332,7 +334,7 @@ function AssessmentTab({ caseId }: { caseId: string }) {
   }
 
   const final = a.review.finalSeverity ?? a.suggested;
-  const severityLabel = a.severityCategory ? a.severityCategory.toUpperCase() : SEVERITY[a.suggested].label;
+  const severityLabel = SEVERITY[a.suggested].label;
   const observed = a.observedConditions ?? [];
   const assistance = a.recommendedAttention?.assistance ?? [];
   const missing = a.missingInformation ?? [];
@@ -342,13 +344,13 @@ function AssessmentTab({ caseId }: { caseId: string }) {
       <div className="flex items-start gap-3 rounded-2xl border-2 border-dashed border-ink/40 bg-powder/40 p-4 text-sm">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p>
-          <strong>AI suggestion, not a veterinary diagnosis.</strong> It helps prioritise the queue. A verified rescuer must confirm or adjust it.
+          <strong>AI suggestion, not a veterinary diagnosis.</strong> It helps prioritise the queue. An admin confirms or adjusts it.
         </p>
       </div>
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-4">
-            <span className={cn('grid size-16 place-items-center rounded-2xl border-2 border-ink', { critical: 'bg-rose', high: 'bg-butter', moderate: 'bg-powder', low: 'bg-pistachio' }[a.suggested])}>
+            <span className={cn('grid size-16 place-items-center rounded-2xl border-2 border-ink', { critical: 'bg-rose', high: 'bg-butter', moderate: 'bg-powder', low: 'bg-pistachio', unclear: 'bg-butter' }[a.suggested])}>
               <Bot className="size-7" aria-hidden />
             </span>
             <div>
@@ -362,7 +364,7 @@ function AssessmentTab({ caseId }: { caseId: string }) {
           <div className="text-left md:text-right">
             <p className="label-caps text-ink-muted">Human review</p>
             {a.review.state === 'pending' ? (
-              <Badge tone="warn" className="mt-1">Awaiting rescuer review</Badge>
+              <Badge tone="warn" className="mt-1">Awaiting admin review</Badge>
             ) : (
               <div className="mt-1 space-y-1">
                 <Badge tone="ok" icon={<Check className="size-3.5" aria-hidden />}>
@@ -473,11 +475,14 @@ function AssessmentTab({ caseId }: { caseId: string }) {
           <h2 className="font-sans text-lg font-extrabold">Your review</h2>
           {!adjusting ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button loading={review.isPending} icon={<Check className="size-4" aria-hidden />} onClick={() => review.mutate({ action: 'confirm' })}>
-                Confirm {SEVERITY[a.suggested].label.toLowerCase()} priority
-              </Button>
-              <Button variant="ghost" onClick={() => { setSev(a.suggested); setAdjusting(true); }}>
-                Adjust priority
+              {/* 'Unclear' is a request for a human decision, not a priority to rubber-stamp. */}
+              {a.suggested !== 'unclear' && (
+                <Button loading={review.isPending} icon={<Check className="size-4" aria-hidden />} onClick={() => review.mutate({ action: 'confirm' })}>
+                  Confirm {SEVERITY[a.suggested].label.toLowerCase()} priority
+                </Button>
+              )}
+              <Button variant={a.suggested === 'unclear' ? 'primary' : 'ghost'} onClick={() => { setSev(a.suggested); setAdjusting(true); }}>
+                {a.suggested === 'unclear' ? 'Set priority' : 'Adjust priority'}
               </Button>
             </div>
           ) : (
@@ -712,6 +717,11 @@ function VetTab({ i }: { i: Incident }) {
   const list = (vets.data?.data ?? []).filter((v) => !only24 || v.emergency24h);
   return (
     <div className="space-y-5">
+      {request.isError && (
+        <p role="alert" className="rounded-xl bg-rose/30 p-3 text-sm font-semibold text-danger-ink">
+          {(request.error as Error).message} You can still call the clinic or use Directions.
+        </p>
+      )}
       {requests.length > 0 && (
         <Card className="p-4">
           <h2 className="font-sans text-sm font-extrabold tracking-wider uppercase">Coordination status</h2>
@@ -838,6 +848,11 @@ function AssignmentCard({ i, onOpenAssignment }: { i: Incident; onOpenAssignment
       {err && (
         <p role="alert" className="mt-2 text-sm font-semibold text-danger-ink">
           {err.message}
+        </p>
+      )}
+      {release.isSuccess && (
+        <p role="status" className="mt-2 text-sm font-semibold text-ok-ink">
+          {release.data.data.message ?? (release.data.data.notified > 0 ? `Released. ${release.data.data.notified} nearby rescuer(s) notified.` : 'Released. No eligible rescuer was found nearby yet; the case is open for any verified rescuer.')}
         </p>
       )}
       {accept.isSuccess && (

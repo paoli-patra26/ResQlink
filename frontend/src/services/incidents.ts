@@ -215,10 +215,8 @@ export const assignmentService = {
   release: (caseId: string) =>
     byIdLive(caseId,
       'incidents',
-      async () => {
-        await liveIncidents.release(caseId);
-        return liveIncidents.get(caseId);
-      },
+      // Returns how many rescuers were actually notified (and why none, e.g. NO_COORDINATES).
+      () => liveIncidents.release(caseId),
       async () => {
         await delay(350);
         assertAdmin();
@@ -227,7 +225,7 @@ export const assignmentService = {
         inc.assignment = { ...inc.assignment, state: 'open', releasedAt: now(), releasedBy: actorName() };
         pushEvent(caseId, inc.status, 'Released to verified rescuers nearby', undefined, actorName());
         saveDemo();
-        return inc;
+        return { notified: 0, reason: 'DEMO', message: 'Demo mode: released, but no real rescuers are notified.' } as { notified: number; reason?: string; message?: string };
       },
     ),
   /** Admin: assign directly to one verified rescuer. */
@@ -310,7 +308,7 @@ export const assessmentService = {
       'assessment',
       async (): Promise<Assessment> => {
         const current = await liveIncidents.assessment(caseId);
-        await liveIncidents.reviewPriority(caseId, isAdmin(), current?.suggested ?? 'moderate', decision);
+        await liveIncidents.reviewPriority(caseId, isAdmin(), current?.suggested ?? 'unclear', decision);
         const after = (await liveIncidents.assessment(caseId))!;
         return { ...after, review: { state: decision.action === 'confirm' ? 'confirmed' : 'adjusted', at: new Date().toISOString(), finalSeverity: decision.action === 'confirm' ? after.suggested : decision.severity, note: decision.note } };
       },

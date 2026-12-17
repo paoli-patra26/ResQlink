@@ -61,7 +61,8 @@ export type IncidentStatus =
   | 'closed'
   /** Imported record whose outcome is not known. */
   | 'unknown';
-export type Severity = 'critical' | 'high' | 'moderate' | 'low';
+/** 'unclear' = the AI could not safely rate it (missing or conflicting evidence): needs urgent human review. */
+export type Severity = 'critical' | 'high' | 'moderate' | 'low' | 'unclear';
 /**
  * The current version only ACCEPTS dogs and cats (see ACTIVE_ANIMALS in config/status.ts).
  * The wider union is kept so historical records the backend may still return render safely.
@@ -130,7 +131,8 @@ export interface IncidentDraft {
   description: string;
   needsMedical: TriState;
   photos: File[];
-  location: (LatLng & { approximate: boolean; locality: string; landmark?: string }) | null;
+  /** precision 'unavailable' = only a typed landmark, no pin: lat/lng are placeholders and are never sent. */
+  location: (LatLng & { approximate: boolean; locality: string; landmark?: string; precision?: 'unavailable' }) | null;
   locationUnknown: boolean;
   /** Required (date and time the animal was seen). */
   occurredAt: string;

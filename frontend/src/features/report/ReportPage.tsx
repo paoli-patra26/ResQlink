@@ -28,8 +28,9 @@ const REPORT_CATEGORIES: IncidentCategory[] = ['injured', 'danger', 'trapped', '
 const STEPS = ['What happened', 'The animal', 'Where', 'Review & send'];
 const DRAFT_KEY = 'resqlink.reportDraft';
 const MAX_FILES = 5;
-const MAX_BYTES = 10 * 1024 * 1024;
-const ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4'];
+// Matches the server's upload limit (MAX_UPLOAD_BYTES, 5 MB); videos are not stored by the API.
+const MAX_BYTES = 5 * 1024 * 1024;
+const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
 
 type Draft = Omit<IncidentDraft, 'photos' | 'category' | 'animalType'> & { category?: IncidentCategory; animalType?: AnimalType };
 
@@ -118,7 +119,7 @@ export default function ReportPage() {
       if (d.description.trim().length < 10) e.push({ id: 'description', message: 'Describe the animal and situation in a few words (at least 10 characters)' });
     }
     if (s === 2) {
-      if (!d.locationUnknown && !d.location) e.push({ id: 'loc-search', message: 'Place a pin on the map, search a locality, or tick “I don’t know the exact location”' });
+      if (!d.locationUnknown && (!d.location || d.location.precision === 'unavailable')) e.push({ id: 'loc-search', message: 'Place a pin on the map, search a locality, or tick “I don’t know the exact location”' });
       if (d.locationUnknown && !(d.location?.landmark ?? '').trim()) e.push({ id: 'landmark', message: 'Describe roughly where the animal is' });
     }
     if (s === 3) {
@@ -181,11 +182,11 @@ export default function ReportPage() {
     const next = [...files];
     for (const f of Array.from(list)) {
       if (!ACCEPT.includes(f.type)) {
-        setFileError(`${f.name}: only JPEG, PNG, WebP photos or MP4 videos are accepted.`);
+        setFileError(`${f.name}: only JPEG, PNG or WebP photos are accepted.`);
         continue;
       }
       if (f.size > MAX_BYTES) {
-        setFileError(`${f.name} is larger than 10 MB.`);
+        setFileError(`${f.name} is larger than 5 MB. Try a screenshot of it or a smaller photo.`);
         continue;
       }
       if (next.length >= MAX_FILES) {
@@ -213,7 +214,7 @@ export default function ReportPage() {
           <p>
             <strong>Sign in required:</strong> please sign in to use voice transcription and submit an incident report.
           </p>
-          <Link to="/login" className="inline-flex h-9 items-center rounded-full border-2 border-ink bg-surface px-4 text-xs font-extrabold hover:bg-peach">
+          <Link to="/signin" className="inline-flex h-9 items-center rounded-full border-2 border-ink bg-surface px-4 text-xs font-extrabold hover:bg-peach">
             Sign in
           </Link>
         </div>
@@ -355,10 +356,10 @@ export default function ReportPage() {
                 </Field>
                 <div>
                   <p className="text-sm font-bold">
-                    Photos or a short video <span className="font-medium text-ink-muted">(optional)</span>
+                    Photos <span className="font-medium text-ink-muted">(optional)</span>
                   </p>
                   <p id="photos-hint" className="text-sm text-ink-muted">
-                    Up to {MAX_FILES} files, 10 MB each. Photos help rescuers judge urgency.
+                    Up to {MAX_FILES} photos, 5 MB each. Photos help rescuers judge urgency.
                   </p>
                   <label
                     htmlFor="photos"
@@ -404,12 +405,14 @@ export default function ReportPage() {
                   <p className="mt-2 text-ink-muted">Your exact location is only shared with verified rescuers.</p>
                 </div>
                 {!d.locationUnknown && (
-                  <Suspense fallback={<Skeleton className="h-[400px] w-full" />}>
-                    <LocationPicker
-                      value={d.location as PickedLocation | null}
-                      onChange={(v) => set('location', { ...v, landmark: d.location?.landmark })}
-                    />
-                  </Suspense>
+                  <div id="loc-search" tabIndex={-1} className="outline-none">
+                    <Suspense fallback={<Skeleton className="h-[400px] w-full" />}>
+                      <LocationPicker
+                        value={d.location?.precision === 'unavailable' ? null : (d.location as PickedLocation | null)}
+                        onChange={(v) => set('location', { ...v, landmark: d.location?.landmark })}
+                      />
+                    </Suspense>
+                  </div>
                 )}
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 p-3 has-[:checked]:border-ink has-[:checked]:bg-peach/60">
                   <input type="checkbox" className="mt-1 size-5 accent-ink" checked={Boolean(d.location?.approximate)} disabled={!d.location} onChange={(e) => d.location && set('location', { ...d.location, approximate: e.target.checked })} />
@@ -444,7 +447,11 @@ export default function ReportPage() {
                     id="landmark"
                     value={d.location?.landmark ?? ''}
                     aria-invalid={Boolean(err('landmark'))}
-                    onChange={(e) => set('location', { lat: d.location?.lat ?? env.mapCenter[0], lng: d.location?.lng ?? env.mapCenter[1], locality: d.location?.locality ?? 'Bangalore', approximate: d.location?.approximate ?? true, landmark: e.target.value })}
+                    onChange={(e) =>
+                      set('location', d.location
+                        ? { ...d.location, landmark: e.target.value }
+                        : { lat: env.mapCenter[0], lng: env.mapCenter[1], locality: 'Bangalore', approximate: true, precision: 'unavailable', landmark: e.target.value })
+                    }
                     placeholder="e.g. Opposite the bakery, under the blue car"
                   />
                 </Field>

@@ -87,7 +87,7 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
       const err = data?.error && typeof data.error === 'object' ? data.error : data;
       const details = Array.isArray(err?.details) ? (err.details as { field?: string; message: string }[]) : [];
       const fieldErrors = Object.fromEntries(details.filter((d) => d.field).map((d) => [d.field!, d.message]));
-      const message = [err?.message ?? (typeof data?.error === 'string' ? data.error : null) ?? `Request failed (${res.status})`, ...details.filter((d) => !d.field).map((d) => d.message)].join(' ');
+      const message = [err?.message ?? (typeof data?.error === 'string' ? data.error : null) ?? `Request failed (${res.status})`, ...details.map((d) => (d.field ? `${d.field}: ${d.message}` : d.message))].join(' ');
       if (res.status === 404 && err?.message === 'Route not found')
         throw new ApiError('This action is not available on the server you are connected to. Restart the backend so it runs the latest version, then try again.', 404, 'ROUTE_NOT_FOUND');
       throw new ApiError(message, res.status, err?.code, fieldErrors);

@@ -49,6 +49,7 @@ export interface ApiIncident {
   verification_status: string;
   is_active: boolean;
   is_own_report?: boolean;
+  operational_priority?: string | null;
   photo_count?: number;
   map_position: ApiMapPosition | null;
   location_display?: 'exact' | 'approximate' | 'unlocated';

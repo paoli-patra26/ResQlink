@@ -25,7 +25,7 @@ export function StatusBadge({ status, className }: { status: IncidentStatus; cla
   );
 }
 
-const SEV_BARS: Record<Severity, number> = { low: 1, moderate: 2, high: 3, critical: 4 };
+const SEV_BARS: Record<Severity, number> = { low: 1, moderate: 2, high: 3, critical: 4, unclear: 0 };
 
 export function SeverityBadge({ severity, className, pending }: { severity?: Severity; className?: string; pending?: boolean }) {
   if (!severity) return <Badge className={className}>Not assessed</Badge>;
