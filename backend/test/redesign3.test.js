@@ -369,3 +369,10 @@ test('follow-up questions carry parameter_id, skip visually confirmed bleeding/s
   assert.equal(Object.keys(updated.merged._answer_meta).length, 2);
   assert.equal(answersOnly(updated.merged)._answer_meta, undefined);
 });
+
+test('incident view carries the working priority so lists and map can show the AI severity (null until assessed)', () => {
+  const pub = toPublicIncident({ ...INC({}), operational_priority: 'unclear' }, null);
+  assert.equal(pub.operational_priority, 'unclear');
+  const fresh = toPublicIncident(INC({}), null);
+  assert.equal(fresh.operational_priority, null);
+});

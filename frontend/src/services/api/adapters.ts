@@ -15,6 +15,7 @@ import type {
   Incident,
   IncidentCategory,
   IncidentStatus,
+  Severity,
   LostFoundListing,
   NotificationCategory,
   Rescuer,
@@ -80,6 +81,11 @@ export function categoryTo(c: IncidentCategory): { category: string; incident_su
   if (c === 'lost_found') return { category: 'abandonment_lost_found' };
   return { category: 'medical_attention' };
 }
+/** Backend priority/severity (critical|high|medium|low|unclear) → UI severity; anything else = not assessed. */
+export const severityFrom = (v: string | null | undefined): Severity | undefined => {
+  const s = (v ?? '').toLowerCase();
+  return s === 'medium' || s === 'moderate' ? 'moderate' : s === 'critical' || s === 'high' || s === 'low' || s === 'unclear' ? s : undefined;
+};
 const triFrom = (v: string | null | undefined): TriState => (v === 'Yes' ? 'yes' : v === 'No' ? 'no' : 'unsure');
 export const triTo = (v: TriState) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : 'Unsure');
 
@@ -120,6 +126,7 @@ export function incidentFrom(a: ApiIncident, viewerId?: string, viewerRescuerId?
     animalCount: a.animal_count ?? 1,
     description: a.description,
     needsMedical: triFrom(a.medical_attention_required),
+    severity: severityFrom(a.operational_priority),
     photos: (a.media ?? []).filter((m) => m.media_type === 'image' && Boolean(m.url)).map((m) => ({ url: m.url, alt: `Photo for report ${shortRef(a.id)}` })),
     location,
     reportedAt: a.reported_at ?? a.created_at,

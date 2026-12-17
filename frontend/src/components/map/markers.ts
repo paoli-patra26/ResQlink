@@ -31,7 +31,7 @@ const FACILITY_VARIANT: Record<FacilityType, { fill: string; glyph: string }> = 
   boarding: { fill: '#F5DE91', glyph: '<path d="M13 26v-9h14v9M13 22h14" fill="none" stroke="#35333C" stroke-width="2.4" stroke-linejoin="round"/>' },
 };
 
-const SEV_RING: Record<Severity, string> = { critical: '#9A1F18', high: '#6E4700', moderate: '#24496A', low: '#2E5420' };
+const SEV_RING: Record<Severity, string> = { critical: '#9A1F18', high: '#6E4700', moderate: '#24496A', low: '#2E5420', unclear: '#6E4700' };
 const cache = new Map<string, L.DivIcon>();
 
 export function markerIcon(layer: LayerId, opts: { severity?: Severity; selected?: boolean; dim?: boolean; facilityType?: FacilityType } = {}) {

@@ -61,7 +61,8 @@ export type IncidentStatus =
   | 'closed'
   /** Imported record whose outcome is not known. */
   | 'unknown';
-export type Severity = 'critical' | 'high' | 'moderate' | 'low';
+/** 'unclear' = the AI could not safely rate it (missing or conflicting evidence): needs urgent human review. */
+export type Severity = 'critical' | 'high' | 'moderate' | 'low' | 'unclear';
 /**
  * The current version only ACCEPTS dogs and cats (see ACTIVE_ANIMALS in config/status.ts).
  * The wider union is kept so historical records the backend may still return render safely.

@@ -32,6 +32,7 @@ import {
   POST_TO,
   postFrom,
   rescuerFrom,
+  severityFrom,
   skillCodes,
   STATUS_TO,
   timelineFrom,
@@ -159,9 +160,8 @@ export const liveIncidents = {
             : rawStatus === 'skipped'
               ? 'skipped'
               : 'pending';
-    const sevRaw = (a.severity_category ?? a.severity ?? a.urgency ?? a.urgency_level ?? '').toLowerCase();
-    const suggested: Assessment['suggested'] =
-      sevRaw === 'critical' ? 'critical' : sevRaw === 'high' ? 'high' : sevRaw === 'low' ? 'low' : 'moderate';
+    // Severity only (urgency is a different scale). Missing or unknown → 'unclear', never a silent 'moderate'.
+    const suggested: Assessment['suggested'] = severityFrom(a.severity_category ?? a.severity) ?? 'unclear';
     const missingInformation = a.missing_information ?? a.ai_conclusions?.missing_information ?? [];
     const observedConditions = (a.observed_conditions ?? a.ai_image_observations ?? []).map((o) => ({
       observation: o.observation,
@@ -284,7 +284,7 @@ export const liveIncidents = {
     if (isAdmin) return http(`/admin/incidents/${encodeURIComponent(id)}/priority`, { method: 'POST', body: { priority: final, reason } });
     const rank: Record<string, number> = { low: 1, medium: 2, high: 3, critical: 4 };
     const opinion = d.action === 'confirm' ? 'agree' : (rank[final] ?? 0) > (rank[toP(suggested)] ?? 0) ? 'underestimated' : 'overestimated';
-    const urgency = final === 'critical' ? 'immediate' : final === 'high' ? 'urgent' : 'routine';
+    const urgency = final === 'critical' ? 'immediate' : final === 'high' ? 'urgent' : final === 'unclear' ? 'uncertain' : 'routine';
     return http(`/incidents/${encodeURIComponent(id)}/reviews`, { method: 'POST', body: { severity: final, urgency, opinion, explanation: reason } });
   },
   /** "Release": mark the case Verified (open to all verified rescuers) and notify eligible rescuers nearby. */

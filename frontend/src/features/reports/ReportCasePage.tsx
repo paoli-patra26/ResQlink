@@ -332,7 +332,7 @@ function AssessmentTab({ caseId }: { caseId: string }) {
   }
 
   const final = a.review.finalSeverity ?? a.suggested;
-  const severityLabel = a.severityCategory ? a.severityCategory.toUpperCase() : SEVERITY[a.suggested].label;
+  const severityLabel = SEVERITY[a.suggested].label;
   const observed = a.observedConditions ?? [];
   const assistance = a.recommendedAttention?.assistance ?? [];
   const missing = a.missingInformation ?? [];
@@ -348,7 +348,7 @@ function AssessmentTab({ caseId }: { caseId: string }) {
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-4">
-            <span className={cn('grid size-16 place-items-center rounded-2xl border-2 border-ink', { critical: 'bg-rose', high: 'bg-butter', moderate: 'bg-powder', low: 'bg-pistachio' }[a.suggested])}>
+            <span className={cn('grid size-16 place-items-center rounded-2xl border-2 border-ink', { critical: 'bg-rose', high: 'bg-butter', moderate: 'bg-powder', low: 'bg-pistachio', unclear: 'bg-butter' }[a.suggested])}>
               <Bot className="size-7" aria-hidden />
             </span>
             <div>
@@ -473,11 +473,14 @@ function AssessmentTab({ caseId }: { caseId: string }) {
           <h2 className="font-sans text-lg font-extrabold">Your review</h2>
           {!adjusting ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button loading={review.isPending} icon={<Check className="size-4" aria-hidden />} onClick={() => review.mutate({ action: 'confirm' })}>
-                Confirm {SEVERITY[a.suggested].label.toLowerCase()} priority
-              </Button>
-              <Button variant="ghost" onClick={() => { setSev(a.suggested); setAdjusting(true); }}>
-                Adjust priority
+              {/* 'Unclear' is a request for a human decision, not a priority to rubber-stamp. */}
+              {a.suggested !== 'unclear' && (
+                <Button loading={review.isPending} icon={<Check className="size-4" aria-hidden />} onClick={() => review.mutate({ action: 'confirm' })}>
+                  Confirm {SEVERITY[a.suggested].label.toLowerCase()} priority
+                </Button>
+              )}
+              <Button variant={a.suggested === 'unclear' ? 'primary' : 'ghost'} onClick={() => { setSev(a.suggested); setAdjusting(true); }}>
+                {a.suggested === 'unclear' ? 'Set priority' : 'Adjust priority'}
               </Button>
             </div>
           ) : (

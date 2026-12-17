@@ -24,7 +24,7 @@ const COLS = `id, external_key, title, category, incident_subtype, sub_category,
   additional_information, rescue_status, completeness_status, missing_information, verification_status,
   verified_at, assigned_rescuer_id, assigned_facility_id, potential_duplicate_of, flag_for_review,
   review_notes, source_name, source_message_refs, image_reference, reported_symptoms, someone_helping, ai_photo_consent,
-  created_at, updated_at`;
+  operational_priority, created_at, updated_at`;
 
 // ---------------------------------------------------------------------------
 // Shaping: what each audience may see
@@ -109,6 +109,8 @@ export function toPublicIncident(i, viewer, localities = null) {
     // Bookkeeping keys (_rev, _corrections) are stripped for everyone.
     ...(own || operator ? { reported_symptoms: answersOnly(i.reported_symptoms) } : {}),
     someone_helping: i.someone_helping ?? null,
+    // Working priority: AI severity after the safety floors, raised by rescuers or set by admins. Null until assessed.
+    operational_priority: i.operational_priority ?? null,
     is_active: ACTIVE_STATUSES.includes(i.rescue_status),
     is_own_report: !!own,
     created_at: i.created_at,
