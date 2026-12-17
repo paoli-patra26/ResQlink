@@ -46,3 +46,6 @@ export function coordsRefinement(obj, ctx) {
     ctx.addIssue({ code: 'custom', path: ['latitude'], message: 'latitude and longitude must be provided together' });
   }
 }
+
+/** Query flags: "true"/"false"/"1"/"0" or a real boolean (MCP). z.coerce.boolean() would turn "false" into true. */
+export const boolParam = z.union([z.boolean(), z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1')]);

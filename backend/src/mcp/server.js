@@ -10,6 +10,7 @@ import { HELP_TYPES, acceptAssignment, notifyEligibleRescuers } from '../service
 import { listListings } from '../services/adoptions.js';
 import { POST_TYPES, findCommunitySupport } from '../services/community.js';
 import { badRequest } from '../lib/errors.js';
+import { afterIncidentCreated } from '../services/afterCreate.js';
 
 /**
  * Builds an MCP server bound to ONE authenticated actor (a user via MCP API key,
@@ -88,6 +89,7 @@ export function createMcpServer(actor) {
     limit: [10, 3600_000],
   }, async (a) => {
     const inc = await createIncident(actor, a);
+    await afterIncidentCreated(inc, actor);
     return { incident_id: inc.id, category: inc.category, incident_subtype: inc.incident_subtype, rescue_status: inc.rescue_status, verification_status: inc.verification_status, location_precision: inc.location_precision, missing_information: inc.missing_information };
   });
 

@@ -103,5 +103,6 @@ function TimelineItem({ ev, latest, last }: { ev: TimelineEvent; latest: boolean
 export function nextStatuses(s: IncidentStatus): IncidentStatus[] {
   if (s === 'closed' || s === 'resolved') return [];
   const i = STATUS_FLOW.indexOf(s);
-  return [...STATUS_FLOW.slice(i + 1), 'closed'];
+  // Unknown (imported) outcome: it can only be closed, not jumped to any step.
+  return i < 0 ? ['closed'] : [...STATUS_FLOW.slice(i + 1), 'closed'];
 }

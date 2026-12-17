@@ -5,7 +5,7 @@ import { db } from '../supabase.js';
 import { requireAdmin } from '../lib/actor.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, must, notFound } from '../lib/errors.js';
-import { optText, pageQuery, parse, range, uuid } from '../lib/validate.js';
+import { boolParam, optText, pageQuery, parse, range, uuid } from '../lib/validate.js';
 
 function resolveProvider() {
   // 'ollama': fraud checks stay rule-based (no silent use of a cloud provider).
@@ -362,7 +362,7 @@ export const listFraudQuery = pageQuery.extend({
   review_status: z.enum(REVIEW_STATUSES).optional(),
   risk_level: z.enum(RISK_LEVELS).optional(),
   detection_source: z.enum(['ip_pattern', 'ai_analysis', 'both']).optional(),
-  flagged_only: z.coerce.boolean().optional(),
+  flagged_only: boolParam.optional(),
 });
 
 export async function listFlaggedIncidents(actor, query = {}) {
@@ -443,6 +443,12 @@ export async function reviewFlaggedIncident(actor, incidentId, input) {
   );
   if (!existing) throw notFound('Suspicious activity record not found');
 
+  const inc = must(
+    await db().from('incidents').select('verification_status, rescue_status').eq('id', incidentId).maybeSingle(),
+    'Could not load incident',
+  );
+  if (!inc) throw notFound('Incident not found');
+
   const nowIso = new Date().toISOString();
   const updatedFraud = must(
     await db()
@@ -462,16 +468,25 @@ export async function reviewFlaggedIncident(actor, incidentId, input) {
   const incidentPatch = {
     verification_status: target.verification_status,
     flag_for_review: target.flag_for_review,
-    verified_by: actor.userId,
-    verified_at: nowIso,
+    // Same rule as verifyIncident: only a Verified decision records the verifier.
+    ...(target.verification_status === 'Verified' ? { verified_by: actor.userId, verified_at: nowIso } : {}),
     ...(target.rescue_status ? { rescue_status: target.rescue_status } : {}),
   };
   await db().from('incidents').update(incidentPatch).eq('id', incidentId);
 
+  if (target.rescue_status === 'Closed' && inc.rescue_status !== 'Closed') {
+    await db().from('incident_status_history').insert({
+      incident_id: incidentId, field: 'rescue_status', from_value: inc.rescue_status, to_value: 'Closed',
+      note: `Fraud review: ${v.action}`, actor_id: actor.userId, channel: actor.channel,
+    });
+    await db().from('rescue_assignments').update({ status: 'Completed' }).eq('incident_id', incidentId).eq('status', 'Accepted');
+    await db().from('rescue_assignments').update({ status: 'Cancelled' }).eq('incident_id', incidentId).eq('status', 'Offered');
+  }
+
   await db().from('incident_status_history').insert({
     incident_id: incidentId,
     field: 'verification_status',
-    from_value: existing.review_status,
+    from_value: inc.verification_status,
     to_value: target.verification_status,
     note: v.admin_notes ? `Fraud review (${v.action}): ${v.admin_notes}` : `Fraud review: ${v.action}`,
     actor_id: actor.userId,

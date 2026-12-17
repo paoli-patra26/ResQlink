@@ -51,7 +51,7 @@ const apiBase = (raw.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 /** hybrid: real records + retained demo records without a real equivalent · live: real only · demo: demo only */
 const defaultDataMode = raw.PROD ? 'live' : 'hybrid';
 const dataMode = (['hybrid', 'live', 'demo'].includes(raw.VITE_DATA_MODE) ? raw.VITE_DATA_MODE : defaultDataMode) as 'hybrid' | 'live' | 'demo';
-const mocks = parseMocks(raw.VITE_USE_MOCKS ?? (raw.PROD ? 'none' : 'all'));
+const mocks = parseMocks(raw.VITE_USE_MOCKS ?? (raw.PROD ? 'donations' : 'all'));
 
 export const env = {
   apiBaseUrl: apiBase,

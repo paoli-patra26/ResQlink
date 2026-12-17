@@ -526,3 +526,8 @@ test('wider fallback: coordinates but no opted-in rescuer covers them → all op
   assert.match(failed.r.error, /Could not list nearby alert recipients/);
   assert.equal(failed.sent.length, 0);
 });
+
+test('AI re-evaluation never downgrades an unclear priority to low (human decision, like rescuer reviews)', () => {
+  assert.deepEqual(triage.decideFromAi('unclear', 'low'), { apply: false, needsUrgentReview: true });
+  assert.equal(triage.decideFromAi('unclear', 'medium').apply, true);
+});

@@ -131,7 +131,8 @@ export interface IncidentDraft {
   description: string;
   needsMedical: TriState;
   photos: File[];
-  location: (LatLng & { approximate: boolean; locality: string; landmark?: string }) | null;
+  /** precision 'unavailable' = only a typed landmark, no pin: lat/lng are placeholders and are never sent. */
+  location: (LatLng & { approximate: boolean; locality: string; landmark?: string; precision?: 'unavailable' }) | null;
   locationUnknown: boolean;
   /** Required (date and time the animal was seen). */
   occurredAt: string;

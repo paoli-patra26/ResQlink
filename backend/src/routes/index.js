@@ -15,9 +15,9 @@ import * as admin from '../services/admin.js';
 import * as fraud from '../services/fraud.js';
 import { uploadImage } from '../services/uploads.js';
 import { transcribeAndAssessVoiceReport } from '../services/voice.js';
-import { getAiUsage, queueAssessment, requestAgentRun } from '../agent/workflow.js';
+import { getAiUsage, requestAgentRun } from '../agent/workflow.js';
 import * as triage from '../services/triage.js';
-import { scheduleAlertFallback } from '../services/alerts.js';
+import { afterIncidentCreated } from '../services/afterCreate.js';
 import * as reporterQuestions from '../services/reporterQuestions.js';
 import { ANSWER_OPTIONS, MEDICAL_QUESTIONS, OTHER_SYMPTOMS_QUESTION, SITUATION_QUESTION, SYMPTOM_KEYS, SYMPTOM_LABELS, WELFARE_STATUSES } from '../lib/symptoms.js';
 
@@ -105,12 +105,7 @@ export function apiRouter() {
   r.post('/incidents', requireAuth, reportLimiter, c(async (req) => {
     // 1. Save the incident first. 2. Queue the AI assessment (a quick DB insert; the model runs in the background).
     const inc = await incidents.createIncident(req.actor, req.body);
-    let ai = { status: 'not_queued' };
-    try { ai = await queueAssessment(inc.id, req.actor); } catch (e) { console.error('[agent] could not queue assessment:', e.message); }
-    // Alert every eligible rescuer even if the AI is slow or fails (no-op if already alerted).
-    scheduleAlertFallback(inc.id);
-    // Fraud / suspicious-activity check runs in the background; the incident is already saved.
-    fraud.evaluateIncidentFraud(inc, req.actor).catch((e) => console.error('[fraud] background check failed', e));
+    const ai = await afterIncidentCreated(inc, req.actor);
     return { ...incidents.toPublicIncident(inc, req.actor), ai_assessment_status: ai.status, ai_assessment_id: ai.assessment_id ?? null };
   }));
   r.get('/incidents/:id', h((req) => incidents.getIncident(req.actor, req.params.id)));

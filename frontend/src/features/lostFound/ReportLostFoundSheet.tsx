@@ -18,7 +18,7 @@ import { localityPoint, SignInPrompt } from '@/features/community/kit';
 
 /** Only the animals this version supports can be selected. */
 const ANIMALS = ACTIVE_ANIMALS as [AnimalType, ...AnimalType[]];
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024; // server upload limit
 const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
 
 function todayLocal() {
@@ -120,7 +120,7 @@ function ListingForm({ authorName, onDone }: { authorName: string; onDone: () =>
       return;
     }
     if (file.size > MAX_BYTES) {
-      setPhotoError('That photo is larger than 10 MB. Choose a smaller one.');
+      setPhotoError('That photo is larger than 5 MB. Choose a smaller one.');
       e.target.value = '';
       return;
     }
@@ -249,7 +249,7 @@ function ListingForm({ authorName, onDone }: { authorName: string; onDone: () =>
         </Field>
       </div>
 
-      <Field label="Photo" htmlFor="lf-photo" optional hint="JPEG, PNG or WebP, up to 10 MB. A clear face or side photo helps the most." error={photoError ?? undefined}>
+      <Field label="Photo" htmlFor="lf-photo" optional hint="JPEG, PNG or WebP, up to 5 MB. A clear face or side photo helps the most." error={photoError ?? undefined}>
         {photo ? (
           <div className="flex items-center gap-4 rounded-[var(--radius-input)] border-2 border-ink/70 p-2">
             <img src={photo.url} alt="Your selected upload, preview" className="size-20 rounded-md object-cover" />

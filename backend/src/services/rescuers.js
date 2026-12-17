@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, conflict, forbidden, must, notFound } from '../lib/errors.js';
 import { isAdmin, isOperator, requireAdmin, requireOperator, requireUser } from '../lib/actor.js';
-import { coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
+import { boolParam, coordsRefinement, lat, lng, optText, pageQuery, parse, range, text, uuid } from '../lib/validate.js';
 
 export const RESCUER_TYPES = ['Animal welfare activist', 'Medical rescuer', 'Feeder', 'Transport volunteer', 'General volunteer', 'Rescue organisation'];
 export const SKILLS = ['medical_rescue', 'first_aid', 'animal_rescue', 'transport', 'feeding', 'fostering', 'cruelty_response', 'large_animal', 'wildlife', 'lost_and_found', 'blood_donor_coordination'];
@@ -43,7 +43,7 @@ export function toPublicRescuer(r, viewer) {
 export const listRescuerQuery = pageQuery.extend({
   rescuer_type: z.enum([...RESCUER_TYPES, 'Rescuer', 'Volunteer', 'Activist', 'Foster', 'Transporter', 'Coordinator']).optional(),
   skill: z.enum(SKILLS).optional(),
-  available: z.coerce.boolean().optional(),
+  available: boolParam.optional(),
   locality: z.string().max(80).optional(),
   verification_status: z.string().max(20).optional(),
 });

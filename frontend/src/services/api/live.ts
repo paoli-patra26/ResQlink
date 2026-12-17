@@ -3,6 +3,7 @@
  * Components never call this directly; they use services/*.ts → React Query hooks in queries.ts.
  */
 import { http, ApiError } from '@/services/http';
+import { INCIDENT_CATEGORY } from '@/config/status';
 import type {
   AdoptionListing,
   Assessment,
@@ -172,6 +173,11 @@ export const liveIncidents = {
     const assistance = rec?.recommended_assistance ?? a.ai_conclusions?.recommended_assistance ?? a.recommended_help_types ?? [];
     const urgencyReason = rec?.urgency_reason ?? a.ai_conclusions?.urgency_reason ?? a.urgency_reason ?? null;
     const insightText = status === 'completed' ? (a.ai_insight?.text?.trim() || null) : null;
+    // An admin decision is the working priority with source 'admin'. Reviewers only (others get 403 → still pending).
+    const pr = status === 'completed'
+      ? await http<{ operational_priority: string | null; source: string | null; updated_at?: string | null }>(`/incidents/${encodeURIComponent(id)}/priority`).catch(() => null)
+      : null;
+    const adminSeverity = pr?.source === 'admin' ? severityFrom(pr.operational_priority) : undefined;
     const reasons = [
       ...(a.ai_insight?.severity_reasons ?? []),
       ...(urgencyReason ? [urgencyReason] : []),
@@ -216,7 +222,9 @@ export const liveIncidents = {
       },
       failureReason: a.failure_reason ?? null,
       createdAt: a.assessed_at ?? a.created_at,
-      review: { state: 'pending' },
+      review: adminSeverity
+        ? { state: adminSeverity === suggested ? 'confirmed' : 'adjusted', by: 'an admin', at: pr?.updated_at ?? undefined, finalSeverity: adminSeverity }
+        : { state: 'pending' },
     };
   },
   async questions(id: string): Promise<ApiQuestionsResponse> {
@@ -242,19 +250,23 @@ export const liveIncidents = {
     const media_ids = await liveIncidents.uploadPhotos(d.photos);
     const [date, time] = (d.occurredAt ?? '').split('T');
     const loc = d.location;
+    const pinned = Boolean(loc && !d.locationUnknown && loc.precision !== 'unavailable');
     const extra = d.extraInfo?.trim() ?? '';
     const body = {
       ...categoryTo(d.category),
+      // The backend has 3 broad categories; the title keeps the specific one (danger, trapped…) for rescuers.
+      title: `${INCIDENT_CATEGORY[d.category].label}${loc?.locality ? `, ${loc.locality}` : ''}`,
       description: d.description,
       animal_type: animalTo(d.animalType),
       animal_count: d.animalCount,
       medical_attention_required: triTo(d.needsMedical),
       location_text: loc?.landmark || null,
       area_locality: loc?.locality || null,
-      latitude: loc && !d.locationUnknown ? loc.lat : null,
-      longitude: loc && !d.locationUnknown ? loc.lng : null,
-      location_precision: !loc || d.locationUnknown ? 'Unknown' : loc.approximate ? 'Approximate' : 'Exact',
-      location_is_sensitive: false,
+      // A landmark typed without a pin has placeholder coordinates: never send those as a position.
+      latitude: pinned ? loc!.lat : null,
+      longitude: pinned ? loc!.lng : null,
+      location_precision: !pinned ? (loc?.locality && loc.locality !== 'Bangalore' ? 'Approximate' : 'Unknown') : loc!.approximate ? 'Approximate' : 'Exact',
+      location_is_sensitive: true,
       incident_date: date || null,
       incident_time: time || null,
       reporter_type: 'Community member',
@@ -293,7 +305,7 @@ export const liveIncidents = {
       method: 'PATCH',
       body: { rescue_status: 'Verified', note: 'Released to verified rescuers' },
     });
-    return http<{ notified: number; reason?: string; message?: string; radius_km?: number }>(`/incidents/${encodeURIComponent(id)}/notify-rescuers`, { method: 'POST', body: { help_types: [], radius_km: null, message: null } });
+    return http<{ notified: number; reason?: string; message?: string; radius_km?: number }>(`/incidents/${encodeURIComponent(id)}/notify-rescuers`, { method: 'POST', body: { help_types: [] } });
   },
   /** Admin: offer this case to one rescuer (they still accept it themselves). */
   async offer(id: string, rescuerId: string) {
@@ -345,6 +357,8 @@ export const liveLostFound = {
     const body = {
       category: 'abandonment_lost_found',
       incident_subtype: l.kind === 'abandoned' ? 'abandonment' : l.kind,
+      breed_or_appearance: l.colour || null,
+      incident_date: l.date ? l.date.slice(0, 10) : null,
       description: [l.description, l.colour && `Colour: ${l.colour}`, l.marks && `Marks: ${l.marks}`, l.name && `Name: ${l.name}`].filter(Boolean).join('\n'),
       animal_type: animalTo(l.animalType),
       area_locality: l.location.locality,

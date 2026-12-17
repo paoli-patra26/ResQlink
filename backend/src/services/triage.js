@@ -51,6 +51,8 @@ export function decideFromReview(current, reviewSeverity) {
 export function decideFromAi(current, aiSeverity) {
   if (current == null) return { apply: true, to: aiSeverity, needsUrgentReview: aiSeverity === 'unclear' };
   if (aiSeverity === 'unclear') return { apply: false, needsUrgentReview: current === 'unclear' ? true : undefined };
+  // Same rule as rescuers: 'low' on an unclear case is a human decision, never an automatic downgrade.
+  if (current === 'unclear' && aiSeverity === 'low') return { apply: false, needsUrgentReview: true };
   if (current === 'unclear' || RANK[aiSeverity] > RANK[current]) return { apply: true, to: aiSeverity, needsUrgentReview: false };
   return { apply: false };
 }
