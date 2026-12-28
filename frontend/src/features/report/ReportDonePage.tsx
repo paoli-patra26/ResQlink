@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useIncident } from '@/services/queries';
 import { useAuth } from '@/services/auth';
 import { FollowUpQuestionsCard } from '@/features/cases/FollowUpQuestionsCard';
+import { WhileYouWaitCard } from '@/features/cases/WhileYouWaitCard';
 import { PawPrint } from '@/design/paws';
 import { ButtonLink, Button } from '@/components/ui/Button';
 import { SeverityBadge, StatusBadge } from '@/components/ui/Badge';
@@ -122,6 +123,11 @@ export default function ReportDonePage() {
         </Button>
       </div>
 
+      {inc && (
+        <div className="mt-6">
+          <WhileYouWaitCard incident={inc} />
+        </div>
+      )}
       {inc && user && (
         <div className="mt-6">
           <FollowUpQuestionsCard caseId={caseId} canAnswer={user.id === inc.reporterId} />

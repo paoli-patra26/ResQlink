@@ -318,6 +318,12 @@ export const liveIncidents = {
       { method: 'POST' },
     );
   },
+  /** Verified rescuer: turn down an open offer. The case stays open for others. */
+  async decline(id: string) {
+    const { data } = await http<{ data: { id: string }[] }>(`/rescue-assignments?incident_id=${encodeURIComponent(id)}&status=Offered`);
+    if (!data.length) throw new ApiError('This offer is no longer open.', 409, 'CONFLICT');
+    for (const a of data) await http(`/rescue-assignments/${a.id}/decline`, { method: 'POST', body: {} });
+  },
   async nearby(id: string): Promise<{ rescuers: VolunteerMatch[]; facilities: (Facility & { distanceKm: number })[]; reason?: string }> {
     const r = await http<{ reason?: string; rescuers: { results?: (ApiRescuer & { rescuer_id: string; distance_km: number; active_assignments: number })[] } | []; facilities: { results?: (ApiFacility & { facility_id: string; distance_km: number })[] } | [] }>(
       `/incidents/${encodeURIComponent(id)}/nearby`,

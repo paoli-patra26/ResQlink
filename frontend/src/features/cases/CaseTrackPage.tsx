@@ -16,6 +16,7 @@ import { Photo } from '@/components/ui/Photo';
 import { ErrorState, Skeleton } from '@/components/ui/States';
 import { CaseTimeline, StatusStepper } from './CaseParts';
 import { FollowUpQuestionsCard } from './FollowUpQuestionsCard';
+import { WhileYouWaitCard } from './WhileYouWaitCard';
 
 const MiniMap = lazy(() => import('./MiniMap'));
 
@@ -108,6 +109,7 @@ export default function CaseTrackPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
         <section aria-labelledby="tl-h" className="space-y-6">
+          {isOwner && active && i.status !== 'at_vet' && <WhileYouWaitCard incident={i} />}
           <FollowUpQuestionsCard caseId={caseId} canAnswer={privileged} />
           <Card className="p-5 md:p-6">
             <h2 id="tl-h" className="text-2xl font-semibold">

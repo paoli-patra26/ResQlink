@@ -10,6 +10,7 @@ import { dateTime, distance, timeAgo } from '@/lib/format';
 import type { Incident, IncidentStatus, Severity } from '@/types/domain';
 import {
   useAcceptCase,
+  useDeclineCase,
   useAssignCase,
   useReleaseCase,
   useAssessment,
@@ -809,8 +810,9 @@ function AssignmentCard({ i, onOpenAssignment }: { i: Incident; onOpenAssignment
   const { admin, mine, canAccept, offered } = useCasePermissions(i);
   const release = useReleaseCase(i.caseId);
   const accept = useAcceptCase(i.caseId);
+  const decline = useDeclineCase(i.caseId);
   const stage = caseStage(i);
-  const err = (release.error ?? accept.error) as Error | null;
+  const err = (release.error ?? accept.error ?? decline.error) as Error | null;
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between gap-2">
@@ -830,8 +832,13 @@ function AssignmentCard({ i, onOpenAssignment }: { i: Incident; onOpenAssignment
       )}
       <div className="mt-3 grid gap-2">
         {canAccept && (
-          <Button loading={accept.isPending} icon={<Hand className="size-4" aria-hidden />} onClick={() => accept.mutate()}>
+          <Button loading={accept.isPending} disabled={decline.isPending} icon={<Hand className="size-4" aria-hidden />} onClick={() => accept.mutate()}>
             {offered ? 'Accept the offered case' : 'Accept this case'}
+          </Button>
+        )}
+        {canAccept && offered && (
+          <Button variant="ghost" loading={decline.isPending} disabled={accept.isPending} onClick={() => decline.mutate()}>
+            Decline
           </Button>
         )}
         {admin && stage === 'awaiting_release' && (
@@ -853,6 +860,11 @@ function AssignmentCard({ i, onOpenAssignment }: { i: Incident; onOpenAssignment
       {release.isSuccess && (
         <p role="status" className="mt-2 text-sm font-semibold text-ok-ink">
           {release.data.data.message ?? (release.data.data.notified > 0 ? `Released. ${release.data.data.notified} nearby rescuer(s) notified.` : 'Released. No eligible rescuer was found nearby yet; the case is open for any verified rescuer.')}
+        </p>
+      )}
+      {decline.isSuccess && !offered && !i.assignedRescuer && (
+        <p role="status" className="mt-2 text-sm font-semibold text-ok-ink">
+          Offer declined. The case can still go to another rescuer.
         </p>
       )}
       {accept.isSuccess && (

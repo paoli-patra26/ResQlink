@@ -98,6 +98,10 @@ export function useAcceptCase(caseId: string) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: () => assignmentService.accept(caseId), onSettled: () => qc.invalidateQueries() });
 }
+export function useDeclineCase(caseId: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => assignmentService.decline(caseId), onSettled: () => qc.invalidateQueries() });
+}
 export const useVerifyTracking = () => useMutation({ mutationFn: ({ caseId, code }: { caseId: string; code: string }) => incidentsService.verifyTracking(caseId, code) });
 
 /* Rescuer applications */

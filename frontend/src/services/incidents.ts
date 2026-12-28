@@ -278,6 +278,24 @@ export const assignmentService = {
         return inc;
       },
     ),
+  /** Verified rescuer: turn down a case offered to them. It stays available to other rescuers. */
+  decline: (caseId: string) =>
+    byIdLive(caseId,
+      'incidents',
+      () => liveIncidents.decline(caseId),
+      async () => {
+        await delay(300);
+        const a = demoActor();
+        if (!a || !isVerifiedRescuer(a)) throw new PermissionError('Only verified rescuers can decline offers.');
+        const db = demoDb();
+        const inc = db.incidents.find((i) => i.caseId === caseId)!;
+        const rescuerId = a.rescuerId ?? a.id;
+        if (!inc.assignment?.offeredTo?.includes(rescuerId)) throw new Error('This offer is no longer open.');
+        inc.assignment = { ...inc.assignment, offeredTo: inc.assignment.offeredTo.filter((r) => r !== rescuerId) };
+        (db.invites[caseId] ??= {})[rescuerId] = { state: 'declined', at: now() };
+        saveDemo();
+      },
+    ),
 };
 
 async function fileToDataUrl(f: File): Promise<string | null> {
