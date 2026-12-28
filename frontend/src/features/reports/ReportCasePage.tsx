@@ -21,6 +21,7 @@ import {
   useNearbyVets,
   useRequestVet,
   useReviewAssessment,
+  useRunAssessment,
   useSimulateVolunteerResponse,
   useTimeline,
   useUpdateStatus,
@@ -280,6 +281,7 @@ function StatusControl({ i }: { i: Incident }) {
 function AssessmentTab({ caseId }: { caseId: string }) {
   const q = useAssessment(caseId);
   const review = useReviewAssessment(caseId);
+  const run = useRunAssessment(caseId);
   const { can } = useAuth();
   const admin = can('admin');
   const [adjusting, setAdjusting] = useState(false);
@@ -290,7 +292,25 @@ function AssessmentTab({ caseId }: { caseId: string }) {
 
   if (q.isLoading) return <Skeleton className="h-64 w-full" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
-  if (!a) return <EmptyState title="No assessment yet" body="The AI assessment for this case hasn’t arrived. It will appear here once the backend has analysed the report." />;
+  const runAgain = admin && (
+    <div>
+      <Button size="sm" loading={run.isPending} icon={<Bot className="size-4" aria-hidden />} onClick={() => run.mutate()}>
+        {a ? 'Run AI again' : 'Run AI'}
+      </Button>
+      {run.error && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-danger-ink">
+          {(run.error as Error).message}
+        </p>
+      )}
+    </div>
+  );
+  if (!a)
+    return (
+      <div className="space-y-3">
+        <EmptyState title="No assessment yet" body="The AI assessment for this case hasn’t arrived. It will appear here once the backend has analysed the report." />
+        {runAgain}
+      </div>
+    );
 
   if (a.status === 'pending' || a.status === 'processing') {
     return (
@@ -330,6 +350,7 @@ function AssessmentTab({ caseId }: { caseId: string }) {
         <Button variant="secondary" size="sm" onClick={() => q.refetch()}>
           Check again
         </Button>
+        {runAgain}
       </Card>
     );
   }

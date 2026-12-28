@@ -243,6 +243,8 @@ export async function queueAssessment(incidentId, requester = null, { hash = nul
 /** Back-compat entry point: queue and return immediately. */
 export const runIncidentAgent = (incidentId, requester) => queueAssessment(incidentId, requester);
 
+const TRANSIENT_CODES = new Set(['all_models_cooling_down', 'rate_limited', 'unavailable', 'timeout', 'network']);
+
 export async function processAssessment(assessmentId) {
   const row = await deps.store.claim(assessmentId);
   if (!row) return { status: 'not_claimed' };
@@ -279,13 +281,13 @@ export async function processAssessment(assessmentId) {
     usage: usageFromAttempts(result.attempts ?? [], { startedAt: row.started_at, completedAt: new Date(deps.now()).toISOString() }),
   }));
 
-  // Every free model is cooling down after 429s: no request was sent. Put the row back in the queue for when the
-  // earliest cooldown ends (bounded by AI_MAX_DEFERRALS), instead of failing at once or hammering the provider.
-  if (!result.ok && result.code === 'all_models_cooling_down') {
+  // Every free model is busy, slow or cooling down. Put the row back in the queue for when the earliest cooldown ends
+  // (or a minute from now), bounded by AI_MAX_DEFERRALS, instead of failing at once or hammering the provider.
+  if (!result.ok && provider === 'openrouter' && TRANSIENT_CODES.has(result.code)) {
     const n = (deferrals.get(assessmentId) ?? 0) + 1;
     if (n <= config.visionMaxDeferrals) {
       deferrals.set(assessmentId, n);
-      const wait = Math.max(1000, (Date.parse(result.retry_at) || deps.now()) - deps.now());
+      const wait = Math.max(1000, (Date.parse(result.retry_at) || deps.now() + 60_000) - deps.now());
       await deps.store.update(assessmentId, {
         status: 'pending', error: `Deferred ${n}/${config.visionMaxDeferrals}: ${result.reason}`,
         attempts: [...(row.attempts ?? []), ...result.attempts],

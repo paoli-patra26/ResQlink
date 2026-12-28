@@ -144,15 +144,14 @@ test('effective chain from env: empty second fallback = none; a repeated model i
   assert.deepEqual(load({ OPENROUTER_VISION_MODEL: IDS[0], OPENROUTER_FALLBACK_MODEL: BASELINE, OPENROUTER_SECONDARY_FALLBACK_MODEL: BASELINE }), [IDS[0], BASELINE]);
 });
 
-test('production chain: Nemotron 3.5 Super VL → Nemotron 3 Nano Omni, no Gemma (approved 2026-12-02); no production file imports the benchmark', () => {
+test('production chain: Nemotron 3.5 Super VL → Nemotron 3 Nano Omni → Gemma 4 26B as last resort; no production file imports the benchmark', () => {
   const src = readFileSync(new URL('../src/config.js', import.meta.url), 'utf8');
-  const chain = [...src.matchAll(/OPENROUTER_(?:VISION|FALLBACK|SECONDARY_FALLBACK)_MODEL \|\| '([^']*)'/g)].map((m) => m[1]);
-  assert.deepEqual(chain, [IDS[0], BASELINE, ''], 'primary Nemotron 3.5 → fallback Nano Omni; second fallback empty by default');
+  const chain = [...src.matchAll(/OPENROUTER_(?:VISION|FALLBACK|SECONDARY_FALLBACK)_MODEL (?:\|\||\?\?) '([^']*)'/g)].map((m) => m[1]);
+  assert.deepEqual(chain, [IDS[0], BASELINE, 'google/gemma-4-26b-a4b-it:free']);
   const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   assert.match(example, /^OPENROUTER_VISION_MODEL=nvidia\/nemotron-3\.5-super-vl:free$/m);
   assert.match(example, /^OPENROUTER_FALLBACK_MODEL=nvidia\/nemotron-3-nano-omni-30b-a3b-reasoning:free$/m);
-  assert.match(example, /^OPENROUTER_SECONDARY_FALLBACK_MODEL=$/m);
-  assert.doesNotMatch(example, /^OPENROUTER_(?:VISION|FALLBACK|SECONDARY_FALLBACK)_MODEL=google\//m, 'no Gemma in the active chain');
+  assert.match(example, /^OPENROUTER_SECONDARY_FALLBACK_MODEL=google\/gemma-4-26b-a4b-it:free$/m);
   const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
   const srcDir = new URL('../src', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
   for (const f of walk(srcDir).filter((f) => f.endsWith('.js'))) assert.doesNotMatch(readFileSync(f, 'utf8'), /scripts\/eval|vision-eval/, f);

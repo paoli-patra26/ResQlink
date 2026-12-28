@@ -134,7 +134,11 @@ export function useUpdateStatus(caseId: string) {
   });
 }
 
-export const useAssessment = (caseId?: string) => useQuery({ queryKey: ['assessment', caseId], queryFn: () => assessmentService.get(caseId!), enabled: Boolean(caseId) });
+export const useAssessment = (caseId?: string) => useQuery({ queryKey: ['assessment', caseId], queryFn: () => assessmentService.get(caseId!), enabled: Boolean(caseId), refetchInterval: (q) => (['pending', 'processing'].includes(q.state.data?.data?.status ?? '') ? 10_000 : false) });
+export function useRunAssessment(caseId: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => assessmentService.run(caseId), onSettled: () => qc.invalidateQueries() });
+}
 export const useIncidentQuestions = (caseId?: string, enabled = true) =>
   useQuery({
     queryKey: ['questions', caseId],

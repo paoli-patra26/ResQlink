@@ -10,7 +10,7 @@ import { cooldownFor, markRateLimited } from './cooldown.js';
  * Fallback policy:
  *  - Models are tried in order; the next one is used ONLY when the current one is unavailable
  *    (404 / no endpoints / 5xx), rate-limited (429) or timed out / unreachable.
- *  - 5xx / timeout / network: one retry on the same model (with backoff) before moving on. 429: no same-model retry.
+ *  - 5xx / network: one retry on the same model (with backoff) before moving on. 429 / timeout: straight to the next model.
  *  - Auth (401/403), payment (402), invalid request (400/422) and payload too large (413) STOP the chain:
  *    other models would fail the same way and it would waste the free quota.
  *  - Invalid JSON / schema failure: ONE repair request to the same model, then fail (no fallback).
@@ -75,8 +75,8 @@ export async function assessWithFreeVisionModels(inc, images, { fetchImpl, model
         if (['auth', 'payment', 'invalid_request', 'too_large', 'unknown'].includes(err.kind)) {
           return { ok: false, code: err.kind, reason: `Request rejected (${err.kind}${err.status ? ` ${err.status}` : ''}); no fallback for this error`, attempts };
         }
-        const retrySame = attempt === 0 && ['unavailable', 'timeout', 'network'].includes(err.kind) && err.status !== 404 && !/no endpoints/i.test(err.message);
-        if (!retrySame) break; // 429 / model gone → next model
+        const retrySame = attempt === 0 && ['unavailable', 'network'].includes(err.kind) && err.status !== 404 && !/no endpoints/i.test(err.message);
+        if (!retrySame) break; // 429 / timeout / model gone → next model
         await new Promise((r) => setTimeout(r, backoffMs));
       }
     }

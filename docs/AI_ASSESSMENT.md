@@ -16,7 +16,9 @@ Opening an incident never triggers the AI. Only an admin can request a re-run, a
 |---|---|---|---|---|
 | Primary | `OPENROUTER_VISION_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | ✅ | ✅ strict JSON Schema (`OPENROUTER_STRUCTURED_OUTPUT_MODELS`) |
 | Fallback | `OPENROUTER_FALLBACK_MODEL` | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | ✅ | ❌ prompt-only JSON |
-| (optional) | `OPENROUTER_SECONDARY_FALLBACK_MODEL` | empty = none | | |
+| Last resort | `OPENROUTER_SECONDARY_FALLBACK_MODEL` | `google/gemma-4-26b-a4b-it:free` (empty = none) | ✅ | JSON mode |
+
+**Chain change, 2026-12-28:** a live report failed after about 3 minutes with both Nemotron models. Gemma 4 26B is back as the last resort, a timeout moves straight to the next model, and when every model is busy or slow the assessment is retried automatically (up to `AI_MAX_DEFERRALS` times). Admins can also press **Run AI again** on a case.
 
 **Chain change, 2026-12-02 (approved):**
 - **Removed:** Gemma 4 31B, which returned 429 on every benchmark request.
@@ -41,7 +43,8 @@ Catalogue check (2026-12-01 for the fallbacks; 2026-12-02 for Nemotron 3.5):
 
 ### Fallback rules
 - The models are tried in order. The next one is used only when the current one is **unavailable** (404, "no endpoints" or 5xx), **rate-limited** (429), or **timed out or unreachable**.
-- 5xx, timeout or network error: one retry on the same model (1.5 s backoff), then the next model. 429: no retry on the same model.
+- 5xx or network error: one retry on the same model (1.5 s backoff), then the next model. 429 or timeout: straight to the next model.
+- If every model fails for a temporary reason, the assessment goes back in the queue and is tried again (at most `AI_MAX_DEFERRALS` times), then `failed`.
 - **No fallback** for 400/422 (invalid request), 401/403 (auth), 402 (payment) or 413 (too large). Those would fail on every model and waste the free quota.
 - Invalid JSON or schema: **one** repair request to the same model, then `failed`. Bad output never triggers a fallback.
 - At most `AI_MAX_CALLS_PER_ASSESSMENT` (5) requests per assessment. Jobs run one at a time, at least `AI_MIN_INTERVAL_MS` (4 s) apart.

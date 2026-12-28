@@ -57,11 +57,11 @@ export const config = {
   openrouterApiKey: process.env.OPENROUTER_API_KEY ?? '',
   // Multimodal assessment: FREE models only, tried in this order (primary → fallback → optional second fallback).
   // 2026-12-02 (approved): Nemotron 3.5 Super VL → Nemotron 3 Nano Omni. Gemma 4 26B/31B were removed from the chain
-  // (429 on every benchmark request); their support code stays. The second fallback is empty (none) by default.
+  // (429 on every benchmark request). 2026-12-28: Gemma 4 26B is back as the LAST resort, after both Nemotrons failed live.
   visionModels: [...new Set([
     process.env.OPENROUTER_VISION_MODEL || 'nvidia/nemotron-3.5-super-vl:free',
     process.env.OPENROUTER_FALLBACK_MODEL || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
-    process.env.OPENROUTER_SECONDARY_FALLBACK_MODEL || '',
+    process.env.OPENROUTER_SECONDARY_FALLBACK_MODEL ?? 'google/gemma-4-26b-a4b-it:free',
   ].map((m) => m.trim()).filter(Boolean))],
   // Models known to accept response_format (from the OpenRouter catalogue); others get prompt-only JSON.
   visionJsonModeModels: list(process.env.OPENROUTER_JSON_MODE_MODELS, 'google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free'),

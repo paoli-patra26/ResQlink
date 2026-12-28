@@ -433,3 +433,16 @@ test('ALL MODELS COOLING DOWN: assessment is deferred (back to pending, re-queue
   assert.equal(store.rows.get(q.assessment_id).status, 'failed');
   assert.equal(scheduled.length, 0, 'no endless retries');
 });
+
+test('ALL MODELS BUSY OR SLOW (seen live 2026-12-28): retried a minute later instead of failing for good', async () => {
+  const store = fakeStore(); // shared, so every assessment has its own id
+  for (const code of ['timeout', 'rate_limited', 'unavailable', 'network']) {
+    const scheduled = [];
+    setupRecovery({ store, assessResult: { ok: false, code, reason: code, attempts: [{ model: NEMO, ok: false, kind: code }] } });
+    wf.setAgentDepsForTests({ schedule: (fn, ms) => scheduled.push({ fn, ms }) });
+    const q = await wf.queueAssessment(`inc-${code}`);
+    await wf.drainAgentQueue();
+    assert.equal(store.rows.get(q.assessment_id).status, 'pending', code);
+    assert.equal(scheduled[0].ms, 60_000);
+  }
+});

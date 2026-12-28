@@ -321,6 +321,14 @@ export const assessmentService = {
         return demoDb().assessments[caseId] ?? null;
       },
     ),
+  run: (caseId: string) =>
+    byIdLive(caseId,
+      'assessment',
+      () => liveIncidents.runAssessment(caseId),
+      async (): Promise<{ status: string }> => {
+        throw new Error('Demo mode: there is no live AI to run.');
+      },
+    ),
   review: (caseId: string, decision: { action: 'confirm' | 'adjust'; severity?: Severity; note?: string }) =>
     byIdLive(caseId,
       'assessment',

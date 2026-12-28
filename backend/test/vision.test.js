@@ -119,10 +119,10 @@ test('12: rate limit (429) → no same-model retry, next model directly', async 
   assert.deepEqual([r.ok, r.model, f.calls.length], [true, FB1, 2]);
 });
 
-test('13: timeout → one same-model retry, then fallback', async () => {
-  const f = fakeFetch(timeoutErr(), timeoutErr(), ok(OUT(), FB1));
+test('13: timeout → next model directly (a second 90 s wait on a slow model is wasted)', async () => {
+  const f = fakeFetch(timeoutErr(), ok(OUT(), FB1));
   const r = await run(INC(), IMG(), f);
-  assert.deepEqual([r.ok, r.model, f.calls.length], [true, FB1, 3]);
+  assert.deepEqual([r.ok, r.model, f.calls.length], [true, FB1, 2]);
   assert.equal(r.attempts[0].kind, 'timeout');
 });
 
@@ -393,8 +393,8 @@ test('17/20: success → completed row for the SAME incident id, summary saved, 
   assert.ok(!notify.help_types.includes('veterinary_clinic'));
 });
 
-test('11/19/20: all models fail → assessment failed, incident untouched, NO MCP coordination', async () => {
-  const { store, mcp } = setup({ assess: async () => ({ ok: false, code: 'unavailable', reason: 'all free models unavailable', attempts: [] }) });
+test('11/19/20: permanent model failure → assessment failed, incident untouched, NO MCP coordination', async () => {
+  const { store, mcp } = setup({ assess: async () => ({ ok: false, code: 'auth', reason: 'request rejected', attempts: [] }) });
   const q = await wf.queueAssessment(INC().id);
   await wf.drainAgentQueue();
   const row = store.rows.get(q.assessment_id);

@@ -146,6 +146,8 @@ export const liveIncidents = {
   async timeline(id: string): Promise<TimelineEvent[]> {
     return timelineFrom((await liveIncidents.detail(id)).raw);
   },
+  /** Admin: queue a new AI assessment (after a failure, or when the report was never assessed). */
+  runAssessment: (id: string) => http<{ status: string }>(`/incidents/${encodeURIComponent(id)}/assessment`, { method: 'POST' }),
   async assessment(id: string): Promise<Assessment | null> {
     const { raw } = await liveIncidents.detail(id);
     const a = raw.ai_assessment;

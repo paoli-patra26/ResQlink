@@ -331,7 +331,7 @@ test('the AI workflow calls the priority/alert hook after completed, failed and 
     afterAssessment: async (id, outcome) => { calls.push(outcome.status + (outcome.severity ? `:${outcome.severity}` : '')); },
   });
   await wf.queueAssessment('i1'); await wf.drainAgentQueue();
-  result = { ok: false, code: 'unavailable', reason: 'down', attempts: [] };
+  result = { ok: false, code: 'auth', reason: 'rejected', attempts: [] };
   await wf.queueAssessment('i2'); await wf.drainAgentQueue();
   Object.assign(config, savedProvider);
   assert.deepEqual(calls, ['completed:medium', 'failed']);
