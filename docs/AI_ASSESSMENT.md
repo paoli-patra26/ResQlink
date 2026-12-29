@@ -136,10 +136,17 @@ Every applied rule is listed in `safety_adjustments`. The jar case is now enforc
 
 The incident's `rescue_status`, `verification_status`, category, subtype and description are **never** changed by the AI.
 
+## Claude, limited to 10 reports
+- **Turn it on:** set `ANTHROPIC_API_KEY` and `AI_PROVIDER=anthropic`. With `auto`, OpenRouter is used first whenever its key is set.
+- **Limit:** `ANTHROPIC_MAX_REPORTS` (default 10) is the total number of reports that ever use Claude. It is counted from `ai_assessments` in the database, so a restart or redeploy doesn't reset it. Raise the number to allow more.
+- **What counts:** each run takes a slot before the first paid call. An admin re-run, a timeout and an interrupted run each use a slot. A run where the API rejected every request (for example a wrong key) doesn't.
+- **After the limit:** reports use the free OpenRouter models, or are recorded as `skipped` if `OPENROUTER_API_KEY` isn't set. If the count can't be read, Claude isn't used.
+- **Not covered by Claude:** the fraud check stays rule-based. A Claude error doesn't switch to another provider; an admin can press **Run AI again**.
+
 ## Coordination (existing MCP agent)
 - **What the agent receives:** `assessmentForAgent()`, which contains validated fields only.
 - **Which model coordinates:**
-  - The **Anthropic** agent runs if `ANTHROPIC_API_KEY` is set. That's the existing agent, unchanged except that it now receives the validated assessment.
+  - The **Anthropic** agent runs only for reports that Claude also assessed (see "Claude, limited to 10 reports"), so its calls are covered by the same limit.
   - An **OpenRouter** model coordinates only if `OPENROUTER_MODEL` is set explicitly. **It may be paid, so it's off by default.**
   - Otherwise, **deterministic** coordination calls the same MCP tools: find rescuers (skills matched from `recommended_assistance`), find vets (when medical attention is yes/unsure), and find volunteers (transport/feeding/fostering). It then notifies **only** if severity is at least medium, unclear or uncertain, or medical attention isn't "no", and eligible rescuers exist. The notification message reads "Priority: HIGH / urgent… (AI-generated, not a diagnosis)".
 - **Unchanged:**

@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { config, resolveAiProvider, resolveCoordinationProvider } from '../config.js';
+import { claudeKeyProblem, config, resolveAiProvider, resolveCoordinationProvider } from '../config.js';
 import { audit } from '../lib/audit.js';
 import { AGENT_ACTOR, isAdmin } from '../lib/actor.js';
 import { conflict, forbidden } from '../lib/errors.js';
@@ -46,7 +46,8 @@ const NOT_RUN = 'Coordination not run: there is no validated AI assessment. A co
 let anthropicClient;
 function anthropic() {
   if (!config.anthropicApiKey) return null;
-  anthropicClient ??= new Anthropic({ apiKey: config.anthropicApiKey, timeout: config.aiTimeoutMs, maxRetries: 2 });
+  // At least 3 minutes: a photo assessment can take over a minute, and a timed-out call is billed and then retried.
+  anthropicClient ??= new Anthropic({ apiKey: config.anthropicApiKey, timeout: Math.max(config.aiTimeoutMs, 180_000), maxRetries: 2 });
   return anthropicClient;
 }
 const anthropicBase = () => ({
@@ -55,6 +56,22 @@ const anthropicBase = () => ({
   fallbacks: 'default',
   output_config: { effort: 'medium' },
 });
+
+/** Operator-facing reason for a failed Claude request. Never includes the key or the provider's message body. */
+export function claudeErrorReason(e) {
+  if (!(e instanceof Anthropic.APIError)) return 'AI provider unavailable';
+  if (e.status === 401) return `Claude rejected the API key (401). ${claudeKeyProblem(config.anthropicApiKey) ?? 'It is mistyped, incomplete, disabled or deleted: create a new key at platform.claude.com'}. Update ANTHROPIC_API_KEY on the server.`;
+  if (/credit balance/i.test(e.message ?? '')) return 'The Claude account has no API credit left. Add credit under Billing at platform.claude.com.';
+  return `AI provider error (${e.status ?? 'network'})`;
+}
+
+/** Startup check: one free request (reads the model's details), so a bad key shows in the log before a report needs it. */
+export async function checkClaudeKey() {
+  try {
+    await anthropic().models.retrieve(config.anthropicModel);
+    return { ok: true, message: `Claude accepted the API key (${config.anthropicModel})` };
+  } catch (e) { return { ok: false, message: claudeErrorReason(e) }; }
+}
 
 async function assessWithAnthropic(inc, images) {
   const ai = anthropic();
@@ -76,7 +93,7 @@ async function assessWithAnthropic(inc, images) {
     if (!check.success) return { ok: false, code: 'invalid_output', reason: 'Model output failed validation', attempts };
     return { ok: true, output: check.data, model: config.anthropicModel, responseModel: res.model, attempts };
   } catch (e) {
-    return { ok: false, code: 'unavailable', reason: e instanceof Anthropic.APIError ? `AI provider error (${e.status ?? 'network'})` : 'AI provider unavailable', attempts: [{ model: config.anthropicModel, ok: false, status: e.status ?? null }] };
+    return { ok: false, code: 'unavailable', reason: claudeErrorReason(e), attempts: [{ model: config.anthropicModel, ok: false, status: e.status ?? null }] };
   }
 }
 
@@ -175,8 +192,10 @@ export async function coordinateFromAssessment(inc, a, mcp, log) {
   return { summary: lines.join(' '), complete: true };
 }
 
-async function coordinateValidated(inc, final, mcp, log) {
-  const provider = resolveCoordinationProvider();
+async function coordinateValidated(inc, final, mcp, log, { assessedBy = null } = {}) {
+  let provider = resolveCoordinationProvider();
+  // Claude coordinates only the reports it also assessed, so ANTHROPIC_MAX_REPORTS covers every Claude call.
+  if (provider === 'anthropic' && assessedBy !== 'anthropic') provider = null;
   if (!provider) return { ...(await coordinateFromAssessment(inc, final, mcp, log)), mode: 'deterministic' };
   try {
     const view = assessmentForAgent(final);
@@ -245,6 +264,23 @@ export const runIncidentAgent = (incidentId, requester) => queueAssessment(incid
 
 const TRANSIENT_CODES = new Set(['all_models_cooling_down', 'rate_limited', 'unavailable', 'timeout', 'network']);
 
+/** Takes one of the ANTHROPIC_MAX_REPORTS slots BEFORE any paid call. False = limit reached or not checkable: do not use Claude. */
+async function reserveClaudeRun(assessmentId) {
+  try {
+    const used = await deps.store.countClaudeRuns();
+    if (used >= config.anthropicMaxReports) {
+      deps.log(`[agent] Claude limit reached (${used}/${config.anthropicMaxReports} reports)`);
+      return false;
+    }
+    await deps.store.update(assessmentId, { provider: 'anthropic', model: config.anthropicModel });
+    deps.log(`[agent] Claude report ${used + 1}/${config.anthropicMaxReports}`);
+    return true;
+  } catch (e) {
+    console.error('[agent] could not check the Claude limit, not using Claude:', e.message);
+    return false;
+  }
+}
+
 export async function processAssessment(assessmentId) {
   const row = await deps.store.claim(assessmentId);
   if (!row) return { status: 'not_claimed' };
@@ -255,11 +291,16 @@ export async function processAssessment(assessmentId) {
     await done({ status: 'failed', error: 'Incident not found', coordination_status: 'skipped', coordination_summary: NOT_RUN });
     return { status: 'failed' };
   }
-  const provider = resolveAiProvider();
+  let provider = resolveAiProvider();
+  let noProvider = 'No AI provider configured (OPENROUTER_API_KEY / ANTHROPIC_API_KEY, or AI_PROVIDER=ollama with OLLAMA_MODEL)';
+  if (provider === 'anthropic' && !(await reserveClaudeRun(assessmentId))) {
+    provider = config.openrouterApiKey ? 'openrouter' : null;
+    noProvider = `Claude is limited to ${config.anthropicMaxReports} reports (ANTHROPIC_MAX_REPORTS) and no free provider is configured`;
+  }
   const ruleHelp = ruleBasedHelpTypes(inc);
   if (!provider) {
     await done({
-      status: 'skipped', provider: 'rules', error: 'No AI provider configured (OPENROUTER_API_KEY / ANTHROPIC_API_KEY, or AI_PROVIDER=ollama with OLLAMA_MODEL)',
+      status: 'skipped', provider: 'rules', error: noProvider,
       recommended_help_types: ruleHelp, missing_information: inc.missing_information ?? [], requires_human_review: true,
       coordination_status: 'skipped', coordination_summary: NOT_RUN,
     });
@@ -272,7 +313,7 @@ export async function processAssessment(assessmentId) {
   try { ({ images, skipped } = await deps.loadImages(inc)); } catch { skipped = [{ media_id: null, reason: 'media_load_failed' }]; }
   const hash = inputHash(inc, await deps.store.mediaIds(inc.id).catch(() => []));
 
-  // Exactly the configured provider; no cross-provider fallback.
+  // Exactly the configured provider; no cross-provider fallback on errors (only the Claude report limit switches provider).
   const result = provider === 'openrouter' ? await deps.assessVision(inc, images)
     : provider === 'ollama' ? await deps.assessOllama(inc, images)
       : await deps.assessAnthropic(inc, images);
@@ -347,7 +388,7 @@ export async function processAssessment(assessmentId) {
   let conn;
   try {
     conn = await deps.connectMcp();
-    coord = await deps.coordinate(inc, final, conn.mcp, log);
+    coord = await deps.coordinate(inc, final, conn.mcp, log, { assessedBy: provider });
   } catch (e) {
     console.error('[agent] coordination failed:', e.message);
     coord = { summary: 'Coordination failed; a coordinator should notify rescuers manually.', complete: false, failed: true };

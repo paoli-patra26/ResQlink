@@ -91,6 +91,16 @@ export function createStore(client = () => db()) {
       if (error) throw new Error('Could not count interrupted assessments');
       return count ?? 0;
     },
+    /**
+     * Reports that used (or may have used) paid Claude calls. A run counts from the moment it is reserved, so interrupted
+     * runs and timeouts count too; only runs where the API rejected every request (e.g. 401 wrong key) do not.
+     */
+    async countClaudeRuns() {
+      const { data, error } = await client().from('ai_assessments').select('id, attempts').eq('provider', 'anthropic').limit(1000);
+      if (error) throw new Error('Could not count Claude assessments');
+      const rejected = (r) => r.attempts?.length > 0 && r.attempts.every((a) => !a.ok && a.status != null);
+      return (data ?? []).filter((r) => !rejected(r)).length;
+    },
     async pendingRows() {
       const { data, error } = await client().from('ai_assessments').select('id, incident_id').eq('status', 'pending').limit(100);
       if (error) throw new Error('Could not list pending assessments');

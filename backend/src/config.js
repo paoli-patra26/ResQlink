@@ -17,6 +17,24 @@ function bool(v, fallback) {
   if (v === undefined || v === '') return fallback;
   return ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase());
 }
+/** Whole number >= 0; anything else (unset, blank, a typo) gives the fallback, so a spending limit can never vanish. */
+export function wholeNumber(v, fallback) {
+  return /^\d+$/.test(String(v ?? '').trim()) ? Number(v) : fallback;
+}
+/** Undoes common paste mistakes in a key: "ANTHROPIC_API_KEY=" in front, quotes around it, spaces or line breaks in it. */
+export function cleanKey(v) {
+  return String(v ?? '').replace(/\s+/g, '').replace(/^(export)?[A-Z_]+=/, '').replace(/^["'`]+|["'`]+$/g, '');
+}
+
+/** Why a key cannot be a Claude API key, or null if it looks right. Never includes any part of the key. */
+export function claudeKeyProblem(key) {
+  if (!key) return 'ANTHROPIC_API_KEY is empty';
+  if (key.startsWith('sk-or-')) return 'ANTHROPIC_API_KEY holds an OpenRouter key, not a Claude key';
+  if (key.startsWith('sk-ant-oat')) return 'ANTHROPIC_API_KEY holds a Claude login token, not an API key';
+  if (key.startsWith('sk-ant-admin')) return 'ANTHROPIC_API_KEY holds an Admin key, which cannot run models';
+  if (!key.startsWith('sk-ant-')) return 'ANTHROPIC_API_KEY does not look like a Claude API key (they start with sk-ant-)';
+  return null;
+}
 
 export const config = {
   port: Number(process.env.PORT ?? 4000),
@@ -41,8 +59,11 @@ export const config = {
   // Assessment provider: 'auto' (default: OpenRouter FREE vision models if OPENROUTER_API_KEY is set,
   // else Anthropic if ANTHROPIC_API_KEY is set), 'openrouter', 'anthropic' or 'none'.
   aiProviderSetting: (process.env.AI_PROVIDER || 'auto').toLowerCase(),
-  anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
+  anthropicApiKey: cleanKey(process.env.ANTHROPIC_API_KEY),
   anthropicModel: process.env.ANTHROPIC_MODEL || 'claude-opus-5-5',
+  // Paid API: at most this many reports are ever assessed with Claude (counted in the database, so restarts do not
+  // reset it). After that, reports use the free OpenRouter models, or are recorded as skipped without that key.
+  anthropicMaxReports: wholeNumber(process.env.ANTHROPIC_MAX_REPORTS, 10),
   // Local Ollama vision model (AI_PROVIDER=ollama). Never falls back to another provider.
   ollamaBaseUrl: (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/+$/, ''),
   ollamaModel: process.env.OLLAMA_MODEL || '',

@@ -170,7 +170,7 @@ export const SuspiciousContentSchema = z.object({
 });
 
 /**
- * AI-based suspicious content analysis using existing configured provider (OpenRouter/Anthropic).
+ * AI-based suspicious content analysis using the configured free OpenRouter model (never Claude, which is paid and capped).
  * Gracefully degrades to { ai_status: 'skipped' | 'failed' } if unavailable or timed out.
  */
 export async function analyzeSuspiciousContent(incident, recentSnippets = [], fetchImpl = fetch) {
@@ -219,26 +219,8 @@ export async function analyzeSuspiciousContent(incident, recentSnippets = [], fe
       if (!res.ok) throw new Error(`OpenRouter HTTP ${res.status}`);
       const json = await res.json();
       rawText = json?.choices?.[0]?.message?.content ?? '';
-    } else if (activeProvider === 'anthropic' && config.anthropicApiKey) {
-      const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'x-api-key': config.anthropicApiKey,
-          'anthropic-version': '2023-06-01',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: config.anthropicModel,
-          max_tokens: 512,
-          system: systemPrompt,
-          messages: [{ role: 'user', content: `<report>\n${JSON.stringify(promptPayload)}\n</report>` }],
-        }),
-      });
-      if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
-      const json = await res.json();
-      rawText = json?.content?.[0]?.text ?? '';
     } else {
+      // Anthropic: no paid call here, so ANTHROPIC_MAX_REPORTS covers all Claude use. The IP/similarity rules still run.
       return { ai_status: 'skipped', ai_risk_score: null, ai_risk_category: null, ai_reasons: [], similar_report_refs: [] };
     }
 
