@@ -274,7 +274,7 @@ function Footer() {
           </p>
         </div>
         <FooterCol title="Help now" links={[['/report', 'Report an animal'], ['/map', 'Rescue map'], ['/community', 'Community help'], ['/community?tab=lost-found', 'Lost / Abandoned']]} />
-        <FooterCol title="Get involved" links={[['/adopt', 'Adopt or foster'], ['/rescuers', 'Rescuers & volunteers'], ['/facilities', 'Vets & shelters'], ['/support', 'Support a campaign']]} />
+        <FooterCol title="Get involved" links={[['/adopt', 'Adopt or foster'], ['/rescuers', 'Rescuers & volunteers'], ['/facilities', 'Vets & shelters'], ['/support', 'Support a charity']]} />
       </div>
       {credits.length > 0 && (
         <p className="wrap border-t border-bg/15 py-4 text-[11px] leading-relaxed text-bg/55">

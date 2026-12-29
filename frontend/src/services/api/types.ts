@@ -233,6 +233,8 @@ export interface ApiRescuer {
   service_radius_km?: number;
   capacity?: number;
   is_active?: boolean;
+  /** Own record only. */
+  incident_alerts_opt_in?: boolean;
   created_at?: string;
   updated_at?: string;
 }

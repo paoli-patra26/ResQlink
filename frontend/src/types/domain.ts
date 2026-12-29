@@ -231,6 +231,8 @@ export interface Rescuer {
   photo?: Photo;
   bio?: string;
   publicContact?: string;
+  /** New-report alerts. Known only for the signed-in rescuer's own record. */
+  alertsOn?: boolean;
 }
 
 export type VerificationState = 'pending' | 'verified' | 'rejected';

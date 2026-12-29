@@ -221,6 +221,7 @@ export function rescuerFrom(a: ApiRescuer): Rescuer {
     verification: verificationFrom(a.verification_status),
     bio: a.availability_notes ?? undefined,
     publicContact: a.public_contact_note ?? undefined,
+    alertsOn: a.incident_alerts_opt_in,
   };
 }
 

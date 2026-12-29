@@ -1,3 +1,4 @@
+import { env } from '@/config/env';
 import { Activity, HandHeart, HeartHandshake, PawPrint as PawIcon, ShieldCheck, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Counter, Reveal } from '@/components/motion';
@@ -36,8 +37,8 @@ export function Impact() {
           <ErrorState error={error} onRetry={() => void refetch()} className="mt-10" />
         ) : (
           <dl className="mt-10 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3" aria-busy={isLoading || undefined}>
-            {TILES.map((t, i) => (
-              <Reveal key={t.key} delay={i * 0.05} className={cn('flex flex-col justify-between rounded-[var(--radius-card)] border-2 border-ink p-5 md:p-7', t.fill)}>
+            {TILES.filter((t) => t.key !== 'activeCampaigns' || env.dataMode === 'demo').map((t, i) => (
+              <Reveal key={t.key} delay={i * 0.05} className={cn('flex flex-col justify-between last:odd:col-span-2 rounded-[var(--radius-card)] border-2 border-ink p-5 md:p-7', t.fill)}>
                 <dt className="flex items-center gap-2 text-sm font-bold md:text-base">
                   <t.icon className="size-4 shrink-0 md:size-5" aria-hidden />
                   {t.label}

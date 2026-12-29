@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, ArrowUpRight, HandHeart, MapPinned, Radio, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/services/auth';
-import { useRescuers, useUpdateAvailability } from '@/services/queries';
+import { useRescuers, useSetMyAlerts, useUpdateAvailability } from '@/services/queries';
 import { number } from '@/lib/format';
 import { DemoBadge, OriginTag } from '@/components/ui/Badge';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/Card';
-import { ClearChip, Segmented } from '@/components/ui/Controls';
+import { ClearChip, Segmented, Toggle } from '@/components/ui/Controls';
 import { CardSkeletons, EmptyState, ErrorState } from '@/components/ui/States';
 import { MagneticCard, StaggerGrid } from '@/components/motion';
 import { ChipRow, FilterChip, ResultCount, useRefetchAware } from '@/features/community/kit';
@@ -177,9 +177,11 @@ function JoinBand({ label, applicant }: { label: string; applicant: boolean }) {
 
 function MyAvailability({ rescuer }: { rescuer: Rescuer }) {
   const update = useUpdateAvailability(rescuer.id);
+  const alerts = useSetMyAlerts(rescuer.id);
+  const alertsOn = (alerts.isPending ? alerts.variables : rescuer.alertsOn ?? alerts.data?.data) ?? false;
   const current = update.isPending && update.variables ? update.variables : rescuer.availability;
   return (
-    <section aria-labelledby="my-availability-heading" className="mb-8 flex flex-col gap-4 rounded-[var(--radius-card)] border-2 border-ink bg-surface p-5 shadow-[var(--shadow-pop)] md:flex-row md:items-center md:justify-between">
+    <section aria-labelledby="my-availability-heading" className="mb-8 flex flex-col gap-4 rounded-[var(--radius-card)] border-2 border-ink bg-surface p-5 shadow-[var(--shadow-pop)] md:flex-row md:flex-wrap md:items-center md:justify-between">
       <div className="flex items-start gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-apricot">
           <Radio className="size-5" aria-hidden />
@@ -206,6 +208,21 @@ function MyAvailability({ rescuer }: { rescuer: Rescuer }) {
             return { value: a, label: A.label, icon: <A.Icon className="size-4" aria-hidden /> };
           })}
         />
+      </div>
+      <div className="border-t border-line pt-3 md:w-full">
+        <Toggle
+          id="my-alerts"
+          label="Alert me about new reports"
+          description="Get a notification in ResQLink when an animal is reported near you, or anywhere in the city if no rescuer is closer."
+          checked={alertsOn}
+          disabled={alerts.isPending}
+          onCheckedChange={(on) => alerts.mutate(on)}
+        />
+        {alerts.isError && (
+          <p role="alert" className="mt-1 text-sm font-semibold text-danger-ink">
+            We couldn't change your alerts: {alerts.error instanceof Error ? alerts.error.message : 'please try again.'}
+          </p>
+        )}
       </div>
     </section>
   );

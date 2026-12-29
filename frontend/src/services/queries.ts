@@ -204,6 +204,10 @@ export function useUpdateAvailability(rescuerId: string) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (a: Availability) => rescuersService.updateMyAvailability(rescuerId, a), onSuccess: () => qc.invalidateQueries() });
 }
+export function useSetMyAlerts(rescuerId: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (on: boolean) => rescuersService.setMyAlerts(rescuerId, on), onSuccess: () => qc.invalidateQueries() });
+}
 
 /* Community & lost/found */
 export const useCommunityPosts = () => useQuery({ queryKey: ['community'], queryFn: communityService.list });

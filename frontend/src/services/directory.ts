@@ -54,6 +54,13 @@ export const rescuersService = {
       saveDemo();
       return r;
     }),
+  setMyAlerts: (rescuerId: string, on: boolean) =>
+    byId('rescuers', rescuerId, () => liveRescuers.setAlerts(on), async () => {
+      await delay(300);
+      demoDb().rescuers.find((x) => x.id === rescuerId)!.alertsOn = on;
+      saveDemo();
+      return on;
+    }),
 };
 
 /* ---------------- Rescuer applications & verification (ASSUMED endpoints) ---------------- */
@@ -283,9 +290,8 @@ export const statsService = {
   summary: () =>
     // Computed from the same merged lists every page uses, so numbers always agree with the map and lists.
     (async () => {
-      // No backend implements /campaigns yet: its failure must not blank the real statistics. It is shown as
-      // unavailable (null), never as a made-up number.
-      const [inc, res, lf, camp] = await Promise.all([incidentsService.list({ status: 'all' }), rescuersService.list(), lostFoundService.list(), donationsService.campaigns().catch(() => null)]);
+      // Campaigns exist only as demo data, so real statistics never count them.
+      const [inc, res, lf, camp] = await Promise.all([incidentsService.list({ status: 'all' }), rescuersService.list(), lostFoundService.list(), env.dataMode === 'demo' ? donationsService.campaigns() : null]);
       const all = inc.data;
       const stats: ImpactStats = {
         animalsHelped: all.filter((i) => !INCIDENT_STATUS[i.status].active).length,

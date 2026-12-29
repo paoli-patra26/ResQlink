@@ -9,9 +9,16 @@ import { CardSkeletons, EmptyState, ErrorState, ProgressBar } from '@/components
 import { Photo } from '@/components/ui/Photo';
 import { MagneticCard, Reveal, StaggerGrid } from '@/components/motion';
 import type { Campaign } from '@/types/domain';
+import { env } from '@/config/env';
+import { GiveDirectly } from './GiveDirectly';
 import { causeTone, daysLeftLabel, pctRaised } from './meta';
 
+/** Payments are not built: only demo mode shows sample campaigns, the real site links to real charities. */
 export default function SupportPage() {
+  return env.dataMode === 'demo' ? <DemoCampaigns /> : <GiveDirectly />;
+}
+
+function DemoCampaigns() {
   const q = useCampaigns();
   const campaigns = q.data?.data;
   const orgs = useMemo(() => {

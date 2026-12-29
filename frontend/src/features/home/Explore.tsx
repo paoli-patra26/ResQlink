@@ -12,7 +12,7 @@ const FEATURES = [
   { to: '/adopt', title: 'Adopt & foster', body: 'Give a recovered animal a home, for good or for a few weeks.', photo: 'dog-2' },
   { to: '/facilities', title: 'Vets & shelters', body: 'Find open clinics and shelters with space, sorted by distance.', photo: 'vet-1' },
   { to: '/rescuers', title: 'Rescuers', body: 'Verified volunteers and their areas, ready to be matched to a case.', photo: 'care-2' },
-  { to: '/support', title: 'Support campaigns', body: 'Fund surgeries, food drives and shelter repairs that need help today.', photo: 'shelter-2' },
+  { to: '/support', title: 'Support rescues', body: 'Give directly to animal charities working in Bengaluru.', photo: 'shelter-2' },
 ];
 
 export function Explore() {

@@ -41,6 +41,8 @@ interface RequestOptions {
   timeoutMs?: number;
 }
 
+type ErrorBody = { message?: string; code?: string; details?: unknown };
+
 export async function http<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const auto = automatic;
   if (!env.apiBaseUrl) throw new ApiError('The ResQLink API is not configured (VITE_API_BASE_URL).', 0, 'not_configured');
@@ -69,7 +71,7 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
   try {
     const res = await fetch(url, { method: opts.method ?? 'GET', headers, body, signal: controller.signal });
     const text = await res.text();
-    let data: any = null;
+    let data: (ErrorBody & { error?: ErrorBody | string }) | null = null;
     if (text) {
       try {
         data = JSON.parse(text);
@@ -92,7 +94,7 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
         throw new ApiError('This action is not available on the server you are connected to. Restart the backend so it runs the latest version, then try again.', 404, 'ROUTE_NOT_FOUND');
       throw new ApiError(message, res.status, err?.code, fieldErrors);
     }
-    return data as T;
+    return data as unknown as T;
   } catch (e) {
     if (e instanceof ApiError) throw e;
     if ((e as Error).name === 'AbortError') throw new ApiError('The server took too long to respond.', 0, 'timeout');

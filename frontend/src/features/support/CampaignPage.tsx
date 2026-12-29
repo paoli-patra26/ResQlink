@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 import { AlertCircle, CalendarClock, Heart, Lock, ShieldCheck, Users } from 'lucide-react';
 import { useCampaign, useStartCheckout } from '@/services/queries';
 import { dateOnly, number, rupees } from '@/lib/format';
@@ -14,6 +14,7 @@ import { Counter } from '@/components/motion';
 import { PawOutline, PawPrint } from '@/design/paws';
 import { BackLink, DetailSkeleton, FilterChip } from '@/features/community/kit';
 import type { Campaign } from '@/types/domain';
+import { env } from '@/config/env';
 import { causeTone, daysLeft, daysLeftLabel, pctRaised } from './meta';
 
 const PRESETS = [250, 500, 1000, 2500];
@@ -21,6 +22,10 @@ const MIN = 10;
 const MAX = 500_000;
 
 export default function CampaignPage() {
+  return env.dataMode === 'demo' ? <DemoCampaign /> : <Navigate to="/support" replace />;
+}
+
+function DemoCampaign() {
   const { id } = useParams();
   const q = useCampaign(id);
 

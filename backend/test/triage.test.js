@@ -531,3 +531,11 @@ test('AI re-evaluation never downgrades an unclear priority to low (human decisi
   assert.deepEqual(triage.decideFromAi('unclear', 'low'), { apply: false, needsUrgentReview: true });
   assert.equal(triage.decideFromAi('unclear', 'medium').apply, true);
 });
+
+test('alert setting: a rescuer can read their own, nobody else sees it', async () => {
+  const { toPublicRescuer } = await import('../src/services/rescuers.js');
+  const row = { id: 'r1', user_id: 'u1', name: 'R', incident_alerts_opt_in: true };
+  assert.equal(toPublicRescuer(row, { userId: 'u1', role: 'rescuer' }).incident_alerts_opt_in, true);
+  assert.equal('incident_alerts_opt_in' in toPublicRescuer(row, { userId: 'u2', role: 'rescuer' }), false);
+  assert.equal('incident_alerts_opt_in' in toPublicRescuer(row, null), false);
+});

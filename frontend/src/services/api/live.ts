@@ -392,6 +392,7 @@ export const liveRescuers = {
   list: async (): Promise<Rescuer[]> => (await http<Page<ApiRescuer>>('/rescuers', { query: PAGE })).data.map(rescuerFrom),
   get: async (id: string): Promise<Rescuer> => rescuerFrom(await http<ApiRescuer>(`/rescuers/${id}`)),
   setAvailability: async (available: boolean): Promise<Rescuer> => rescuerFrom(await http<ApiRescuer>('/rescuers/me', { method: 'PATCH', body: { is_available: available } })),
+  setAlerts: async (on: boolean) => (await http<{ incident_alerts_opt_in: boolean }>('/rescuers/me/alerts', { method: 'PATCH', body: { incident_alerts_opt_in: on } })).incident_alerts_opt_in,
 };
 
 export const liveApplications = {

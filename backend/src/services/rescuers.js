@@ -20,7 +20,7 @@ export const TYPE_DEFAULT_SKILLS = {
 };
 
 const PUBLIC_COLS = 'id, name, role, organization_name, area_locality, city, species_focus, skills, is_available, availability_notes, public_contact_note, verification_status, latitude, longitude, location_precision, service_radius_km';
-const OWN_COLS = `${PUBLIC_COLS}, user_id, capacity, is_active, notes, created_at, updated_at`;
+const OWN_COLS = `${PUBLIC_COLS}, user_id, capacity, is_active, incident_alerts_opt_in, notes, created_at, updated_at`;
 
 /** Public rescuer locations are coarsened (~1 km): a rescuer's home is sensitive. */
 export function toPublicRescuer(r, viewer) {
@@ -37,6 +37,7 @@ export function toPublicRescuer(r, viewer) {
     location_precision: r.latitude == null ? r.location_precision : full ? r.location_precision : 'Approximate',
     service_radius_km: r.service_radius_km != null ? Number(r.service_radius_km) : null,
     ...(full ? { capacity: r.capacity, is_active: r.is_active } : {}),
+    ...(own ? { incident_alerts_opt_in: r.incident_alerts_opt_in } : {}),
   };
 }
 

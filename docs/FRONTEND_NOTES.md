@@ -19,7 +19,7 @@
 | Community | `GET/POST /community/posts`, `GET/PATCH /community/posts/:id`, `POST /community/posts/:id/replies` |
 | Lost & found | `GET/POST /lost-found`, `GET/PATCH /lost-found/:id`, `GET /lost-found/:id/matches` |
 | Adoption | `GET /adoptions`, `GET /adoptions/:id` (applications go to the Google Form) |
-| Donations | `GET /campaigns`, `GET /campaigns/:id`, `POST /campaigns/:id/checkout {amount}` → `{ checkoutUrl }` (provider-hosted) |
+| Donations | `GET /campaigns`, `GET /campaigns/:id`, `POST /campaigns/:id/checkout {amount}` → `{ checkoutUrl }` (provider-hosted). Not built: outside demo mode `/support` links to real charities instead |
 | Platform | `GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET /stats/summary`, `GET /activity` |
 | Guest tracking | `POST /incidents` returns `trackingCode` ONCE (only to the reporter); `POST /incidents/:caseId/track {code}` → `{ ok }`, then the reporter's private view |
 | Case assignment | `POST /incidents/:caseId/release` (admin), `POST /incidents/:caseId/assign {rescuerId}` (admin), `POST /incidents/:caseId/accept` (verified rescuer; first accept wins, atomically), `POST /incidents/:caseId/volunteer-requests {rescuerId}` = admin "offer" |
